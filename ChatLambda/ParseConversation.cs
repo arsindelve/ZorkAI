@@ -5,6 +5,7 @@ using Amazon.Lambda;
 using Amazon.Lambda.Model;
 using JetBrains.Annotations;
 using Microsoft.Extensions.Logging;
+using ZorkAI.OpenAI;
 
 namespace ChatLambda;
 
@@ -144,6 +145,7 @@ public class ParseConversation : IParseConversation
         }
         catch (Exception ex)
         {
+            AiFailure.Report(Logger, "conversation parser", FunctionName, ex);
             Logger.LogDebug($"[PARSE CONVERSATION DEBUG] Exception occurred: {ex.Message}");
             Logger.LogDebug($"[PARSE CONVERSATION DEBUG] Stack trace: {ex.StackTrace}");
             throw new Exception($"Error communicating with Parse Lambda: {ex.Message}", ex);
