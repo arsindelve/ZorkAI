@@ -25,6 +25,12 @@ internal class EnterSubLocationEngine : IIntentEngine
             return (ambiguous, ambiguous.InteractionMessage);
 
         IItem? subLocation = Repository.GetItemInScope(enter.Noun, context);
+
+        // The thing entered becomes "it" (the original's IT is the last direct object), so "close it"
+        // after "enter boat" or "enter window" means that object, not whatever was handled before.
+        if (subLocation is not null)
+            context.LastNoun = enter.Noun;
+
         if (subLocation == null)
         {
             // Issue #268: "enter <room>" — when the noun isn't an item in scope, it may be the NAME of

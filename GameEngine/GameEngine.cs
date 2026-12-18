@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using Model.AIGeneration;
 using Model.AIGeneration.Requests;
 using Model.Interface;
+using Model.Location;
 using Model.Movement;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
@@ -568,6 +569,11 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // in the NEW room and lose the carried-item antecedent that MoveEngine deliberately preserved
         // across the move (issues #248 / #275). In that case we defer to the deterministic ItProcessor
         // below, which resolves the pronoun from the preserved LastNoun/LastNouns.
+        // A move that did not go through MoveEngine (a room's own script, e.g. praying at the altar) has
+        // not forgotten what was left behind, so do it here for every move (issue #248).
+        if (LastCommandChangedRoom(Context))
+            ForgetAntecedentsLeftBehind(Context);
+
         if (!MoveJustClobberedPronounContext(_currentInput!, Context)
             && (!string.IsNullOrEmpty(Context.LastInput) || !string.IsNullOrEmpty(Context.LastResponse)))
         {
@@ -581,13 +587,15 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         // Track player input for pronoun resolution (AFTER resolution, so next command can use this as context)
         // Store the RESOLVED input so subsequent pronoun resolution has the actual noun, not the pronoun
-        // Record where this command started, so next turn can tell whether it moved the player
-        // (see MoveJustClobberedPronounContext). Only turns that write LastInput update it, so a system
-        // command in between (save, verbose, ...) leaves the pair describing the last real command.
+        // Record where this command started, so later turns can tell whether the player has moved since
+        // (see MoveJustClobberedPronounContext). System commands return before this, and free commands
+        // (look, inventory, score) skip it, so neither makes the engine forget a move: after "look" the
+        // resolver's context is just as clobbered as right after the move itself.
         if (!string.IsNullOrWhiteSpace(_currentInput))
         {
             Context.LastInput = _currentInput;
-            Context.LastInputLocationName = LocationName;
+            if (!isFreeCommand)
+                Context.LastInputLocationKey = LocationKey(Context.CurrentLocation);
         }
 
         // 4. ------- Location specific raw commands
@@ -727,9 +735,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // "climb through the window") is not a compass direction, but it clobbers the resolver's
         // context just the same. The direction check stays for a refused compass move, which leaves
         // the player in place but still hands the resolver nothing but "north".
-        var lastCommandChangedRoom = context.LastInputLocationName is not null
-                                     && context.LastInputLocationName != context.CurrentLocation.Name;
-        if (!lastCommandChangedRoom && !DirectionParser.IsDirection(context.LastInput, out _))
+        if (!LastCommandChangedRoom(context) && !DirectionParser.IsDirection(context.LastInput, out _))
             return false;
 
         // Only "it"/"them" are resolved deterministically from LastNoun/LastNouns; for any other
@@ -742,6 +748,31 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
             return context.LastNouns.Any(noun => context.HasMatchingNoun(noun).HasItem);
 
         return false;
+    }
+
+    /// <summary>
+    ///     A room's identity for <see cref="IContext.LastInputLocationKey" />. The type, not the display
+    ///     name: different rooms can share a name (Zork's three "Frigid River" rooms, two "Mirror Room"s).
+    /// </summary>
+    private static string LocationKey(ILocation location) => location.GetType().FullName ?? location.Name;
+
+    /// <summary>True when the player is in a different room from where the last real command started.</summary>
+    private static bool LastCommandChangedRoom(IContext context) =>
+        context.LastInputLocationKey is not null
+        && context.LastInputLocationKey != LocationKey(context.CurrentLocation);
+
+    /// <summary>
+    ///     After a move, "it"/"them" may only point at things the player still carries or can reach here.
+    ///     MoveEngine does this for the moves it makes; this covers the rest (room scripts, sub-locations).
+    /// </summary>
+    private static void ForgetAntecedentsLeftBehind(IContext context)
+    {
+        bool StillReachable(string? noun) =>
+            context.HasMatchingNoun(noun).HasItem || Repository.GetItemInScope(noun, context) is not null;
+
+        if (!string.IsNullOrEmpty(context.LastNoun) && !StillReachable(context.LastNoun))
+            context.LastNoun = "";
+        context.LastNouns = context.LastNouns.Where(StillReachable).ToList();
     }
 
     /// <summary>

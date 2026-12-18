@@ -221,8 +221,9 @@ public class PronounResolutionTests : EngineTestsBase
         }
 
         /// <summary>
-        /// Same as <see cref="RebindsItToNewRoomAfterMoveParser"/>, but the move that clobbers the
-        /// resolver's context is a "go to &lt;named room&gt;" rather than a compass direction.
+        /// Like <see cref="RebindsItToNewRoomAfterMoveParser"/>, but it loses the antecedent whenever its
+        /// context (the previous command) no longer names the carried bar - after "go to &lt;room&gt;", a
+        /// "look", a "wait" or a system command alike - which is how the production resolver fails.
         /// </summary>
         private sealed class RebindsItAfterGoToParser(string decoyNoun)
             : TestParser(new PlanetfallGlobalCommandFactory(), "Planetfall")
@@ -230,7 +231,7 @@ public class PronounResolutionTests : EngineTestsBase
             public override Task<string?> ResolvePronounsAsync(string input, string? lastInput, string? lastResponse)
             {
                 if (Regex.IsMatch(input, @"\bit\b", RegexOptions.IgnoreCase)
-                    && (lastInput ?? string.Empty).Trim().StartsWith("go to ", StringComparison.OrdinalIgnoreCase))
+                    && !Regex.IsMatch(lastInput ?? string.Empty, @"\bbar\b", RegexOptions.IgnoreCase))
                 {
                     return Task.FromResult<string?>(
                         Regex.Replace(input, @"\bit\b", decoyNoun, RegexOptions.IgnoreCase));
@@ -280,12 +281,105 @@ public class PronounResolutionTests : EngineTestsBase
             await target.GetResponse("take bar");
             await target.GetResponse("examine it");
             await target.GetResponse("go to the machine shop");
+            var lastInput = Context.LastInput;
+            var lastInputLocation = Context.LastInputLocationKey;
             await target.GetResponse("verbose");
+
+            Context.LastInput.Should().Be(lastInput, "a system command is not a real command for the resolver");
+            Context.LastInputLocationKey.Should().Be(lastInputLocation);
 
             var response = await target.GetResponse("drop it");
 
             response.Should().Contain("Dropped");
             Context.HasItem<Magnet>().Should().BeFalse();
+        }
+
+        [Test]
+        public async Task DropIt_AfterGoToThenLook_StillDropsTheCarriedItem()
+        {
+            // "look" is a free global command, not a system command, so it reaches the LastInput write.
+            // It must not make the engine forget the move, or the resolver sees only "look" plus the new
+            // room's description - the same clobbered context as right after the move.
+            var parser = new RebindsItAfterGoToParser("gangway");
+            var target = GetTarget(parser);
+
+            var toolRoom = StartHere<ToolRoom>();
+            toolRoom.ItemPlacedHere(GetItem<Magnet>());
+
+            await target.GetResponse("take bar");
+            await target.GetResponse("examine it");
+            await target.GetResponse("go to the machine shop");
+            await target.GetResponse("look");
+
+            var response = await target.GetResponse("drop it");
+
+            response.Should().Contain("Dropped");
+            Context.HasItem<Magnet>().Should().BeFalse();
+        }
+
+        [Test]
+        public async Task DropIt_AfterBeingMovedBetweenTwoRoomsWithTheSameName_StillDropsTheCarriedItem()
+        {
+            // Two different rooms are both called "Physical Plant". Being moved from one to the other
+            // is still a room change, so the move must be recognised by the room itself, not its name.
+            var parser = new RebindsItAfterGoToParser("gangway");
+            var target = GetTarget(parser);
+
+            StartHere<Planetfall.Location.Kalamontee.Mech.PhysicalPlant>();
+            Context.ItemPlacedHere(GetItem<Magnet>());
+
+            await target.GetResponse("examine bar");
+            await target.GetResponse("wait");
+            Context.CurrentLocation = GetLocation<Planetfall.Location.Lawanda.PhysicalPlant>();
+
+            var response = await target.GetResponse("drop it");
+
+            response.Should().Contain("Dropped");
+            Context.HasItem<Magnet>().Should().BeFalse();
+        }
+
+        [Test]
+        public async Task DropIt_AfterGoToThenSaveAndRestoreIntoAFreshEngine_StillDropsTheCarriedItem()
+        {
+            // The web deployment builds a new engine for every request from the saved session, so the
+            // room the last command started in must survive SaveGame/RestoreGame.
+            var parser = new RebindsItAfterGoToParser("gangway");
+            var target = GetTarget(parser);
+
+            var toolRoom = StartHere<ToolRoom>();
+            toolRoom.ItemPlacedHere(GetItem<Magnet>());
+
+            await target.GetResponse("take bar");
+            await target.GetResponse("examine it");
+            await target.GetResponse("go to the machine shop");
+            var saved = target.SaveGame();
+
+            var restored = GetTarget(parser);
+            restored.RestoreGame(saved);
+            Context.LastInputLocationKey.Should().NotBeNull();
+
+            var response = await restored.GetResponse("drop it");
+
+            response.Should().Contain("Dropped");
+            Context.HasItem<Magnet>().Should().BeFalse();
+        }
+
+        [Test]
+        public async Task RestoringASaveWrittenBeforeTheRoomWasRecorded_LeavesItNull()
+        {
+            var target = GetTarget();
+            StartHere<ToolRoom>();
+            await target.GetResponse("wait");
+
+            var json = Newtonsoft.Json.Linq.JObject.Parse(target.SaveGame());
+            ((Newtonsoft.Json.Linq.JObject)json["Context"]!).Remove("LastInputLocationKey").Should().BeTrue();
+
+            var restored = GetTarget();
+            restored.RestoreGame(json.ToString());
+
+            Context.LastInputLocationKey.Should().BeNull();
+            var response = await restored.GetResponse("wait");
+            response.Should().NotBeNullOrWhiteSpace();
         }
     }
 }
