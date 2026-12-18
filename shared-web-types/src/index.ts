@@ -92,6 +92,8 @@ export {Narrator, SILENCE} from './utils/Narrator';
 export type {NarratorDeps, NarratorAudio, NarrationLine} from './utils/Narrator';
 export {useNarratorVoice} from './utils/useNarratorVoice';
 export type {Narrate, NarratableResponse} from './utils/useNarratorVoice';
+export {useCompassFit, fitCompassScale, MIN_COMPASS_FIT_SCALE} from './utils/useCompassFit';
+export type {CompassFit, CompassFitMeasurements} from './utils/useCompassFit';
 export {useBooleanPreference} from './preferences/useBooleanPreference';
 export {createBooleanPreference} from './preferences/booleanPreference';
 export type {BooleanPreference} from './preferences/booleanPreference';
