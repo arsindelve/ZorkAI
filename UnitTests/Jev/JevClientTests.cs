@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using GameEngine;
 using Microsoft.Extensions.Logging;
 using ZorkAI.Jev;
 
@@ -9,10 +10,19 @@ namespace UnitTests.Jev;
 [TestFixture]
 public class JevClientTests
 {
+    [SetUp]
+    public void SetUp() => Repository.Reset();
+
+    [TearDown]
+    public void TearDown() => Repository.Reset();
+
     /// <summary>Records every request and answers with canned JSON; no network.</summary>
     private sealed class StubHandler(string json, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         public List<(HttpRequestMessage Request, string Body)> Requests { get; } = [];
+
+        /// <summary>What the next request is answered with; a test may change it between calls.</summary>
+        public HttpStatusCode Status { get; set; } = status;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)
@@ -20,7 +30,7 @@ public class JevClientTests
             cancellationToken.ThrowIfCancellationRequested();
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
             Requests.Add((request, body));
-            return new HttpResponseMessage(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            return new HttpResponseMessage(Status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         }
     }
 
@@ -154,7 +164,93 @@ public class JevClientTests
         answers.Should().BeNull();
         var line = logger.Lines.Single(l => l.Level == LogLevel.Error).Message;
         line.Should().StartWith("AI_FAILURE").And.Contain("feature=speaker-classifier")
-            .And.Contain("model=jev-1.13.0").And.Contain("HTTP 401").And.Contain("bad key");
+            .And.Contain("model=jev-1.13.0").And.Contain("status=401").And.Contain("HTTP 401").And.Contain("bad key");
+    }
+
+    [Test]
+    public async Task Should_LookUpTheKeyAgain_When_JevRejectsIt()
+    {
+        var lookups = 0;
+        var now = DateTimeOffset.Parse("2026-12-18T12:00:00Z");
+        var handler = new StubHandler(Answers, HttpStatusCode.Unauthorized);
+        var client = new JevClient(new HttpClient(handler), () =>
+        {
+            lookups++;
+            return Task.FromResult<string?>(lookups == 1 ? "revoked-key" : "rotated-key");
+        }, clock: () => now);
+
+        (await client.AskAsync("test", "s", Questions)).Should().BeNull();
+        (await client.AskAsync("test", "s", Questions)).Should().BeNull();
+        handler.Requests.Should().HaveCount(1, "a rejected key must not be sent again on every turn");
+
+        now += JevClient.KeyRetryInterval;
+        handler.Status = HttpStatusCode.OK;
+        (await client.AskAsync("test", "s", Questions)).Should().NotBeNull();
+        lookups.Should().Be(2, "a corrected or rotated secret must be picked up without recycling the Lambda");
+        handler.Requests.Last().Request.Headers.GetValues("Authorization").Should().Equal("Bearer rotated-key");
+    }
+
+    [Test]
+    public async Task Should_LookUpTheKeyAgain_When_ItCannotBeSentAsAHeader()
+    {
+        var lookups = 0;
+        var now = DateTimeOffset.Parse("2026-12-18T12:00:00Z");
+        var logger = new CapturingLogger();
+        var client = new JevClient(new HttpClient(new StubHandler(Answers)), () =>
+        {
+            lookups++;
+            return Task.FromResult<string?>(lookups == 1 ? "ts-\nkey" : "ts-key");
+        }, logger, () => now);
+
+        (await client.AskAsync("test", "s", Questions)).Should().BeNull();
+        logger.ReportedAiFailure.Should().BeTrue();
+
+        now += JevClient.KeyRetryInterval;
+        (await client.AskAsync("test", "s", Questions)).Should().NotBeNull();
+        lookups.Should().Be(2);
+    }
+
+    [Test]
+    public async Task Should_ReturnNull_AndReport_When_AnAnswerIsOfTheWrongType()
+    {
+        var logger = new CapturingLogger();
+        const string wrongType = """
+            {"answers":{"is_speech":{"type":"choice","choice":"yes"},"speaker":{"type":"choice","choice":"blather"}}}
+            """;
+
+        var answers = await Client(new StubHandler(wrongType), logger: logger).AskAsync("test", "s", Questions);
+
+        answers.Should().BeNull("a noul question needs a noul answer, or the caller reads a null Noul as 'no'");
+        logger.ReportedAiFailure.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task Should_ReturnNull_AndReport_When_AChoiceIsNotOneOfTheOptions()
+    {
+        var logger = new CapturingLogger();
+        const string unknownOption = """
+            {"answers":{"is_speech":{"type":"noul","noul":0.5},"speaker":{"type":"choice","choice":"Blather"}}}
+            """;
+
+        var answers = await Client(new StubHandler(unknownOption), logger: logger).AskAsync("test", "s", Questions);
+
+        answers.Should().BeNull();
+        logger.ReportedAiFailure.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task Should_KeepTheDecision_When_AProbabilityIsNotANumber()
+    {
+        const string nullProbability = """
+            {"answers":{"is_speech":{"type":"noul","noul":0.91},
+              "speaker":{"type":"choice","choice":"blather","confidence":0.97,"probabilities":{"blather":0.97,"none":null}}}}
+            """;
+
+        var answers = await Client(new StubHandler(nullProbability)).AskAsync("test", "s", Questions);
+
+        answers.Should().NotBeNull();
+        answers!["speaker"].Choice.Should().Be("blather");
+        answers["speaker"].Probabilities.Should().Equal(new Dictionary<string, double> { ["blather"] = 0.97 });
     }
 
     [Test]
@@ -195,6 +291,39 @@ public class JevClientTests
 
         answers.Should().BeNull();
         logger.ReportedAiFailure.Should().BeFalse("the caller gave up; Jev did nothing wrong");
+    }
+
+    [Test]
+    public async Task Should_ReturnNull_WithoutAnAlarm_When_TheCallerCancelsDuringTheKeyLookup()
+    {
+        var logger = new CapturingLogger();
+        var neverAnswers = new TaskCompletionSource<string?>();
+        var client = new JevClient(new HttpClient(new StubHandler(Answers)), () => neverAnswers.Task, logger);
+        using var cancellation = new CancellationTokenSource();
+
+        var asking = client.AskAsync("test", "s", Questions, cancellationToken: cancellation.Token);
+        await cancellation.CancelAsync();
+
+        // Bounded only so that a regression fails the test instead of hanging the run.
+        var answers = await asking.WaitAsync(TimeSpan.FromSeconds(10));
+
+        answers.Should().BeNull();
+        logger.ReportedAiFailure.Should().BeFalse("the caller gave up; the lookup itself did not fail");
+    }
+
+    [Test]
+    public async Task Should_ReportAndFallBack_When_TheKeyLookupTakesTooLong()
+    {
+        var logger = new CapturingLogger();
+        var neverAnswers = new TaskCompletionSource<string?>();
+        // A zero timeout times out a pending lookup at once, so this needs no real waiting.
+        var client = new JevClient(new HttpClient(new StubHandler(Answers)), () => neverAnswers.Task, logger,
+            keyLookupTimeout: TimeSpan.Zero);
+
+        var answers = await client.AskAsync("test", "s", Questions).WaitAsync(TimeSpan.FromSeconds(10));
+
+        answers.Should().BeNull();
+        logger.ReportedAiFailure.Should().BeTrue("a secret that cannot be read in time is a fault worth knowing about");
     }
 
     [Test]
@@ -251,6 +380,14 @@ public class JevClientTests
         act.Should().Throw<ArgumentException>();
     }
 
+    [Test]
+    public void Should_RefuseAScore_WithFewerThanTwoSteps()
+    {
+        var act = () => JevQuestion.Score("How bad?", ["bad"]);
+
+        act.Should().Throw<ArgumentException>();
+    }
+
     // The environment variable is process-wide; UnitTests runs with LevelOfParallelism(1), and each test
     // restores the original value.
     [TestFixture]
@@ -259,10 +396,18 @@ public class JevClientTests
         private string? _original;
 
         [SetUp]
-        public void SetUp() => _original = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
+        public void SetUp()
+        {
+            Repository.Reset();
+            _original = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
+        }
 
         [TearDown]
-        public void TearDown() => Environment.SetEnvironmentVariable(JevApiKey.EnvironmentVariable, _original);
+        public void TearDown()
+        {
+            Environment.SetEnvironmentVariable(JevApiKey.EnvironmentVariable, _original);
+            Repository.Reset();
+        }
 
         [Test]
         public async Task Should_PreferTheEnvironmentVariable_OverTheSecret()
@@ -288,6 +433,18 @@ public class JevClientTests
 
             key.Should().Be("from-secret");
             asked.Should().Be("TypeSafeApiKey");
+        }
+
+        [Test]
+        public async Task Should_Throw_When_TheSecretIsBlank_InTheCloud()
+        {
+            Environment.SetEnvironmentVariable(JevApiKey.EnvironmentVariable, null);
+            var lookup = JevApiKey.Provider(_ => Task.FromResult("  "), selfHosted: false);
+
+            var act = () => lookup();
+
+            await act.Should().ThrowAsync<InvalidOperationException>(
+                "a blank secret in the cloud is a deployment fault, so it must reach the AI_FAILURE alarm");
         }
 
         [Test]

@@ -20,7 +20,7 @@ public class JevClientTests
     }
 
     [Test]
-    public async Task AnswersANoulAndAChoice_InOneCall()
+    public async Task Should_AnswerANoulAndAChoice_When_AskedInOneCall()
     {
         var answers = await Client().AskAsync("integration-test",
             new { input = "floyd, tell me a story" },
@@ -39,12 +39,12 @@ public class JevClientTests
                     })
             });
 
-        Assert.That(answers, Is.Not.Null, "Jev gave no answer: check the key, the model id and the logs");
+        answers.Should().NotBeNull("Jev gave no answer: check the key, the model id and the logs");
         Console.WriteLine(answers!["is_speech"].RawJson);
         Console.WriteLine(answers["addressee"].RawJson);
 
-        Assert.That(answers["is_speech"].Noul, Is.GreaterThan(0.5));
-        Assert.That(answers["addressee"].Choice, Is.EqualTo("floyd"));
-        Assert.That(answers["addressee"].Confidence, Is.InRange(0.0, 1.0));
+        answers["is_speech"].Noul.Should().BeGreaterThan(0.5);
+        answers["addressee"].Choice.Should().Be("floyd");
+        answers["addressee"].Confidence.Should().BeInRange(0.0, 1.0);
     }
 }

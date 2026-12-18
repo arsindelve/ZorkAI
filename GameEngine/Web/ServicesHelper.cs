@@ -81,14 +81,20 @@ public static class ServicesHelper
     ///     <see cref="LocalSecretsManager" /> answers with a prompt for any secret name, which would be sent
     ///     to TypeSafe as the key. With no key every Jev feature falls back to its non-Jev path.
     /// </summary>
-    public static void ConfigureJev(IServiceCollection services)
+    /// <param name="services">The container to register in.</param>
+    /// <param name="getSecret">
+    ///     Reads a secret by name; null for <see cref="AmazonSecretsManager" />. Tests pass a fake to prove
+    ///     which mode reads the secret, without touching AWS.
+    /// </param>
+    public static void ConfigureJev(IServiceCollection services, Func<string, Task<string>>? getSecret = null)
     {
         var selfHosted = SelfHostedMode.IsEnabled;
+        getSecret ??= name => new AmazonSecretsManager().GetSecret(name);
 
         services.AddSingleton<IJevClient>(sp => new JevClient(
             // Short: a player's turn is waiting. A caller that needs less passes its own cancellation.
             new HttpClient { Timeout = TimeSpan.FromSeconds(5) },
-            JevApiKey.Provider(name => new AmazonSecretsManager().GetSecret(name), selfHosted),
+            JevApiKey.Provider(getSecret, selfHosted),
             sp.GetService<ILogger<JevClient>>()));
     }
 

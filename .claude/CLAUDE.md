@@ -118,7 +118,8 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   called from `ConfigureCommonServices`). Build questions with `JevQuestion.Noul/Choice/Score`; never hand-roll HTTP.
 - **Key**: `TYPESAFE_API_KEY` env var first, then (cloud only) the `TypeSafeApiKey` Secrets Manager secret in the
   Delve account. No key, an HTTP error or a bad answer returns `null`, so every caller needs a non-Jev fallback.
-  Failures log `AI_FAILURE`, so the existing CloudWatch alarm covers Jev too.
+  Failures log `AI_FAILURE`, so the AI-failure alarm in each deployed stack's `serverless.template` (Zork,
+  Planetfall, Stationfall) covers Jev too; a new stack needs that alarm copied in.
 - **Model**: pinned in `JevClient.DefaultModel`; move it deliberately after rerunning the `[Explicit]` Jev integration tests.
 
 ### Game Content

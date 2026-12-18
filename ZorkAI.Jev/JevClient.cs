@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -17,11 +18,13 @@ namespace ZorkAI.Jev;
 /// <param name="apiKeyProvider">Looks up the key, see <see cref="JevApiKey.Provider" />. Null or empty means none.</param>
 /// <param name="logger">Where failures go; see <see cref="AiFailure" />.</param>
 /// <param name="clock">For tests of the key-retry interval.</param>
+/// <param name="keyLookupTimeout">How long a key lookup may take; null for <see cref="DefaultKeyLookupTimeout" />.</param>
 public class JevClient(
     HttpClient httpClient,
     Func<Task<string?>> apiKeyProvider,
     ILogger<JevClient>? logger = null,
-    Func<DateTimeOffset>? clock = null) : IJevClient
+    Func<DateTimeOffset>? clock = null,
+    TimeSpan? keyLookupTimeout = null) : IJevClient
 {
     public const string Endpoint = "https://api.typesafe.ai/v1/systemone";
 
@@ -31,9 +34,19 @@ public class JevClient(
     /// </summary>
     public const string DefaultModel = "jev-1.13.0";
 
-    /// <summary>How long to wait before looking for the key again after a lookup found none or failed.</summary>
+    /// <summary>
+    ///     How long to wait before looking for the key again after a lookup found none or failed, or Jev
+    ///     rejected the key.
+    /// </summary>
     public static readonly TimeSpan KeyRetryInterval = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    ///     The longest a key lookup may hold up a turn. The provider can be a Secrets Manager call with the
+    ///     AWS SDK's own, much longer, timeouts and retries, and the HttpClient's timeout does not cover it.
+    /// </summary>
+    public static readonly TimeSpan DefaultKeyLookupTimeout = TimeSpan.FromSeconds(5);
+
+    private readonly TimeSpan _keyLookupTimeout = keyLookupTimeout ?? DefaultKeyLookupTimeout;
     private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
     private readonly SemaphoreSlim _keyLock = new(1, 1);
     private volatile string? _apiKey;
@@ -48,14 +61,26 @@ public class JevClient(
 
         model ??= DefaultModel;
 
-        var apiKey = await ResolveApiKey(feature, model);
-        if (apiKey is null)
-            return null;
-
         try
         {
+            // Inside the try, so a caller that cancels while the key is being looked up gets a quiet null.
+            var apiKey = await ResolveApiKey(feature, model, cancellationToken);
+            if (apiKey is null)
+                return null;
+
             using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint);
-            request.Headers.Add("Authorization", $"Bearer {apiKey}");
+            try
+            {
+                request.Headers.Add("Authorization", $"Bearer {apiKey}");
+            }
+            // A key that cannot even be sent (a stray newline in the secret) will never work: forget it,
+            // so a corrected secret is read again after KeyRetryInterval.
+            catch (FormatException)
+            {
+                await ForgetApiKey(apiKey);
+                throw;
+            }
+
             request.Content = JsonContent.Create(new
             {
                 model,
@@ -71,6 +96,11 @@ public class JevClient(
             using var response = await httpClient.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
+                // Jev rejected the key. Forget it, or a revoked key would be sent on every turn until the
+                // Lambda is recycled, and a corrected or rotated secret would never be picked up.
+                if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                    await ForgetApiKey(apiKey);
+
                 var body = await response.Content.ReadAsStringAsync(cancellationToken);
                 throw new JevRequestException((int)response.StatusCode, body);
             }
@@ -79,7 +109,7 @@ public class JevClient(
                 await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
             var answers = json.RootElement.GetProperty("answers");
 
-            return questions.Keys.ToDictionary(key => key, key => ReadAnswer(answers.GetProperty(key)));
+            return questions.ToDictionary(q => q.Key, q => ReadAnswer(answers.GetProperty(q.Key), q.Value));
         }
         // The caller stopped waiting (e.g. the turn moved on). Not a fault of Jev's, so no alarm.
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -96,7 +126,7 @@ public class JevClient(
         }
     }
 
-    private static JevAnswer ReadAnswer(JsonElement answer)
+    private static JevAnswer ReadAnswer(JsonElement answer, JevQuestion question)
     {
         var type = answer.GetProperty("type").GetString() ?? "";
 
@@ -105,19 +135,36 @@ public class JevClient(
                 ? value.GetDouble()
                 : null;
 
+        // Optional and informational, so an entry that is not a number is skipped rather than allowed to
+        // throw away the decision itself.
         IReadOnlyDictionary<string, double>? probabilities = null;
         if (answer.TryGetProperty("probabilities", out var p) && p.ValueKind == JsonValueKind.Object)
-            probabilities = p.EnumerateObject().ToDictionary(o => o.Name, o => o.Value.GetDouble());
+        {
+            var parsed = new Dictionary<string, double>();
+            foreach (var option in p.EnumerateObject())
+                if (option.Value.ValueKind == JsonValueKind.Number && option.Value.TryGetDouble(out var probability))
+                    parsed.TryAdd(option.Name, probability);
+            probabilities = parsed;
+        }
 
         var choice = answer.TryGetProperty("choice", out var c) && c.ValueKind == JsonValueKind.String
             ? c.GetString()
             : null;
+
+        // Checked against the question asked, not only against the answer's own claims: an answer of
+        // another type, or a choice outside the options, would reach the caller as a null Noul or an
+        // unknown key, which it would silently read as "no" or route to the wrong branch.
+        if (type != question.Type)
+            throw new JsonException($"A {question.Type} question got a '{type}' answer.");
 
         // An answer that lacks the field its own type promises is malformed, not "no decision".
         if (type == "noul" && Number("noul") is null)
             throw new JsonException("A noul answer had no numeric 'noul' field.");
         if (type == "choice" && choice is null)
             throw new JsonException("A choice answer had no 'choice' field.");
+        if (type == "choice" && question.Criteria is IReadOnlyDictionary<string, string> options &&
+            !options.ContainsKey(choice!))
+            throw new JsonException($"A choice answer picked '{choice}', which is not one of the options.");
 
         return new JevAnswer(type, Number("noul"), choice, Number("confidence"), probabilities,
             answer.GetRawText());
@@ -127,12 +174,13 @@ public class JevClient(
     ///     The key, looked up once and then kept. A lookup that finds nothing or fails is retried after
     ///     <see cref="KeyRetryInterval" />, not on every turn.
     /// </summary>
-    private async Task<string?> ResolveApiKey(string feature, string model)
+    private async Task<string?> ResolveApiKey(string feature, string model, CancellationToken cancellationToken)
     {
         if (_apiKey is { } known)
             return known;
 
-        await _keyLock.WaitAsync();
+        // Cancellable, so a caller that gives up is not left queued behind another request's lookup.
+        await _keyLock.WaitAsync(cancellationToken);
         try
         {
             if (_apiKey is { } resolved)
@@ -144,9 +192,17 @@ public class JevClient(
             string? key;
             try
             {
-                key = (await apiKeyProvider())?.Trim();
+                // Bounded, because a player's turn is waiting. An abandoned lookup keeps running in the
+                // background; its result is simply not used.
+                key = (await apiKeyProvider().WaitAsync(_keyLookupTimeout, cancellationToken))?.Trim();
             }
-            // In the cloud this is a missing or unreadable secret: a deployment fault, so report it.
+            // The caller gave up; that is not a failed lookup, so no report and no retry delay.
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            // In the cloud this is a missing, blank, unreadable or too-slow secret: a deployment fault, so
+            // report it.
             catch (Exception ex)
             {
                 AiFailure.Report(logger, feature, model, ex);
@@ -170,11 +226,33 @@ public class JevClient(
             _keyLock.Release();
         }
     }
+
+    /// <summary>
+    ///     Drops a key Jev cannot use, and waits <see cref="KeyRetryInterval" /> before reading it again, so
+    ///     a bad key costs one report a minute rather than one per turn.
+    /// </summary>
+    private async Task ForgetApiKey(string rejected)
+    {
+        await _keyLock.WaitAsync();
+        try
+        {
+            // Only if no other request has already replaced it.
+            if (_apiKey != rejected)
+                return;
+
+            _apiKey = null;
+            _lastFailedLookup = _now();
+        }
+        finally
+        {
+            _keyLock.Release();
+        }
+    }
 }
 
 /// <summary>Jev answered with an HTTP error. The message carries the status and Jev's error body.</summary>
 public class JevRequestException(int status, string body)
-    : Exception($"Jev returned HTTP {status}: {(body.Length > 300 ? body[..300] : body)}")
+    : Exception($"Jev returned HTTP {status}: {(body.Length > 300 ? body[..300] : body)}"), IHasHttpStatus
 {
     public int Status { get; } = status;
 }

@@ -28,6 +28,7 @@ namespace UnitTests.SelfHosted;
 public class ServicesHelperSelfHostedTests
 {
     private string? _originalBaseUrl;
+    private string? _originalJevKey;
     private string? _originalKey;
     private string? _originalProvider;
     private string? _originalSaveDir;
@@ -43,6 +44,7 @@ public class ServicesHelperSelfHostedTests
         _originalKey = Environment.GetEnvironmentVariable("OPEN_AI_KEY");
         _originalSaveDir = Environment.GetEnvironmentVariable(SelfHostedStorage.SaveDirectoryVariable);
         _originalSelfHosted = Environment.GetEnvironmentVariable(SelfHostedMode.EnvironmentVariableName);
+        _originalJevKey = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
     }
 
     [TearDown]
@@ -53,6 +55,7 @@ public class ServicesHelperSelfHostedTests
         Environment.SetEnvironmentVariable("OPEN_AI_KEY", _originalKey);
         Environment.SetEnvironmentVariable(SelfHostedStorage.SaveDirectoryVariable, _originalSaveDir);
         Environment.SetEnvironmentVariable(SelfHostedMode.EnvironmentVariableName, _originalSelfHosted);
+        Environment.SetEnvironmentVariable(JevApiKey.EnvironmentVariable, _originalJevKey);
         Repository.Reset();
     }
 
@@ -144,6 +147,48 @@ public class ServicesHelperSelfHostedTests
             provider.GetRequiredService<IJevClient>().Should().BeSameAs(first,
                 "the HttpClient and the resolved key must survive across requests");
         }
+    }
+
+    /// <summary>
+    ///     Asks the registered Jev client one question, with <c>TYPESAFE_API_KEY</c> unset and a fake secret
+    ///     reader that counts its reads and then fails, so no request ever reaches the network.
+    /// </summary>
+    private static async Task<int> JevSecretReadsForOneQuestion()
+    {
+        Environment.SetEnvironmentVariable(JevApiKey.EnvironmentVariable, null);
+        var reads = 0;
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        ServicesHelper.ConfigureJev(services, _ =>
+        {
+            reads++;
+            throw new InvalidOperationException("no secret in a unit test");
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var answers = await provider.GetRequiredService<IJevClient>().AskAsync("test", "s",
+            new Dictionary<string, JevQuestion> { ["q"] = JevQuestion.Noul("Yes?", "yes", "no") });
+
+        answers.Should().BeNull("there is no key, so every Jev feature falls back");
+        return reads;
+    }
+
+    [Test]
+    public async Task Should_NotReadTheJevSecret_When_SelfHosted()
+    {
+        GoSelfHosted();
+
+        (await JevSecretReadsForOneQuestion()).Should().Be(0,
+            "self-hosted mode has no AWS, so an unset variable must mean no key, not a Secrets Manager call");
+    }
+
+    [Test]
+    public async Task Should_ReadTheJevSecret_When_InTheCloud()
+    {
+        GoCloud();
+
+        (await JevSecretReadsForOneQuestion()).Should().Be(1);
     }
 
     [Test]
