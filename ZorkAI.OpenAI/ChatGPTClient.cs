@@ -93,6 +93,9 @@ public class ChatGPTClient : OpenAIClientBase, IGenerationClient
         if (string.IsNullOrEmpty(responseContent))
             return "The narrator is silent. ";
 
+        // gpt-5.4 writes typographic quotes now and then; gpt-4o, the narrator before it, did not.
+        responseContent = NormalizeQuotes(responseContent);
+
         OnGenerate?.Invoke();
         Log(request, responseContent, SystemPrompt + systemPromptAddendum);
 

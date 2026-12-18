@@ -1,3 +1,5 @@
+using Model.Movement;
+
 namespace Model.Intent;
 
 /// <summary>
@@ -10,4 +12,12 @@ namespace Model.Intent;
 public record GoToDestinationIntent : IntentBase
 {
     public required string Destination { get; init; }
+
+    /// <summary>
+    ///     A direction the parser tagged alongside the destination, or <see cref="Direction.Unknown" />.
+    ///     gpt-5.4 tags "go into the house" as a goto for "house" plus &lt;direction&gt;in&lt;/direction&gt;;
+    ///     "house" picks out no single room, so the engine moves this way when the destination does not
+    ///     resolve to exactly one exit, as the plain move gpt-4o used to emit for the command would.
+    /// </summary>
+    public Direction FallbackDirection { get; init; } = Direction.Unknown;
 }

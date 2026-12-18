@@ -2,6 +2,7 @@ using Model.AIGeneration;
 using Model.AIGeneration.Requests;
 using Model.Intent;
 using Model.Interface;
+using Model.Movement;
 
 namespace GameEngine.IntentEngine;
 
@@ -20,10 +21,26 @@ internal class DestinationNavigationEngine : IIntentEngine
         if (intent is not GoToDestinationIntent goTo)
             throw new ArgumentException("Cast error");
 
+        // gpt-5.4 (the parser model since gpt-4o retired) tags "go into the house" as a goto for
+        // "house" plus the direction the player meant. "house" names no room here - it is a word in
+        // North of House and South of House, so the goto alone asks "which one?", and "window" names
+        // nothing at all - while gpt-4o tagged the same command as a plain move inwards. So when the
+        // destination does not pick out exactly one neighbour and the tagged direction leads
+        // somewhere, take the direction. A destination that does resolve always wins.
+        if (goTo.FallbackDirection != Direction.Unknown
+            && DestinationNavigation.ResolveAllAdjacent(goTo.Destination, context).Count != 1
+            && context.CurrentLocation.Navigate(goTo.FallbackDirection, context) is not null)
+            return await new MoveEngine().Process(
+                new MoveIntent { Direction = goTo.FallbackDirection, Message = goTo.Message },
+                context, generationClient);
+
         // Move (one match) or disambiguate (two+); null means no adjacent room matched, so we give the
         // "go to"-flavoured refusal.
-        return await DestinationNavigation.TryNavigate(goTo.Destination, context, generationClient)
-               ?? (null, await CantGetThere(generationClient, context, goTo.Destination));
+        var navigated = await DestinationNavigation.TryNavigate(goTo.Destination, context, generationClient);
+        if (navigated is not null)
+            return navigated.Value;
+
+        return (null, await CantGetThere(generationClient, context, goTo.Destination));
     }
 
     private static async Task<string> CantGetThere(
