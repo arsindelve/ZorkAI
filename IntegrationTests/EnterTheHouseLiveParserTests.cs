@@ -26,6 +26,14 @@ namespace IntegrationTests;
 [NonParallelizable]
 public class EnterTheHouseLiveParserTests
 {
+    // Every engine below also resets the Repository as it is built; these keep each case from seeing
+    // the singletons another fixture left behind, and leave none behind for the next.
+    [SetUp]
+    public void SetUp() => Repository.Reset();
+
+    [TearDown]
+    public void TearDown() => Repository.Reset();
+
     private static GameEngine<ZorkI, ZorkIContext> BehindTheHouse(bool windowOpen)
     {
         var conversation = new Mock<IParseConversation>();
@@ -34,7 +42,6 @@ public class EnterTheHouseLiveParserTests
         var narrator = new Mock<IGenerationClient>();
         narrator.Setup(n => n.IsDisabled).Returns(true);
 
-        Repository.Reset();
         var engine = new GameEngine<ZorkI, ZorkIContext>(
             new ItemProcessorFactory(Mock.Of<IAITakeAndAndDropParser>()),
             new IntentParser(new OpenAIParser(null), new ZorkOneGlobalCommandFactory()),
@@ -50,11 +57,11 @@ public class EnterTheHouseLiveParserTests
     [
         "enter the house", "go into the house", "go in", "in", "west", "go through the window", "enter window",
         "climb through the window", "enter the house through the window", "use the window to go into the house",
-        "get in the house through the window"
+        "get in the house through the window", "climb through the kitchen window", "climb in the window"
     ];
 
     [TestCaseSource(nameof(Phrasings))]
-    public async Task WindowOpen_EndsUpInTheKitchen(string input)
+    public async Task Should_EndUpInTheKitchen_When_TheWindowIsOpen(string input)
     {
         var engine = BehindTheHouse(windowOpen: true);
 
@@ -64,7 +71,7 @@ public class EnterTheHouseLiveParserTests
     }
 
     [TestCaseSource(nameof(Phrasings))]
-    public async Task WindowClosed_StaysOutside(string input)
+    public async Task Should_StayOutside_When_TheWindowIsClosed(string input)
     {
         var engine = BehindTheHouse(windowOpen: false);
 
@@ -76,7 +83,7 @@ public class EnterTheHouseLiveParserTests
 
     [TestCase("go into the house")]
     [TestCase("enter the house")]
-    public async Task FromTheKitchen_GoingIntoTheHouse_StaysPut(string input)
+    public async Task Should_StayInTheKitchen_When_GoingIntoTheHouseFromInside(string input)
     {
         var engine = BehindTheHouse(windowOpen: true);
         engine.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
@@ -88,7 +95,7 @@ public class EnterTheHouseLiveParserTests
     }
 
     [Test]
-    public async Task LookThroughTheWindow_Looks()
+    public async Task Should_DescribeTheKitchen_AndStayPut_When_LookingThroughTheWindow()
     {
         var engine = BehindTheHouse(windowOpen: true);
 

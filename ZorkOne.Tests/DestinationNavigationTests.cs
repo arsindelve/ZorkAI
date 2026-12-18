@@ -8,6 +8,7 @@ using Model.Interface;
 using Moq;
 using ZorkOne.Item;
 using ZorkOne.Location;
+using ZorkOne.Location.ForestLocation;
 using ZorkOne.Location.MazeLocation;
 
 namespace ZorkOne.Tests;
@@ -110,8 +111,24 @@ public class DestinationNavigationTests : EngineTestsBase
             var target = GetTarget();
             target.Context.CurrentLocation = Repository.GetLocation<WestOfHouse>();
 
+            // West of House has no exit to the Kitchen at all, so the leak this guards against would show
+            // up as "house" picking out a single room, not as a Kitchen match.
             DestinationNavigation.ResolveAllAdjacent("house", target.Context)
-                .Should().NotContain(m => m.Room is Kitchen);
+                .Should().HaveCount(2)
+                .And.OnlyContain(m => m.Room is NorthOfHouse || m.Room is SouthOfHouse);
+        }
+
+        [Test]
+        public void ResolveAllAdjacent_TheForest_FromTheClearing_IsStillTheForestPath()
+        {
+            // The Clearing's neighbours are two rooms both named "Forest" (exact matches, but
+            // indistinguishable, so dropped) and Forest Path. Preferring the exact matches must not throw
+            // Forest Path away and then drop the Forests too, leaving nothing.
+            var target = GetTarget();
+            target.Context.CurrentLocation = Repository.GetLocation<Clearing>();
+
+            DestinationNavigation.ResolveAllAdjacent("forest", target.Context).Should().ContainSingle()
+                .Which.Room.Should().BeOfType<ForestPath>();
         }
 
         [Test]
