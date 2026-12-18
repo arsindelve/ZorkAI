@@ -13,7 +13,10 @@ public class ZorkOneController(
     ILogger<ZorkOneController> logger,
     IGameEngine engine,
     ISessionRepository sessionRepository,
-    ISavedGameRepository savedGameRepository
+    ISavedGameRepository savedGameRepository,
+    // Optional so a game host without a narrator voice still constructs; every GameResponse is
+    // signed through it so the narrate endpoint only ever speaks text this server produced.
+    ITextToSpeechClient? narrator = null
 )
     : ControllerBase
 {
@@ -37,7 +40,7 @@ public class ZorkOneController(
         logger.LogInformation($"Response: {response}");
 
         await WriteSession(request.SessionId, request.Input, response!);
-        return new GameResponse(response!, engine);
+        return await Narration.Sign(narrator, new GameResponse(response!, engine));
     }
 
     [HttpPost]
@@ -59,7 +62,7 @@ public class ZorkOneController(
         sb.AppendLine(await engine.GetResponse("look"));
 
         await WriteSession(request.SessionId, "restore", sb.ToString());
-        return new GameResponse(sb.ToString(), engine);
+        return await Narration.Sign(narrator, new GameResponse(sb.ToString(), engine));
     }
 
     [HttpPost]
@@ -100,18 +103,22 @@ public class ZorkOneController(
     }
 
     /// <summary>
-    ///     Speaks a piece of game text in the narrator's voice, for the client's optional narrator-voice
-    ///     preference. See <see cref="Narration" />. The voice client comes in through
-    ///     <c>[FromServices]</c> rather than the constructor so only this action depends on it. Returns
-    ///     204 when there is nothing to say or narration is unavailable, so the client just stays silent.
+    ///     Speaks a game response in the narrator's voice, for the client's optional narrator-voice
+    ///     preference. See <see cref="Narration" />. Only a response this server signed (its
+    ///     <see cref="GameResponse.NarrationToken" />) is spoken - anything else is 403, so the public
+    ///     endpoint cannot be used to make the narrator say arbitrary text on the account's credits.
+    ///     Returns 204 when there is nothing to say or narration is unavailable, so the client stays silent.
     /// </summary>
     [HttpPost]
     [Route("narrate")]
     public async Task<IActionResult> Narrate([FromBody] NarrationRequest request,
         [FromServices] ITextToSpeechClient textToSpeech, CancellationToken cancellationToken)
     {
-        var response = await Narration.Speak(textToSpeech, request, cancellationToken);
-        return response is null ? NoContent() : Ok(response);
+        var result = await Narration.Speak(textToSpeech, request, cancellationToken);
+        if (!result.Authorized)
+            return StatusCode(StatusCodes.Status403Forbidden);
+
+        return result.Audio is null ? NoContent() : Ok(result.Audio);
     }
 
     [HttpGet]
@@ -124,10 +131,10 @@ public class ZorkOneController(
         {
             RestoreSession(savedSession);
             var response = string.IsNullOrEmpty(history) ? await engine.GetResponse("look") : history;
-            return new GameResponse(response!, engine);
+            return await Narration.Sign(narrator, new GameResponse(response!, engine));
         }
 
-        return new GameResponse(engine.IntroText, engine);
+        return await Narration.Sign(narrator, new GameResponse(engine.IntroText, engine));
     }
 
     private async Task WriteSession(string sessionId, string input, string response)
