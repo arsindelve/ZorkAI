@@ -3460,6 +3460,78 @@ public class FloydTests : EngineTestsBase
     }
 
     /// <summary>
+    /// Issue #612. The test above passes only because the stock test parser leaves these phrasings
+    /// alone. The production pronoun resolver does not: it reads "that" in "give me that joke" as a
+    /// pronoun, binds it to the diary the player just handed over, and rewrites the command around it,
+    /// either deleting the noun ("give me diary") or putting the diary in front of it ("give me diary
+    /// smile"). Floyd only ever sees the rewrite, so the determiner check above never reads "joke" and
+    /// he hands the diary over. Each rewrite here is one the issue recorded from the production
+    /// resolver's debug log.
+    /// </summary>
+    [TestCase("floyd, give me that joke", "floyd, give me diary")]
+    [TestCase("floyd, give me that smile", "floyd, give me diary smile")]
+    [TestCase("floyd, give me that look", "floyd, give me diary look")]
+    [TestCase("floyd, drop that act", "floyd, drop diary act")]
+    [TestCase("floyd, put that idea down", "floyd, put the diary down")]
+    public async Task ADeterminerThePronounResolverMistakesForAPronoun_StillDoesNotMeanTheHeldItem(
+        string request, string resolverRewrite)
+    {
+        var target = GetTarget(new PronounResolverRewritesOneCommand(request, resolverRewrite));
+        StartHere<RobotShop>();
+        Take<Diary>();
+        var chat = FloydHoldingTheDiary();
+        chat.Setup(s => s.AskFloydAsync(It.IsAny<string>()))
+            .ReturnsAsync(new CompanionResponse("Floyd tells a joke about a squeaky wheel.", null));
+        await target.GetResponse("give the diary to floyd");
+
+        var response = await target.GetResponse(request);
+
+        GetItem<Floyd>().ItemBeingHeld.Should().Be(GetItem<Diary>(),
+            "the player asked for something else, not the thing in his hand");
+        response.Should().Contain("squeaky wheel");
+        Context.LastInput.Should().Be(request, "the resolver's rewrite deleted or displaced the player's noun");
+    }
+
+    /// <summary>
+    /// The other side of #612: "that one" stands in for a noun and a bare "it" is a real pronoun, so the
+    /// resolver resolving these is doing its job, and the rewrite must still reach Floyd. "give me that
+    /// one" needs the rewrite, because the determiner check above reads the unresolved phrase as asking
+    /// for "one".
+    /// </summary>
+    [TestCase("floyd, give me that one", "floyd, give me the diary", true)]
+    [TestCase("floyd, drop it", "floyd, drop the diary", false)]
+    public async Task APronounThePronounResolverRewrites_StillReachesFloyd(string request, string resolverRewrite,
+        bool handedToThePlayer)
+    {
+        var target = GetTarget(new PronounResolverRewritesOneCommand(request, resolverRewrite));
+        StartHere<RobotShop>();
+        Take<Diary>();
+        FloydHoldingTheDiary();
+        await target.GetResponse("give the diary to floyd");
+
+        await target.GetResponse(request);
+
+        Context.LastInput.Should().Be(resolverRewrite);
+        GetItem<Floyd>().ItemBeingHeld.Should().BeNull();
+        Context.HasItem<Diary>().Should().Be(handedToThePlayer);
+    }
+
+    /// <summary>
+    /// Stands in for the production pronoun resolver: rewrites one command the way the real resolver was
+    /// seen to, and leaves every other turn to the stock test parser.
+    /// </summary>
+    private sealed class PronounResolverRewritesOneCommand(string command, string rewrite)
+        : UnitTests.TestParser(new Planetfall.GlobalCommand.PlanetfallGlobalCommandFactory(), "Planetfall")
+    {
+        public override Task<string?> ResolvePronounsAsync(string input, string? lastInput, string? lastResponse)
+        {
+            return input.Equals(command, StringComparison.OrdinalIgnoreCase)
+                ? Task.FromResult<string?>(rewrite)
+                : base.ResolvePronounsAsync(input, lastInput, lastResponse);
+        }
+    }
+
+    /// <summary>
     /// The command form answers for a real object he hasn't got with the original's flat refusal, but a
     /// noun that is no object at all ("ask floyd for help") is not this mechanic - it must reach the
     /// engine's ordinary handling of an unresolvable noun instead of a canned denial about a non-thing.
