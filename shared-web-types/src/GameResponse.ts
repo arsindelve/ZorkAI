@@ -19,4 +19,10 @@ export interface GameResponse {
      * artwork, which would otherwise show a picture of a room the player cannot see.
      */
     itIsDarkHere?: boolean;
+    /**
+     * The server's proof that it produced `response` in `locationName`. The narrator sends it back
+     * with the raw response; the narrate endpoint refuses anything without a matching token.
+     * Absent when the game has no narrator voice or it is unavailable.
+     */
+    narrationToken?: string;
 }

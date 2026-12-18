@@ -2,24 +2,43 @@
  * Reads game responses aloud in the narrator's voice, for the off-by-default "Narrator voice"
  * preference.
  *
- * The browser never talks to the voice provider: it posts the text to the game's own `narrate`
- * endpoint, which holds the API key and the voice, and gets back base64 audio (or 204 when there
- * is nothing to say or narration is unavailable, in which case the game simply stays silent).
+ * The browser never talks to the voice provider: it posts the game's response - raw, exactly as
+ * the server sent it, with the narration token that came on it - to the game's own `narrate`
+ * endpoint. The server checks the token, so only text it produced can be spoken, decides which
+ * part of the response to speak, and returns base64 audio (or 204 when there is nothing to say or
+ * narration is unavailable, in which case the game simply stays silent).
  *
  * Only one line plays at a time. A new response, or turning the preference off, cuts off the line
- * in progress, and a reply that arrives after it has been superseded is dropped, so a player who
- * types quickly never hears two answers talking over each other.
+ * in progress and abandons a request still in flight, so a player who types quickly never hears
+ * two answers talking over each other, nor pays for lines nobody will hear.
+ *
+ * All lines play through one long-lived audio element. Safari (and every browser on iOS) only lets
+ * an element make sound once `play()` has been called on it inside a user gesture, and our lines
+ * arrive after two network round trips, long after the keypress. So the element is unlocked on the
+ * player's first gesture (see {@link Narrator.unlock}) and reused for every line; a fresh element
+ * per line would be blocked every time.
  */
 
 /** The slice of HTMLAudioElement the narrator uses; a seam for tests. */
 export interface NarratorAudio {
+    src: string;
     play(): Promise<void>;
     pause(): void;
 }
 
 export interface NarratorDeps {
     fetch?: typeof fetch;
-    createAudio?: (src: string) => NarratorAudio;
+    createAudio?: () => NarratorAudio;
+}
+
+/** One response to speak: the fields of a GameResponse, as the server sent them. */
+export interface NarrationLine {
+    response: string | undefined | null;
+    locationName?: string | null;
+    /** The response's `narrationToken`; without one there is nothing the server will speak. */
+    token?: string | null;
+    /** A new game, a restart or a returning player's page load: speak only the current room. */
+    opening?: boolean;
 }
 
 interface NarrationResponse {
@@ -27,94 +46,17 @@ interface NarrationResponse {
     contentType: string;
 }
 
-/**
- * Game output as something worth speaking: markup stripped, entities decoded, whitespace collapsed.
- * The engine's raw responses are plain text, but this also copes with the HTML the client builds.
- */
-export function narrationText(response: string | undefined | null): string {
-    return (response ?? '')
-        .replace(/<br\s*\/?>/gi, ' ')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/&gt;/g, '>')
-        .replace(/&lt;/g, '<')
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'")
-        .replace(/&amp;/g, '&')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
-
-/**
- * The response with its room-name line removed, for speaking. The transcript shows the room name
- * as a header, but read aloud it sounds like an echo of the player's command ("go north" ...
- * "North of House"), so the voice starts with the description instead. Only a line that is
- * exactly the room name goes, matched without regard to case because the engine's location name
- * and the printed header are not always capitalised alike ("West Of House" / "West of House").
- */
-export function withoutRoomName(response: string, roomName: string | undefined | null): string {
-    const name = (roomName ?? '').trim();
-    if (!name) return response;
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return response.replace(new RegExp(`^[ \\t]*${escaped}[ \\t]*\\r?$\\n?`, 'im'), '');
-}
-
-/**
- * What to speak when a game opens: a new game, a restart, or a returning player's page load.
- *
- * - A new game's response is the title block (name, trademark, release line) followed by the
- *   story's opening. The title block - always the first paragraph - and the room-name line are
- *   skipped, so Zork starts at "You are standing in an open field..." and Planetfall at its
- *   "Another routine day of drudgery..." prologue, then the first room.
- * - A returning player's response is their saved transcript, which always begins with their
- *   first command ("> ..."). Replaying it would be absurd, so only the room they are standing
- *   in is spoken.
- * - A returning player with no transcript gets a fresh "look", which begins with the room name;
- *   that is spoken like any other response, without the room name.
- */
-export function openingDescription(response: string, roomName: string | undefined | null): string {
-    const text = response.replace(/\r\n?/g, '\n');
-    if (text.trimStart().startsWith('>')) return currentRoomDescription(text, roomName);
-
-    const firstLine = text.trimStart().split('\n', 1)[0].trim().toLowerCase();
-    const name = (roomName ?? '').trim().toLowerCase();
-    if (name && firstLine === name) return withoutRoomName(text, roomName).trim();
-
-    const paragraphs = text
-        .split(/\n[ \t]*\n/)
-        .map((paragraph) => paragraph.trim())
-        .filter(Boolean);
-    return withoutRoomName(paragraphs.slice(1).join('\n\n'), roomName).trim();
-}
-
-/**
- * The paragraph after the last line that is exactly the room name, up to the next blank line;
- * '' when there is no such line.
- */
-function currentRoomDescription(text: string, roomName: string | undefined | null): string {
-    const name = (roomName ?? '').trim().toLowerCase();
-    if (!name) return '';
-    const lines = text.split('\n');
-    let start = -1;
-    lines.forEach((line, index) => {
-        if (line.trim().toLowerCase() === name) start = index + 1;
-    });
-    if (start < 0) return '';
-    const paragraph: string[] = [];
-    for (const line of lines.slice(start)) {
-        if (!line.trim()) {
-            if (paragraph.length) break;
-            continue;
-        }
-        paragraph.push(line.trim());
-    }
-    return paragraph.join('\n');
-}
+/** A valid WAV file with no samples: playing it inside a gesture unlocks the element, silently. */
+export const SILENCE =
+    'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
 
 export class Narrator {
     private readonly fetchFn: typeof fetch;
-    private readonly createAudio: (src: string) => NarratorAudio;
-    private current: NarratorAudio | undefined;
+    private readonly createAudio: () => NarratorAudio;
+    private audio: NarratorAudio | undefined;
+    private pending: AbortController | undefined;
+    private unlocked = false;
+    private speaking = false;
     // Bumped on every speak() and stop(); a reply is only played if it still matches.
     private generation = 0;
 
@@ -123,39 +65,80 @@ export class Narrator {
         deps: NarratorDeps = {},
     ) {
         this.fetchFn = deps.fetch ?? ((...args) => fetch(...args));
-        this.createAudio = deps.createAudio ?? ((src) => new Audio(src));
+        this.createAudio = deps.createAudio ?? (() => new Audio());
     }
 
-    async speak(response: string): Promise<void> {
+    /**
+     * Call from inside a user gesture (a keypress or click). Plays a silent clip on the narrator's
+     * one audio element so later lines, which arrive long after the gesture, are allowed to sound.
+     * Does nothing once unlocked, or while a line is playing.
+     */
+    unlock(): void {
+        if (this.unlocked || this.speaking) return;
+        const audio = this.element();
+        audio.src = SILENCE;
+        audio.play().then(
+            () => {
+                this.unlocked = true;
+            },
+            () => {
+                // Not a gesture after all, or the browser refused: try again on the next one.
+            },
+        );
+    }
+
+    async speak(line: NarrationLine): Promise<void> {
         this.stop();
         const generation = this.generation;
 
-        const text = narrationText(response);
-        if (!text) return;
+        const response = line.response ?? '';
+        if (!line.token || !response.trim()) return;
+
+        // Built before the first await: the caller may go on to rewrite its response for display.
+        const body = JSON.stringify({
+            response,
+            locationName: line.locationName ?? null,
+            token: line.token,
+            opening: line.opening ?? false,
+        });
+        const controller = new AbortController();
+        this.pending = controller;
 
         try {
             const reply = await this.fetchFn(`${this.baseUrl}/narrate`, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', Accept: 'application/json'},
-                body: JSON.stringify({text}),
+                body,
+                signal: controller.signal,
             });
             if (!reply.ok || reply.status === 204) return;
 
             const data: NarrationResponse = await reply.json();
             if (generation !== this.generation || !data?.audio) return;
 
-            const audio = this.createAudio(`data:${data.contentType};base64,${data.audio}`);
-            this.current = audio;
+            const audio = this.element();
+            audio.src = `data:${data.contentType};base64,${data.audio}`;
+            this.speaking = true;
             await audio.play();
+            this.unlocked = true;
         } catch {
-            // A voice that fails (network, provider, or the browser's autoplay policy before the
-            // player has interacted with the page) must never disturb the game: stay silent.
+            // A voice that fails (network, provider, an abandoned request, or the browser's autoplay
+            // policy before the player has interacted with the page) must never disturb the game.
+        } finally {
+            if (this.pending === controller) this.pending = undefined;
         }
     }
 
     stop(): void {
         this.generation += 1;
-        this.current?.pause();
-        this.current = undefined;
+        this.pending?.abort();
+        this.pending = undefined;
+        this.audio?.pause();
+        this.speaking = false;
+    }
+
+    private element(): NarratorAudio {
+        this.audio ??= this.createAudio();
+        return this.audio;
     }
 }

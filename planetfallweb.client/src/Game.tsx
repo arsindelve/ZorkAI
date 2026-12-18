@@ -298,7 +298,7 @@ function Game() {
         }
 
         // Spoken from the raw response, before it is dressed up as HTML for the transcript.
-        narrate(data.response, data.locationName, {opening});
+        narrate(data, {opening});
 
         // Style the room-name line (the line equal to the current location) as a
         // header so the transcript is scannable. Also consume any blank lines hugging

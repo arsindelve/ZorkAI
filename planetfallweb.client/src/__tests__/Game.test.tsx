@@ -38,7 +38,10 @@ jest.mock('@zork-ai/shared-types', () => {
 
 describe('Game', () => {
     const mutate = jest.fn();
-    const narrate = jest.fn();
+    // Snapshots each call: Game rewrites data.response into HTML right after narrating it, so
+    // the mock's own record of the argument would show the rewritten text.
+    let narrated: Array<{response?: string; locationName?: string; narrationToken?: string; opening?: boolean}> = [];
+    const narrate = jest.fn((data, options) => narrated.push({...data, ...options}));
     const session = {
         getSessionId: jest.fn(() => ['session-1', false]),
         getClientId: jest.fn(() => 'client-1'),
@@ -68,6 +71,7 @@ describe('Game', () => {
 
     const response = (text: string) => ({
         response: text,
+        narrationToken: 'tok',
         locationName: 'Escape Pod (A)',
         score: 7,
         moves: 3,
@@ -80,6 +84,7 @@ describe('Game', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        narrated = [];
         localStorage.removeItem('ff_hints');
         Object.assign(context, {
             restartGame: false,
@@ -111,15 +116,20 @@ describe('Game', () => {
         expect(useNarratorVoice).toHaveBeenCalledWith(expect.any(String), true);
     });
 
-    test('narrates each response as raw text, with its room', async () => {
+    test('narrates each response as raw text, with its room and token', async () => {
         render(<Game />);
         await waitFor(() => expect(server.gameInit).toHaveBeenCalled());
 
         act(() => mutationOptions.onSuccess(response('You go north.')));
 
-        expect(narrate).toHaveBeenLastCalledWith('You go north.', 'Escape Pod (A)', {
-            opening: false,
-        });
+        expect(narrated.at(-1)).toEqual(
+            expect.objectContaining({
+                response: 'You go north.',
+                locationName: 'Escape Pod (A)',
+                narrationToken: 'tok',
+                opening: false,
+            }),
+        );
     });
 
     test('narrates the game opening as an opening', async () => {
@@ -129,10 +139,8 @@ describe('Game', () => {
         render(<Game />);
 
         await waitFor(() =>
-            expect(narrate).toHaveBeenCalledWith(
-                'Escape Pod (A)\n  Safety webbing fills the pod.',
-                'Escape Pod (A)',
-                {opening: true},
+            expect(narrated).toContainEqual(
+                expect.objectContaining({response: 'Escape Pod (A)\n  Safety webbing fills the pod.', opening: true}),
             ),
         );
     });

@@ -457,15 +457,22 @@ public class PlanetfallControllerTests
     [TestFixture]
     public class NarrateMethod : PlanetfallControllerTests
     {
+        private static Mock<ITextToSpeechClient> Narrator(NarrationAudio? audio)
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.IsNarrationTokenValid(It.IsAny<string>(), It.IsAny<string?>(), "good"))
+                .ReturnsAsync(true);
+            tts.Setup(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(audio);
+            return tts;
+        }
+
         [Test]
         public async Task Should_ReturnBase64Audio_When_VoiceProducesAudio()
         {
-            var tts = new Mock<ITextToSpeechClient>();
-            tts.Setup(t => t.Synthesize("You are on Deck Nine.", It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new NarrationAudio([4, 5, 6], "audio/mpeg"));
+            var tts = Narrator(new NarrationAudio([4, 5, 6], "audio/mpeg"));
 
-            var result = await _controller.Narrate(new NarrationRequest("You are on Deck Nine."), tts.Object,
-                CancellationToken.None);
+            var result = await _controller.Narrate(new NarrationRequest("You are on Deck Nine.", null, "good"),
+                tts.Object, CancellationToken.None);
 
             var body = result.Should().BeOfType<OkObjectResult>().Subject.Value
                 .Should().BeOfType<NarrationResponse>().Subject;
@@ -477,14 +484,36 @@ public class PlanetfallControllerTests
         [Test]
         public async Task Should_ReturnNoContent_When_NarrationUnavailable()
         {
-            var tts = new Mock<ITextToSpeechClient>();
-            tts.Setup(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync((NarrationAudio?)null);
-
-            var result = await _controller.Narrate(new NarrationRequest("Taken."), tts.Object,
-                CancellationToken.None);
+            var result = await _controller.Narrate(new NarrationRequest("Taken.", null, "good"),
+                Narrator(null).Object, CancellationToken.None);
 
             result.Should().BeOfType<NoContentResult>();
+        }
+
+        [Test]
+        public async Task Should_ReturnForbidden_When_TheTextWasNotIssuedByTheServer()
+        {
+            var tts = Narrator(new NarrationAudio([1], "audio/mpeg"));
+
+            var result = await _controller.Narrate(new NarrationRequest("Anything at all.", null, null),
+                tts.Object, CancellationToken.None);
+
+            result.Should().BeOfType<StatusCodeResult>().Which.StatusCode.Should().Be(403);
+            tts.Verify(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Test]
+        public async Task Should_SignTheOpeningResponse_When_ANarratorIsRegistered()
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.CreateNarrationToken(It.IsAny<string>(), It.IsAny<string?>())).ReturnsAsync("tok");
+            var controller = new PlanetfallController(_mockLogger.Object, _mockEngine.Object,
+                _mockSessionRepository.Object, _mockSavedGameRepository.Object,
+                new Mock<Model.Hints.IHintOracle>().Object, tts.Object);
+
+            var result = await controller.Index("new-session");
+
+            result.NarrationToken.Should().Be("tok");
         }
     }
 }
