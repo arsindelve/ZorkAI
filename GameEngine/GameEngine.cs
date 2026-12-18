@@ -39,12 +39,11 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 {
     private readonly IItemProcessorFactory _itemProcessorFactory;
     private readonly AgainProcessor _againProcessor = new();
-    private readonly LimitedStack<(string, string, bool)> _inputOutputs = new();
     private readonly ItProcessor _itProcessor = new();
+    private const int MaxRecentTurns = 5;
     private readonly ILogger<GameEngine<TInfocomGame, TContext>>? _logger;
     private readonly IIntentParser _parser;
     private readonly ISecretsManager _secretsManager;
-    private readonly string _sessionId = Guid.NewGuid().ToString();
     private readonly Guid _turnCorrelationId = Guid.NewGuid();
     private readonly OpenAITakeAndDropListParser _openAITakeAndDropListParser;
     private readonly ConversationHandler _conversationHandler;
@@ -232,6 +231,12 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
             // or whether any of them turn out to be "free" commands (issue #354) - see TurnSequence.
             Context.RequestSequence++;
 
+            // Hand the narrator this game's recent turns BEFORE anything can generate. The history lives
+            // on the saved Context, not on this engine: the web game builds a new engine per request, so
+            // an engine-held history (the old _inputOutputs field) was always empty there, and the
+            // narrator answered e.g. a "no" with no idea what question it was answering.
+            GenerationClient.LastFiveInputOutputs = Context.RecentTurns.ToList();
+
             _currentInput = playerInput;
 
             // Check for multi-sentence input
@@ -297,7 +302,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         {
             _turnLogger?.WriteLogEvents(new TurnLog
             {
-                SessionId = _sessionId,
+                SessionId = Context.TurnLogSessionId,
                 Location = Context.CurrentLocation.Name,
                 Score = Context.Score,
                 Moves = Context.Moves,
@@ -673,7 +678,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         var parsedResult = await _parser.DetermineComplexIntentType(
             _currentInput,
             Context.CurrentLocation.GetDescription(Context),
-            _sessionId
+            Context.TurnLogSessionId
         );
 
         var complexIntentResult = await ProcessComplexIntent(parsedResult);
@@ -762,6 +767,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         Context = deserializeObject.Context ?? throw new ArgumentException();
         Context.Engine = this;
         Context.Game = new TInfocomGame();
+        GenerationClient.LastFiveInputOutputs = Context.RecentTurns.ToList();
 
         // Let the game repair a blob written by an older build, before anything reads the restored
         // state. Init() does not run again on restore, so a room whose starting items changed since the
@@ -797,6 +803,11 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     {
         _logger?.LogInformation($"Restarting game after death #{deathCount}");
 
+        // The turn history and log id belong to the play session, not to one life: keep them, as the
+        // engine-held fields they replaced were kept.
+        var recentTurns = Context.RecentTurns;
+        var turnLogSessionId = Context.TurnLogSessionId;
+
         // Reset repository (clears all items/locations)
         Repository.Reset();
 
@@ -816,6 +827,8 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         // Restore cross-death state via virtual method (game-agnostic)
         Context.SetDeathCount(deathCount);
+        Context.RecentTurns = recentTurns;
+        Context.TurnLogSessionId = turnLogSessionId;
     }
 
     /// <summary>
@@ -1063,7 +1076,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         if (!string.IsNullOrEmpty(_currentInput))
             _turnLogger?.WriteLogEvents(new TurnLog
             {
-                SessionId = _sessionId,
+                SessionId = Context.TurnLogSessionId,
                 Location = Context.CurrentLocation.Name,
                 Score = Context.Score,
                 Moves = Context.Moves,
@@ -1075,8 +1088,11 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         if (!string.IsNullOrEmpty(finalResult))
         {
-            _inputOutputs.Push((_currentInput!, finalResult, _lastResponseWasGenerated));
-            GenerationClient.LastFiveInputOutputs = _inputOutputs.GetAll();
+            Context.RecentTurns.Add((_currentInput!, finalResult, _lastResponseWasGenerated));
+            // Five turns, like the narrator prompt says; this list is saved with every web session.
+            if (Context.RecentTurns.Count > MaxRecentTurns)
+                Context.RecentTurns.RemoveRange(0, Context.RecentTurns.Count - MaxRecentTurns);
+            GenerationClient.LastFiveInputOutputs = Context.RecentTurns.ToList();
         }
 
         _lastResponseWasGenerated = false;

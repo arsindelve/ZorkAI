@@ -334,6 +334,19 @@ public interface IContext : ICanContainItems
     string? PendingClarificationCommand { get; set; }
 
     /// <summary>
+    ///     The player's last few turns (input, response, whether the response was AI-generated), oldest
+    ///     first, which the narrator receives as context. Lives on the Context, not the engine, so it is
+    ///     saved with the session: the web game builds a new engine for every request.
+    /// </summary>
+    List<(string Input, string Output, bool WasGenerated)> RecentTurns { get; set; }
+
+    /// <summary>
+    ///     The id under which this game's turns are written to the Turns log. Persisted for the same
+    ///     reason as <see cref="RecentTurns" />, so one game logs under one id across web requests.
+    /// </summary>
+    string TurnLogSessionId { get; set; }
+
+    /// <summary>
     ///     Gets the current death count. Override in game-specific contexts that track deaths.
     /// </summary>
     int GetDeathCount();
