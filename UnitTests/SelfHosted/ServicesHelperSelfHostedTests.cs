@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Model.AIGeneration;
+using ZorkAI.Jev;
 using ZorkAI.OpenAI;
 using Model.Interface;
 using SecretsManager;
@@ -128,6 +129,21 @@ public class ServicesHelperSelfHostedTests
         // self-hosted install does not have. The companions resolve their backend through
         // CompanionChatFactory instead.
         services.Should().NotContain(d => d.ServiceType == typeof(Amazon.Lambda.IAmazonLambda));
+    }
+
+    [Test]
+    public void Should_RegisterOneSharedJevClient_InBothModes()
+    {
+        foreach (var mode in new Action[] { GoSelfHosted, GoCloud })
+        {
+            mode();
+            using var provider = BuildProvider();
+
+            var first = provider.GetRequiredService<IJevClient>();
+            first.Should().BeOfType<JevClient>();
+            provider.GetRequiredService<IJevClient>().Should().BeSameAs(first,
+                "the HttpClient and the resolved key must survive across requests");
+        }
     }
 
     [Test]
