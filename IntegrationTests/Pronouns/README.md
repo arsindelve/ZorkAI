@@ -7,7 +7,7 @@ command.
 
 | File | Cases | Pronouns | What |
 |---|---|---|---|
-| `Corpus/synthetic.json` | 592 | 631 | Constructed cases, one family per known trap. Exact answers (`strict`). |
+| `Corpus/synthetic.json` | 658 | 697 | Constructed cases, one family per known trap. Exact answers (`strict`). |
 | `Corpus/real-zork1.json` | 1,637 | 1,753 | Real turns from production Zork I, from 841 players, labelled by people. |
 
 ## Tests
@@ -51,8 +51,8 @@ failure (the `dotnet test` console counts warnings as skipped), so the suite is 
 the summary names them.
 
 Jev's confidences move a little from run to run: across three full runs, 22 of the 2,384 pronouns (0.9%) got a
-different answer at least once, all of them near a threshold. The file is the union of four runs and says how
-many runs each slot failed in, so a slot that failed only sometimes is listed too. A new red slot is still worth
+different answer at least once, all of them near a threshold. The file is the union of every baseline run and says how
+many runs each slot failed in (eight full runs so far), so a slot that failed only sometimes is listed too. A new red slot is still worth
 reading: it can be one more borderline slot rather than a regression, and the per-case output shows Jev's
 confidence.
 
@@ -94,7 +94,8 @@ adapter like this when it is built.
 |---|---|---|
 | `reaction` | 360 | 34 idioms ("ha, I knew it", "that's it?", "do it again", "what time is it") right after the narrator puts an object in the spotlight. The answer is always `LEAVE`. |
 | `battery` and its families (`last-command`, `response-only`, `adverb`, `expletive`, `personal`, `role`, `distractor`, `multi`, `movement`, `no-context`, `surface`, `floyd`, `plural`, `existing`) | 181 | The earlier hand-written battery: the ordinary cases and the known edge cases. |
-| `verb-fit` | 9 | The verb only fits an older object ("close it" after reading the leaflet means the mailbox). |
+| `verb-fit` | 44 | The verb only fits an older object ("close it" after reading the leaflet means the mailbox). Known failures on purpose: see below. |
+| `silly-but-meant` | 31 | The verb is absurd for the object in the spotlight and the player means it anyway ("eat it" after examining the leaflet). |
 | `relative-that` | 16 | "that" opening a relative clause ("take the sword that hangs above the case"). |
 | `determiner` | 36 | "that thingy", "this game", "those candles": a determiner, not a pronoun. |
 | `same-clause` | 8 | The object is named in the word's own clause ("shake the bell until it rings"): naming it or leaving the word are both right. |
@@ -105,11 +106,29 @@ adapter like this when it is built.
 | `part-of` | 2 | The door or the house: either is right. |
 | `dont-care` | 6 | Players not making sense ("no it isn't"): anything harmless passes. |
 
+### Why `verb-fit` fails on purpose
+
+The reference design has no verb-fit step, so it gets no `verb-fit` slot right. Three verb-fit steps were
+measured on the whole corpus, and none is worth adding:
+
+| Step | `verb-fit` harms (of 36) | Real harms fixed / added (of 10) | Real right answers lost |
+|---|---|---|---|
+| Ask Jev "can the command be done to this object?" for each object, and ask the player when the pick fails | 30 fixed | 0 / 0 | 19 become a question |
+| Write what the engine lets you do with each object into the choice question | 20 fixed | 3 / 6 | 17 |
+| Check the pick against the engine's capability interfaces (`IOpenAndClose`, `ICanBeRead`, `ICanBeEaten`, ...) | 6 fixed (most verbs have no interface) | 1 / 8 | 22 |
+
+Real players use verbs the engine does not allow on the object they mean. With the leaflet and the mailbox both in
+scope, "open it" meant the leaflet 11 times and the mailbox twice, and they "eat" or "drink" whatever they just
+looked at. The `verb-fit` slots stay as the measure for the next attempt, and `silly-but-meant` keeps it from
+vetoing what players really type.
+
 ## Where the answers come from
 
 **Synthetic.** Constructed with their answers (`labelSource: constructed`). An independent labeller who saw
 only the turn and the candidates labelled a sample of 131 pronouns blind and agreed on 130. The one
-disagreement ("attack the troll with it" right after examining the axe) now accepts the sword or `LEAVE`.
+disagreement ("attack the troll with it" right after examining the axe) now accepts the sword or `LEAVE`. A
+second blind sample, the 66 `verb-fit` and `silly-but-meant` cases added later, agreed on 65; the one
+disagreement was a silly case that contradicted a `verb-fit` case, and it was replaced.
 
 **Real.** 2,613 pronouns from production Zork I turns went through the closed-set Jev experiment. Then:
 
