@@ -317,3 +317,67 @@ public class OpenAiHintOracleBehaviorTests
         (await new OpenAiHintOracle(null, empty.Object).Answer("B", Persona, "S", [], "q")).Should().BeNull();
     }
 }
+
+[TestFixture]
+public class AiFailureReportingTests
+{
+    /// <summary>Keeps every log entry, so a test can read what was reported.</summary>
+    public sealed class ListLogger : ILogger
+    {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception), exception));
+    }
+
+    [Test]
+    public void Report_Should_LogOneErrorLine_WithTheMarkerFeatureAndModel()
+    {
+        var logger = new ListLogger();
+        var failure = new InvalidOperationException("The model `gpt-4` does not exist (model_not_found)");
+
+        AiFailure.Report(logger, "narrator", "gpt-4", failure);
+
+        var entry = logger.Entries.Should().ContainSingle().Subject;
+        entry.Level.Should().Be(LogLevel.Error);
+        entry.Message.Should().StartWith("AI_FAILURE feature=narrator model=gpt-4 status=none");
+        entry.Message.Should().Contain("model_not_found");
+        entry.Exception.Should().BeSameAs(failure);
+    }
+
+    [Test]
+    public async Task ReportingClient_Should_ReportAFailedCall_AndRethrowIt()
+    {
+        var logger = new ListLogger();
+        var inner = new Mock<IChatCompletionClient>();
+        var failure = new HttpRequestException("model_not_found");
+        inner.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
+            .ThrowsAsync(failure);
+        var target = new ReportingChatCompletionClient(inner.Object, "OpenAIParser", "gpt-4o", () => logger);
+
+        var act = () => target.CompleteChatAsync([new UserChatMessage("go north")], new ChatCompletionOptions());
+
+        (await act.Should().ThrowAsync<HttpRequestException>()).Which.Should().BeSameAs(failure);
+        logger.Entries.Should().ContainSingle()
+            .Which.Message.Should().StartWith("AI_FAILURE feature=OpenAIParser model=gpt-4o");
+    }
+
+    [Test]
+    public async Task ReportingClient_Should_ReportNothing_When_TheCallSucceeds()
+    {
+        var logger = new ListLogger();
+        var inner = new Mock<IChatCompletionClient>();
+        inner.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
+            .ReturnsAsync("North of House");
+        var target = new ReportingChatCompletionClient(inner.Object, "OpenAIParser", "gpt-4o", () => logger);
+
+        (await target.CompleteChatAsync([new UserChatMessage("go north")], new ChatCompletionOptions()))
+            .Should().Be("North of House");
+        logger.Entries.Should().BeEmpty();
+    }
+}
