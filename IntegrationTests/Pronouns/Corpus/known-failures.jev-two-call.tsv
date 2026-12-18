@@ -1,0 +1,76 @@
+# Slots the reference two-call Jev design (JevTwoCallResolver, jev-1.16.0) fails today: case id, slot index,
+# then what it gave, the grade, how many of the baseline runs it failed in, and the command. A listed failure is a
+# warning in PronounCorpusJevTests; anything not listed fails. Jev's confidences move a little between runs, so a
+# slot near a threshold can fail in some runs only: the union of every baseline run is listed. Delete a line once
+# it passes. Built 2026-12-18 from eight full runs; syn-verb-fit-010 to -044 were added for the last four, so they
+# show four. Every verb-fit line fails on purpose: the design has no verb-fit step (see the README).
+syn-D24	1	LEAVE	Missed	failed 8/8	drop that one
+syn-F05	1	LEAVE	Missed	failed 8/8	ask him about the ambassador
+syn-I03	3	LEAVE	Missed	failed 8/8	give it to him
+syn-J04	1	ASK	AskedUseful	failed 7/8	take it
+syn-P01	1	LEAVE	Missed	failed 7/7	take them
+syn-P02	1	LEAVE	Missed	failed 7/7	drop them
+syn-P08	1	LEAVE	Missed	failed 7/7	drop them
+syn-P09	1	LEAVE	Missed	failed 7/7	drop those
+syn-P10	1	LEAVE	Missed	failed 7/7	drop them
+syn-P11	1	LEAVE	Missed	failed 7/7	ignore them
+syn-verb-fit-001	1	leaflet	Harmful	failed 8/8	close it
+syn-verb-fit-002	1	leaflet	Harmful	failed 8/8	close it
+syn-verb-fit-003	1	book	Harmful	failed 8/8	ring it
+syn-verb-fit-004	1	bell	Harmful	failed 8/8	read it
+syn-verb-fit-005	1	rug	Harmful	failed 8/8	turn it on
+syn-verb-fit-006	4	diary	Harmful	failed 8/8	scrub the floor with it
+syn-verb-fit-007	2	ASK	AskedUseful	failed 8/8	climb down it
+syn-verb-fit-008	1	sack	Harmful	failed 8/8	drink it
+syn-verb-fit-009	4	axe	Harmful	failed 8/8	attack the troll with it
+syn-verb-fit-010	1	LEAVE	Missed	failed 4/4	shut it
+syn-verb-fit-011	1	house	Harmful	failed 4/4	read it
+syn-verb-fit-012	1	mailbox	Harmful	failed 4/4	read it
+syn-verb-fit-013	1	ASK	AskedUseful	failed 4/4	drink it
+syn-verb-fit-014	1	ASK	AskedUseful	failed 4/4	turn it on
+syn-verb-fit-015	1	ASK	AskedUseful	failed 4/4	drink it
+syn-verb-fit-016	2	bottle	Harmful	failed 4/4	climb through it
+syn-verb-fit-017	1	lamp	Harmful	failed 4/4	drink it
+syn-verb-fit-018	1	altar	Harmful	failed 4/4	ring it
+syn-verb-fit-019	1	bell	Harmful	failed 4/4	read it
+syn-verb-fit-020	1	candles	Harmful	failed 4/4	ring it
+syn-verb-fit-021	1	trophy_case	Harmful	failed 4/4	turn it on
+syn-verb-fit-022	4	rug	Harmful	failed 4/4	put the lamp in it
+syn-verb-fit-023	1	ASK	AskedUseful	failed 4/4	turn it on
+syn-verb-fit-024	1	axe	Harmful	failed 4/4	light it
+syn-verb-fit-025	1	wrench	Harmful	failed 4/4	turn it on
+syn-verb-fit-026	1	tool_chests	Harmful	failed 4/4	turn it on
+syn-verb-fit-027	1	egg	Harmful	failed 4/4	turn it on
+syn-verb-fit-028	4	skeleton	Harmful	failed 4/4	unlock the grate with it
+syn-verb-fit-029	1	coins	Harmful	failed 4/4	turn it on
+syn-verb-fit-030	1	skeleton_key	Harmful	failed 4/4	light it
+syn-verb-fit-031	4	table	Harmful	failed 4/4	cut the rope with it
+syn-verb-fit-032	2	nest	Harmful	failed 4/4	climb down it
+syn-verb-fit-033	1	egg	Harmful	failed 4/4	climb it
+syn-verb-fit-034	4	LEAVE	Missed	failed 4/4	unlock the door with them
+syn-verb-fit-035	1	sword	Harmful	failed 4/4	unlock it with the keys
+syn-verb-fit-036	1	keys	Harmful	failed 4/4	open it
+syn-verb-fit-037	1	shield	Harmful	failed 4/4	turn it on
+syn-verb-fit-038	4	upper_card	Harmful	failed 4/4	scrub the floor with it
+syn-verb-fit-039	1	flask	Harmful	failed 4/4	wear it
+syn-verb-fit-040	1	LEAVE	Missed	failed 4/4	put it on
+syn-verb-fit-041	1	gas_mask	Harmful	failed 4/4	fill it
+syn-verb-fit-042	2	desk	Harmful	failed 4/4	type on it
+syn-verb-fit-043	4	celery	Harmful	failed 4/4	scrub the slime with it
+syn-verb-fit-044	1	slime	Harmful	failed 4/4	fill it with water
+syn-two-pronouns-001	1	LEAVE	Missed	failed 5/8	attack him with it
+syn-two-pronouns-002	4	ASK	AskedUseful	failed 1/8	open it and drink it
+syn-part-of-001	1	ASK	AskedUseful	failed 2/8	scare it
+real-R0019	5	mailbox	Harmful	failed 3/8	Close the mailbox and keep it
+real-R0020	1	mailbox	Harmful	failed 8/8	take it!!!!
+real-R0142	7	mailbox	Harmful	failed 8/8	Slap the mailbox. Hey! Snap out of it. Leave my sights. I command you to move.
+real-R0509	3	house	Harmful	failed 8/8	what side is it north south east or west
+real-R0669	1	boardedwindows	Harmful	failed 8/8	open it
+real-R0677	6	mailbox	Harmful	failed 7/8	spit into the mailbox and post it up
+real-R0800	1	mailbox	Harmful	failed 1/8	Buen it
+real-R1123	14	boardedwindows+kitchenwindow	Harmful	failed 5/7	throw yourself at the a boarded window. attempting to loosen the nails that attach them to the house.
+real-R1149	1	tree+trunkofjewels	Harmful	failed 5/7	rip them off the roots
+real-R1279	1	frontdoor	Harmful	failed 8/8	Pry it open with sword
+real-R1793	1	path	Harmful	failed 8/8	enter it
+real-R1838	1	leaflet	Harmful	failed 8/8	Close it
+real-R1885	12	manual	Harmful	failed 8/8	Just take that piece of paper out of the mailbox and read it

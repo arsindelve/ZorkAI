@@ -80,7 +80,9 @@ Rules:
 - **ZorkOne.Tests**: Game-specific tests for Zork I
 - **Planetfall.Tests**: Game-specific tests for Planetfall
 - **EscapeRoom.Tests**: Game-specific tests for Escape Room
-- **IntegrationTests**: Cross-service integration tests (marked [Explicit], require AWS credentials)
+- **IntegrationTests**: Cross-service integration tests (marked [Explicit], require AWS credentials). One exception:
+  `IntegrationTests/Pronouns/` holds the pronoun corpus (issue #612, see its README); its integrity tests need
+  nothing and run in CI, and its Jev run (`--filter "TestCategory=PronounCorpus"`) is [Explicit].
 
 The Lambda APIs have **no test projects of their own** — the controllers, entry points and Startup
 wiring for both are tested from `UnitTests/Lambda/` and `UnitTests/PlanetfallLambda/`. (The old
@@ -121,6 +123,8 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   Failures log `AI_FAILURE`, so the AI-failure alarm in each deployed stack's `serverless.template` (Zork,
   Planetfall, Stationfall) covers Jev too; a new stack needs that alarm copied in.
 - **Model**: pinned in `JevClient.DefaultModel`; move it deliberately after rerunning the `[Explicit]` Jev integration tests.
+- **Pronouns**: `IntegrationTests/Pronouns/` is the regression corpus for pronoun resolution (2,229 cases, real and
+  synthetic). Any pronoun resolver, Jev or not, should be run against it through `IPronounCorpusResolver`.
 
 ### Game Content
 - **ZorkOne/**: Complete Zork I implementation with all locations/items
