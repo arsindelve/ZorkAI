@@ -167,6 +167,8 @@ public abstract class Context<T> : IContext where T : IInfocomGame, new()
     public int Score { get; set; }
 
     public string? LastInput { get; set; }
+
+    public string? LastInputLocationKey { get; set; }
     
     public string? LastResponse { get; set; }
 

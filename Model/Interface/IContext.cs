@@ -97,6 +97,15 @@ public interface IContext : ICanContainItems
     string? LastInput { get; set; }
 
     /// <summary>
+    ///     Identifies the room (its type's full name, not its display name: several rooms share a name,
+    ///     like Zork's "Frigid River") the player was in when the last real command started. Free
+    ///     commands (look, inventory, score) and system commands leave it alone. If the player is
+    ///     somewhere else now, they have moved since, however it was phrased ("north", "go to the
+    ///     kitchen", "climb through the window"). Null when unknown, e.g. in a save from before it existed.
+    /// </summary>
+    string? LastInputLocationKey { get; set; }
+
+    /// <summary>
     ///     Tracks the last game response for pronoun resolution.
     /// </summary>
     /// <remarks>

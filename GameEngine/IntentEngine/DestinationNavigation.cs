@@ -54,8 +54,22 @@ internal static class DestinationNavigation
                 // Single hop: reuse the full movement pipeline so a gated exit yields its own message
                 // ("The kitchen window is closed.") instead of a teleport, and the leave/enter hooks
                 // and turn side-effects all fire normally.
-                return await new MoveEngine().Process(
+            {
+                // When the name was the object gating the exit ("go through the window"), that object
+                // becomes "it", as in the original, where IT is the last direct object.
+                var gate = context.CurrentLocation.Navigate(matches[0].Direction, context)?.GatingItem;
+                var namedTheGate = gate is not null &&
+                                   Match(gate.NounsForMatching, Normalize(destination!)) != MatchQuality.None;
+                var from = context.CurrentLocation;
+
+                var moved = await new MoveEngine().Process(
                     new MoveIntent { Direction = matches[0].Direction }, context, generationClient);
+
+                if (namedTheGate && !ReferenceEquals(from, context.CurrentLocation))
+                    context.LastNoun = Normalize(destination!);
+
+                return moved;
+            }
 
             default:
                 // Ambiguous → hand the engine's existing disambiguation flow a prompt. The
