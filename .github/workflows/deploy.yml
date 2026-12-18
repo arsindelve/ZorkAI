@@ -43,6 +43,31 @@ jobs:
       - name: Build
         run: dotnet build --no-restore
 
+      # Build both web front ends BEFORE any Lambda deploys, so a front-end build
+      # failure stops the release before anything ships. (3.1.0 and 3.2.0 both
+      # deployed all three Lambdas and then died here, leaving production's
+      # backends a release ahead of its web clients.)
+      - name: Point web clients at production
+        run: |
+          .github/scripts/set-web-client-config.sh zorkweb.client/config.json \
+            "https://bxqzfka0hc.execute-api.us-east-1.amazonaws.com/Prod/ZorkOne" "$DEPLOY_VERSION"
+          .github/scripts/set-web-client-config.sh planetfallweb.client/config.json \
+            "https://6kvs9n5pj4.execute-api.us-east-1.amazonaws.com/Prod/Planetfall" "$DEPLOY_VERSION"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Install workspace dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Build Front End Zork
+        run: npm run build -w zorkweb.client
+
+      - name: Build Front End Planetfall
+        run: npm run build -w planetfall.client
+
       - name: AWS CLI
         run: dotnet tool install -g Amazon.Lambda.Tools
 
@@ -69,38 +94,6 @@ jobs:
         run: |
           cd /home/runner/work/ZorkAI/ZorkAI/Stationfall-Lambda/src/Stationfall-Lambda
           dotnet lambda deploy-serverless -sb stationfallai-assets -sn StationfallStack --region us-east-1
-
-      - name: Overwrite file Zork
-        run: |
-          cat > /home/runner/work/ZorkAI/ZorkAI/zorkweb.client/config.json <<'EOF'
-          {
-            "base_url": "https://bxqzfka0hc.execute-api.us-east-1.amazonaws.com/Prod/ZorkOne",
-            "version": "${{ env.DEPLOY_VERSION }}"
-          }
-          EOF
-
-      - name: Overwrite file Planetfall
-        run: |
-          cat > /home/runner/work/ZorkAI/ZorkAI/planetfallweb.client/config.json <<'EOF'
-          {
-            "base_url": "https://6kvs9n5pj4.execute-api.us-east-1.amazonaws.com/Prod/Planetfall",
-            "version": "${{ env.DEPLOY_VERSION }}"
-          }
-          EOF
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: '24'
-
-      - name: Install workspace dependencies
-        run: npm ci --legacy-peer-deps
-
-      - name: Build Front End Zork
-        run: npm run build -w zorkweb.client
-
-      - name: Build Front End Planetfall
-        run: npm run build -w planetfall.client
 
       - name: Setup AWS CLI
         uses: aws-actions/configure-aws-credentials@v6
