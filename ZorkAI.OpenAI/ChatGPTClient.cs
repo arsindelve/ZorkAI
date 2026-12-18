@@ -66,17 +66,9 @@ public class ChatGPTClient : OpenAIClientBase, IGenerationClient
         // Add system prompt
         messages.Add(new SystemChatMessage(SystemPrompt + systemPromptAddendum));
 
-        // Add context from last interactions
-        var reverse = LastFiveInputOutputs.ToList();
-        reverse.Reverse();
-
-        StringBuilder lastInputs = new();
-        lastInputs.AppendLine(
-            "For reference and context, here are the player's last five interactions with the narrator:");
-
-        foreach (var tuple in reverse) lastInputs.AppendLine($"Input: {tuple.Item1}. Output: {tuple.Item2}");
-
-        messages.Add(new SystemChatMessage(lastInputs.ToString()));
+        // Add context from the last few turns
+        if (LastFiveInputOutputs.Count > 0)
+            messages.Add(new SystemChatMessage(RecentTurnsMessage(LastFiveInputOutputs)));
 
         // Add the most recent request
         messages.Add(new UserChatMessage(request.UserMessage));
@@ -100,6 +92,33 @@ public class ChatGPTClient : OpenAIClientBase, IGenerationClient
         Log(request, responseContent, SystemPrompt + systemPromptAddendum);
 
         return responseContent;
+    }
+
+    /// <summary>
+    ///     The game's recent turns as the narrator sees them (issue #609). They used to go out newest first,
+    ///     unnumbered, as "the player's last five interactions with the narrator", so "two turns ago" and
+    ///     "the previous reply" were ambiguous, engine text was passed off as the narrator's, and nothing
+    ///     said the narrator could answer from them - while the game's system prompt says to remind a player
+    ///     who mentions "contemporary ideas" that this is a fantasy game, which caught "repeat what you told
+    ///     me" too. Oldest first and numbered, the last one is the turn just before the current input.
+    /// </summary>
+    private static string RecentTurnsMessage(IReadOnlyList<(string Input, string Output, bool WasGenerated)> turns)
+    {
+        StringBuilder message = new();
+        message.AppendLine(
+            $"Here are the game's recent turns, oldest first. Turn {turns.Count} is the most recent: it came just " +
+            "before the player's current input. \"player\" is what the player typed; \"game\" is everything the game " +
+            "printed in reply, including what you wrote. These turns are part of the game: when the player answers " +
+            "something in them or asks about them, respond from them. That is not an out-of-game question.");
+
+        for (var i = 0; i < turns.Count; i++)
+        {
+            message.AppendLine();
+            message.AppendLine($"Turn {i + 1} - player: {turns[i].Input}");
+            message.AppendLine($"Turn {i + 1} - game: {turns[i].Output.Trim()}");
+        }
+
+        return message.ToString();
     }
 
     private void Log(Request request, string responseContent, string systemMessage)

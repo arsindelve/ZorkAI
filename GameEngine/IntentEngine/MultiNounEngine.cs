@@ -239,8 +239,8 @@ public class MultiNounEngine : IIntentEngine
     private static async Task<string> GetGeneratedNoOpResponse(string input, IGenerationClient generationClient,
         IContext context)
     {
-        var request =
-            new CommandHasNoEffectOperationRequest(context.CurrentLocation.GetDescriptionForGeneration(context), input);
+        var request = new CommandHasNoEffectOperationRequest(
+            context.CurrentLocation.GetDescriptionForGeneration(context), input, context.LastResponse);
         var result = await generationClient.GenerateNarration(request, context.SystemPromptAddendum) + Environment.NewLine;
         return result;
     }

@@ -531,12 +531,104 @@ public class LoggingAndHistoryTests
         }
 
         /// <summary>One web request: a fresh engine, restored from the previous request's blob.</summary>
-        private GameEngine<ZorkI, ZorkIContext> NextRequest(string savedSession, Mock<IGenerationClient> client)
+        private GameEngine<ZorkI, ZorkIContext> NextRequest(string savedSession, Mock<IGenerationClient> client,
+            IntentBase? parsedAs = null)
         {
             var engine = BuildEngine(client, _turnLogger,
-                new TurnDiagnosticsTests.StubParser(new NullIntent()));
+                new TurnDiagnosticsTests.StubParser(parsedAs ?? new NullIntent()));
             engine.RestoreGame(savedSession);
             return engine;
+        }
+
+        /// <summary>A client that keeps every narration request it is asked for.</summary>
+        private static Mock<IGenerationClient> RecordingClient(List<Request> requests)
+        {
+            var client = NewClient();
+            client
+                .Setup(c => c.GenerateNarration(It.IsAny<Request>(), It.IsAny<string>()))
+                .Callback<Request, string>((request, _) => requests.Add(request))
+                .ReturnsAsync("Generated");
+            return client;
+        }
+
+        /// <summary>
+        ///     The session after one "inventory" turn, and that turn's reply. Its reply is not in West of
+        ///     House's description, so finding it in a request proves it came from the previous turn.
+        /// </summary>
+        private async Task<(string SavedSession, string LastReply)> SessionAfterInventory()
+        {
+            var first = BuildEngine(NewClient(), _turnLogger,
+                new TurnDiagnosticsTests.StubParser(new NullIntent()));
+            var reply = await first.GetResponse("inventory");
+            reply!.Trim().Should().StartWith("You are empty-handed", "the test relies on this reply");
+            return (first.SaveGame(), reply.Trim());
+        }
+
+        // Issue #609. The narrator got the recent turns from #606 in a separate message, but the request
+        // for a "no" never mentioned the question it answered. Each place that builds a no-effect request
+        // now puts the game's last reply right beside the player's input, and that reply has to survive
+        // the web game's one-engine-per-request boundary, like the history does.
+
+        [Test]
+        public async Task Should_PutTheLastReplyInTheNoEffectRequest_When_ThePlayersInputParsesToNothing()
+        {
+            var (savedSession, lastReply) = await SessionAfterInventory();
+            var requests = new List<Request>();
+
+            await NextRequest(savedSession, RecordingClient(requests)).GetResponse("no");
+
+            requests.Should().ContainSingle().Which.Should().BeOfType<CommandHasNoEffectOperationRequest>()
+                .Which.UserMessage.Should().Contain(lastReply);
+        }
+
+        [Test]
+        public async Task Should_PutTheLastReplyInTheNoEffectRequest_When_TheNounIsNowhereInTheStory()
+        {
+            var (savedSession, lastReply) = await SessionAfterInventory();
+            var requests = new List<Request>();
+            var engine = NextRequest(savedSession, RecordingClient(requests),
+                new SimpleIntent { Verb = "hum", Noun = "tune", OriginalInput = "hum the tune again" });
+
+            await engine.GetResponse("hum the tune again");
+
+            requests.Should().ContainSingle().Which.Should().BeOfType<CommandHasNoEffectOperationRequest>()
+                .Which.UserMessage.Should().Contain(lastReply);
+        }
+
+        [Test]
+        public async Task Should_PutTheLastReplyInTheNoEffectRequest_When_NeitherNounOfTwoIsInTheStory()
+        {
+            var (savedSession, lastReply) = await SessionAfterInventory();
+            var requests = new List<Request>();
+            var engine = NextRequest(savedSession, RecordingClient(requests), new MultiNounIntent
+            {
+                Verb = "compare", NounOne = "number", Preposition = "with", NounTwo = "tune",
+                OriginalInput = "compare the number with the tune"
+            });
+
+            await engine.GetResponse("compare the number with the tune");
+
+            requests.Should().ContainSingle().Which.Should().BeOfType<CommandHasNoEffectOperationRequest>()
+                .Which.UserMessage.Should().Contain(lastReply);
+        }
+
+        [Test]
+        public async Task Should_GiveThePlayersOwnWordsAndTheLastReply_When_TheirAnswerWasParsedAsAVerbOnSomethingHere()
+        {
+            // Prod: "no, it's terrible" to the limerick came back as a verb on the graffiti, and the
+            // narrator, told only "<verb> the graffiti", had the player decide not to bother. (No "it"
+            // here: this stub parser resolves no pronouns, so "it" would stop at "What item...?")
+            var (savedSession, lastReply) = await SessionAfterInventory();
+            var requests = new List<Request>();
+            var engine = NextRequest(savedSession, RecordingClient(requests),
+                new SimpleIntent { Verb = "kick", Noun = "mailbox", OriginalInput = "no, that one is terrible" });
+
+            await engine.GetResponse("no, that one is terrible");
+
+            var message = requests.Should().ContainSingle().Which.Should()
+                .BeOfType<VerbHasNoEffectOperationRequest>().Which.UserMessage;
+            message.Should().Contain("no, that one is terrible");
+            message.Should().Contain(lastReply);
         }
 
         [Test]

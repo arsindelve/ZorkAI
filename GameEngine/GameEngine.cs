@@ -1281,9 +1281,12 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         IContext context
         )
     {
+        // The previous reply goes in beside the input (issue #609): a bare "no" lands here, and it is
+        // usually an answer to a question that reply asked.
         var request = new CommandHasNoEffectOperationRequest(
             context.CurrentLocation.GetDescriptionForGeneration(context),
-            input
+            input,
+            context.LastResponse
         );
         var result = await generationClient.GenerateNarration(request, context.SystemPromptAddendum);
         return result + Environment.NewLine;

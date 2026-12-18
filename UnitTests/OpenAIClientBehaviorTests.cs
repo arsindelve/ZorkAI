@@ -51,9 +51,81 @@ public class ChatGPTClientBehaviorTests
         generated.Should().BeTrue();
         messages.Should().HaveCount(3);
         MessageText(messages![0]).Should().Contain("Narrate. Stay terse.");
-        MessageText(messages[1]).Should().Contain("Input: north. Output: You move.")
-            .And.Contain("Input: look. Output: A room.");
+        MessageText(messages[1]).Should().Contain("Turn 1 - player: look")
+            .And.Contain("Turn 1 - game: A room.")
+            .And.Contain("Turn 2 - player: north")
+            .And.Contain("Turn 2 - game: You move.");
         options!.Temperature.Should().Be(0.4f);
+    }
+
+    // Issue #609: the history went out newest first, unnumbered, as "the player's last five interactions
+    // with the narrator" - so "two turns ago" and "the previous reply" were ambiguous, engine text was
+    // passed off as the narrator's, and nothing said the turns could be used to answer the player.
+    [Test]
+    public async Task GenerateNarration_Should_ListTheRecentTurnsOldestFirstAndNumbered()
+    {
+        IReadOnlyList<ChatMessage>? messages = null;
+        var completion = CompletionCapturing(m => messages = m);
+        var target = new ChatGPTClient(null, completion.Object)
+        {
+            SystemPrompt = "Narrate.",
+            LastFiveInputOutputs =
+            [
+                ("read the graffiti", "It's not a very good limerick, is it?", false),
+                ("examine chronometer", "It is a standard wrist chronometer. The time is 4524.", false),
+                ("dance a jig", "You dance a jig, to no applause.", true)
+            ]
+        };
+
+        await target.GenerateNarration(new CommandHasNoEffectOperationRequest("Brig", "no"), string.Empty);
+
+        var history = MessageText(messages![1]);
+        history.Should().Contain("oldest first");
+        history.Should().Contain("Turn 3 is the most recent");
+        history.Should().ContainAll(
+            "Turn 1 - player: read the graffiti",
+            "Turn 1 - game: It's not a very good limerick, is it?",
+            "Turn 2 - player: examine chronometer",
+            "Turn 2 - game: It is a standard wrist chronometer. The time is 4524.",
+            "Turn 3 - player: dance a jig",
+            "Turn 3 - game: You dance a jig, to no applause.");
+        history.IndexOf("Turn 1 - player", StringComparison.Ordinal).Should()
+            .BeLessThan(history.IndexOf("Turn 2 - player", StringComparison.Ordinal));
+        history.IndexOf("Turn 2 - player", StringComparison.Ordinal).Should()
+            .BeLessThan(history.IndexOf("Turn 3 - player", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task GenerateNarration_Should_SayTheRecentTurnsArePartOfTheGame_When_ThePlayerAsksAboutThem()
+    {
+        // The prod system prompts tell the narrator to remind a player who mentions "contemporary ideas"
+        // that this is a fantasy / science-fiction game. A recall question ("repeat what you told me")
+        // was caught by it: "you get memory, not transcripts". The history message is the place to say
+        // these turns are in the game, whatever the system prompt says.
+        IReadOnlyList<ChatMessage>? messages = null;
+        var completion = CompletionCapturing(m => messages = m);
+        var target = new ChatGPTClient(null, completion.Object)
+        {
+            LastFiveInputOutputs = [("look", "A room.", false)]
+        };
+
+        await target.GenerateNarration(new CommandHasNoEffectOperationRequest("Brig", "what did I just do?"),
+            string.Empty);
+
+        MessageText(messages![1]).Should().Contain("not an out-of-game question");
+    }
+
+    [Test]
+    public async Task GenerateNarration_Should_SendNoHistoryMessage_When_ThereAreNoTurnsYet()
+    {
+        IReadOnlyList<ChatMessage>? messages = null;
+        var completion = CompletionCapturing(m => messages = m);
+        var target = new ChatGPTClient(null, completion.Object) { SystemPrompt = "Narrate." };
+
+        await target.GenerateNarration(new CommandHasNoEffectOperationRequest("Brig", "no"), string.Empty);
+
+        messages.Should().HaveCount(2, "an empty 'recent turns' list would only tell the model the game just began");
+        messages![1].Should().BeOfType<UserChatMessage>();
     }
 
     [Test]
@@ -121,6 +193,16 @@ public class ChatGPTClientBehaviorTests
     {
         const string already = "Floyd asks, \"What's that?\"";
         ChatGPTClient.NormalizeQuotes(already).Should().Be(already);
+    }
+
+    private static Mock<IChatCompletionClient> CompletionCapturing(Action<IReadOnlyList<ChatMessage>> capture)
+    {
+        var completion = new Mock<IChatCompletionClient>();
+        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
+                It.IsAny<ChatCompletionOptions>()))
+            .Callback<IReadOnlyList<ChatMessage>, ChatCompletionOptions>((m, _) => capture(m))
+            .ReturnsAsync("A dry narrator response.");
+        return completion;
     }
 
     private static Mock<IChatCompletionClient> CompletionReturning(string response)
@@ -245,6 +327,16 @@ public class OpenAIParsingBehaviorTests
         var result = await target.GetListOfItemsToDrop("drop nothing", "Empty");
 
         result.Should().BeEmpty();
+    }
+
+    private static Mock<IChatCompletionClient> CompletionCapturing(Action<IReadOnlyList<ChatMessage>> capture)
+    {
+        var completion = new Mock<IChatCompletionClient>();
+        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
+                It.IsAny<ChatCompletionOptions>()))
+            .Callback<IReadOnlyList<ChatMessage>, ChatCompletionOptions>((m, _) => capture(m))
+            .ReturnsAsync("A dry narrator response.");
+        return completion;
     }
 
     private static Mock<IChatCompletionClient> CompletionReturning(string response)
