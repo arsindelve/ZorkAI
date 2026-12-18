@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using GameEngine.Web;
 using Microsoft.AspNetCore.Mvc;
 using Model.AIGeneration.Requests;
 using Model.Interface;
@@ -100,21 +101,17 @@ public class ZorkOneController(
 
     /// <summary>
     ///     Speaks a piece of game text in the narrator's voice, for the client's optional narrator-voice
-    ///     preference. Stateless: it never touches the engine or the session. The voice client comes in
-    ///     through <c>[FromServices]</c> rather than the constructor so only this action depends on it.
-    ///     Returns 204 when there is nothing to say or narration is unavailable, so the client just stays
-    ///     silent.
+    ///     preference. See <see cref="Narration" />. The voice client comes in through
+    ///     <c>[FromServices]</c> rather than the constructor so only this action depends on it. Returns
+    ///     204 when there is nothing to say or narration is unavailable, so the client just stays silent.
     /// </summary>
     [HttpPost]
     [Route("narrate")]
     public async Task<IActionResult> Narrate([FromBody] NarrationRequest request,
         [FromServices] ITextToSpeechClient textToSpeech, CancellationToken cancellationToken)
     {
-        var audio = await textToSpeech.Synthesize(request.Text, cancellationToken);
-        if (audio is null)
-            return NoContent();
-
-        return Ok(new NarrationResponse(Convert.ToBase64String(audio.Audio), audio.ContentType));
+        var response = await Narration.Speak(textToSpeech, request, cancellationToken);
+        return response is null ? NoContent() : Ok(response);
     }
 
     [HttpGet]

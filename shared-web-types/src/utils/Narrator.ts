@@ -60,19 +60,41 @@ export function withoutRoomName(response: string, roomName: string | undefined |
 }
 
 /**
- * What to speak when a game opens (a new game, a restart, or a returning player's page load):
- * only the description of the room the player is standing in. A new game's response is the
- * title banner followed by the first room, so this starts at "You are standing in an open
- * field..." rather than reading out the banner; a returning player's response is their whole
- * transcript, so this speaks just the current room instead of replaying it.
+ * What to speak when a game opens: a new game, a restart, or a returning player's page load.
  *
- * Takes the paragraph after the last line that is exactly the room name, up to the next blank
- * line. Returns '' (say nothing) when there is no such line.
+ * - A new game's response is the title block (name, trademark, release line) followed by the
+ *   story's opening. The title block - always the first paragraph - and the room-name line are
+ *   skipped, so Zork starts at "You are standing in an open field..." and Planetfall at its
+ *   "Another routine day of drudgery..." prologue, then the first room.
+ * - A returning player's response is their saved transcript, which always begins with their
+ *   first command ("> ..."). Replaying it would be absurd, so only the room they are standing
+ *   in is spoken.
+ * - A returning player with no transcript gets a fresh "look", which begins with the room name;
+ *   that is spoken like any other response, without the room name.
  */
 export function openingDescription(response: string, roomName: string | undefined | null): string {
+    const text = response.replace(/\r\n?/g, '\n');
+    if (text.trimStart().startsWith('>')) return currentRoomDescription(text, roomName);
+
+    const firstLine = text.trimStart().split('\n', 1)[0].trim().toLowerCase();
+    const name = (roomName ?? '').trim().toLowerCase();
+    if (name && firstLine === name) return withoutRoomName(text, roomName).trim();
+
+    const paragraphs = text
+        .split(/\n[ \t]*\n/)
+        .map((paragraph) => paragraph.trim())
+        .filter(Boolean);
+    return withoutRoomName(paragraphs.slice(1).join('\n\n'), roomName).trim();
+}
+
+/**
+ * The paragraph after the last line that is exactly the room name, up to the next blank line;
+ * '' when there is no such line.
+ */
+function currentRoomDescription(text: string, roomName: string | undefined | null): string {
     const name = (roomName ?? '').trim().toLowerCase();
     if (!name) return '';
-    const lines = response.replace(/\r\n?/g, '\n').split('\n');
+    const lines = text.split('\n');
     let start = -1;
     lines.forEach((line, index) => {
         if (line.trim().toLowerCase() === name) start = index + 1;

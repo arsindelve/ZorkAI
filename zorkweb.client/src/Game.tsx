@@ -18,9 +18,7 @@ import {
     formatTranscriptMarker,
     compassScale,
     LocationImage,
-    Narrator,
-    openingDescription,
-    withoutRoomName,
+    useNarratorVoice,
 } from '@zork-ai/shared-types';
 import config from '../config.json';
 import React, {useEffect, useState} from 'react';
@@ -175,18 +173,7 @@ function Game() {
         narratorVoice,
     } = useGameContext();
 
-    // One narrator for the life of the page, so a new response can cut off the line in
-    // progress. Read through a ref inside handleResponse, which effects and the mutation
-    // capture at render time; a captured preference would keep talking after being
-    // switched off.
-    const [narrator] = useState(() => new Narrator(config.base_url));
-    const narratorVoiceRef = React.useRef<boolean>(narratorVoice);
-    narratorVoiceRef.current = narratorVoice;
-
-    // Switching the voice off silences it at once rather than after the current line.
-    useEffect(() => {
-        if (!narratorVoice) narrator.stop();
-    }, [narratorVoice, narrator]);
+    const narrate = useNarratorVoice(config.base_url, narratorVoice);
 
     function focusOnPlayerInput() {
         if (playerInputElement.current)
@@ -320,17 +307,8 @@ function Game() {
             return;
         }
 
-        // Spoken from the raw response, before it is dressed up as HTML for the transcript,
-        // and without the room-name line (see withoutRoomName). When the game opens, only the
-        // current room's description is spoken: no title banner, no replayed transcript.
-        if (narratorVoiceRef.current) {
-            const raw = data.response ?? '';
-            void narrator.speak(
-                opening
-                    ? openingDescription(raw, data.locationName)
-                    : withoutRoomName(raw, data.locationName),
-            );
-        }
+        // Spoken from the raw response, before it is dressed up as HTML for the transcript.
+        narrate(data.response, data.locationName, {opening});
 
         // Style the room-name line (the line equal to the current location) as a header
         // so the transcript is scannable. Consume any blank lines hugging it so spacing

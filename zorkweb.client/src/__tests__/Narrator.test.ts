@@ -93,6 +93,7 @@ describe('openingDescription', () => {
 
     test('a returning player hears only the room they are in, not the old transcript', () => {
         const history = [
+            '> go west',
             'West of House',
             'You are standing in an open field.',
             '',
@@ -109,9 +110,35 @@ describe('openingDescription', () => {
         );
     });
 
-    test('says nothing when the room name never appears', () => {
+    test('Planetfall opens with its prologue, then the first room, without the title block', () => {
+        const planetfall = [
+            'Infocom interactive fiction - a science fiction story',
+            'PLANETFALL is a registered trademark of Infocom, Inc.',
+            '',
+            'Another routine day of drudgery aboard the Stellar Patrol Ship Feinstein.',
+            '',
+            'Deck Nine',
+            'This is a featureless corridor.',
+        ].join('\n');
+
+        expect(openingDescription(planetfall, 'Deck Nine')).toBe(
+            'Another routine day of drudgery aboard the Stellar Patrol Ship Feinstein.\n\n' +
+                'This is a featureless corridor.',
+        );
+    });
+
+    test('a returning player with no transcript hears the fresh look, without the room name', () => {
+        expect(
+            openingDescription(
+                'West of House\nYou are standing in an open field.',
+                'West Of House',
+            ),
+        ).toBe('You are standing in an open field.');
+    });
+
+    test('says nothing when there is nothing past the title block', () => {
         expect(openingDescription('Welcome back.', 'Kitchen')).toBe('');
-        expect(openingDescription(newGame, undefined)).toBe('');
+        expect(openingDescription('> look\nIt is dark.', 'Kitchen')).toBe('');
     });
 });
 
