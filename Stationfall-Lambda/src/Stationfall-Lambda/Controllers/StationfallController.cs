@@ -107,14 +107,25 @@ public class StationfallController(
     {
         await engine.InitializeEngine();
         var savedSession = await GetSavedSession(sessionId);
-        if (!string.IsNullOrEmpty(savedSession))
+        if (string.IsNullOrEmpty(savedSession))
         {
-            RestoreSession(savedSession);
-            var response = await engine.GetResponse("look");
-            return new GameResponse(response!, engine);
+            // Issue #608 (found in Planetfall): every request builds a new engine, and every build
+            // rolls the chronometer's start time. Save this one, so the time the intro shows is the
+            // time the first move continues from. Unsaved, the first move rolled again and the clock
+            // could run backwards. Saving advances nothing.
+            await WriteSession(sessionId);
+            return new GameResponse(engine.IntroText, engine);
         }
 
-        return new GameResponse(engine.IntroText, engine);
+        RestoreSession(savedSession);
+
+        // A reload before the first move restores the opening saved above. Show the intro again, as
+        // the first load did, not a "look".
+        if (engine.Moves == 0)
+            return new GameResponse(engine.IntroText, engine);
+
+        var response = await engine.GetResponse("look");
+        return new GameResponse(response!, engine);
     }
 
     private async Task WriteSession(string sessionId)
