@@ -47,9 +47,15 @@ internal class SimpleInteractionEngine(IItemProcessorFactory itemProcessorFactor
         // Turning on a light source should supersede all of this. Check the noun
         bool refersToALightSource = Repository.GetItemInScope(simpleInteraction.Noun, context) is IAmALightSourceThatTurnsOnAndOff;
 
+        // Dropping something you are holding needs no light: the original only says "too dark" when it can't
+        // find the object, and what you carry is always found (zork1/gparser.zil:1119-1132). The live AI's
+        // DropIntent never passed through this guard; a deterministic "drop sword" does, so it was refused.
+        bool droppingSomethingHeld = Verbs.DropVerbs.Contains(verb) &&
+                                     Repository.GetItemInInventory(simpleInteraction.Noun, context) is not null;
+
         // If it's dark, you can interact with items in your possession that are light sources that can be
         // turned on, but not any items in the room.
-        if (context.ItIsDarkHere && !refersToALightSource)
+        if (context.ItIsDarkHere && !refersToALightSource && !droppingSomethingHeld)
             return (null, "It's too dark to see! ");
 
         // Ask the context if it knows what to do with this interaction. Usually, this will only 

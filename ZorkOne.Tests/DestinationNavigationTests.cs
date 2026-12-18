@@ -1,6 +1,7 @@
 using Model;
 using FluentAssertions;
 using GameEngine;
+using ZorkOne.GlobalCommand;
 using GameEngine.IntentEngine;
 using Model.AIGeneration;
 using Model.Intent;
@@ -306,6 +307,24 @@ public class DestinationNavigationTests : EngineTestsBase
             await target.GetResponse("enter the kitchen");
 
             target.Context.CurrentLocation.Should().BeOfType<Kitchen>();
+        }
+
+        [TestCase("go parlor")]
+        [TestCase("walk to the parlor")]
+        [TestCase("head lounge")]
+        [TestCase("go living room")]
+        public async Task TravelVerbStraightOntoARoomName_WithTheProductionDeterministicParser_WalksThere(
+            string input)
+        {
+            // PR #449 review: room aliases ("parlor", "lounge") joined the noun vocabulary, so the
+            // deterministic parser read "go parlor" as verb + object and nothing moved the player. A
+            // travel verb followed by a room name is destination navigation, with or without the "to".
+            var target = GetTarget(new DeterministicFirstTestParser(new ZorkOneGlobalCommandFactory()));
+            target.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
+
+            await target.GetResponse(input);
+
+            target.Context.CurrentLocation.Should().BeOfType<LivingRoom>();
         }
     }
 

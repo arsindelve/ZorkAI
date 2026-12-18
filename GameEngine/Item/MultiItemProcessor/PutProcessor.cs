@@ -24,6 +24,10 @@ public class PutProcessor : IMultiNounVerbProcessor
             case "place":
             case "shove":
             case "push":
+            // DROP X IN/ON Y is a put in the original (zork1/gsyntax.zil:182-184, V-PUT / V-PUT-ON). The
+            // deterministic parser hands it over with the verb as typed, so without this "drop the sword
+            // in the case" reached no handler and the sword stayed in hand.
+            case "drop":
 
                 switch (action.Preposition.ToLowerInvariant().Trim())
                 {

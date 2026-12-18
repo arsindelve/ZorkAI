@@ -5,6 +5,7 @@ using Model.Intent;
 using Model.Item;
 using UnitTests.SingleNounProcessors;
 using ZorkOne;
+using ZorkOne.GlobalCommand;
 
 namespace UnitTests.MultiNounProcessors;
 
@@ -368,6 +369,27 @@ public class PutProcessorTests : EngineTestsBase
         result!.InteractionHappened.Should().BeTrue();
         result.InteractionMessage.Should().Contain("occupied");
         leaflet.CurrentLocation.Should().NotBe(receiver);
+    }
+
+    [TestCase("drop the sword in the trophy case")]
+    [TestCase("drop the sword into the trophy case")]
+    public async Task DropItemInContainer_PutsItThere(string input)
+    {
+        // PR #449 review: DROP X IN Y is PUT X IN Y in the original (zork1/gsyntax.zil:183,
+        // DROP OBJECT IN OBJECT = V-PUT). The production deterministic parser now hands this over as a
+        // two-noun command with the verb the player typed, so the put handler has to accept "drop" too -
+        // before, nothing took it and the sword stayed in the player's hands.
+        var target = GetTarget(new DeterministicFirstTestParser(new ZorkOneGlobalCommandFactory()));
+        target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
+        var sword = Repository.GetItem<Sword>();
+        target.Context.Take(sword);
+        var trophyCase = Repository.GetItem<TrophyCase>();
+        trophyCase.IsOpen = true;
+
+        await target.GetResponse(input);
+
+        trophyCase.Items.Should().Contain(sword);
+        target.Context.HasItem<Sword>().Should().BeFalse();
     }
 
     /// <summary>
