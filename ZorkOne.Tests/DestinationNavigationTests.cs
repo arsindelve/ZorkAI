@@ -1,3 +1,4 @@
+using Model;
 using FluentAssertions;
 using GameEngine;
 using GameEngine.IntentEngine;
@@ -176,6 +177,53 @@ public class DestinationNavigationTests : EngineTestsBase
 
             result.ResultMessage.Should().Be("You can't get there from here. ");
             context.CurrentLocation.Should().BeOfType<BehindHouse>();
+        }
+    }
+
+    /// <summary>
+    ///     gpt-5.4 (the parser model after gpt-4o retired) tags "go into the house" as a goto for the
+    ///     house AND adds the direction the player meant. No room is called "house", so the goto alone
+    ///     asked "North of House or South of House?" (and "window" was refused), where gpt-4o's plain
+    ///     move went in through the window. These responses are gpt-5.4's verbatim output from the live
+    ///     parser battery.
+    /// </summary>
+    [TestFixture]
+    public class WhenTheModelAlsoTagsADirection : EngineTestsBase
+    {
+        [TestCase("go into the house", "<intent>goto</intent>\n<verb>go</verb>\n<noun>house</noun>\n<direction>in</direction>")]
+        [TestCase("enter the house", "<intent>goto</intent>\n<verb>enter</verb>\n<noun>house</noun>\n<direction>enter</direction>")]
+        [TestCase("go through the window", "<intent>goto</intent>\n<verb>go</verb>\n<noun>window</noun>\n<direction>enter</direction>")]
+        public async Task ADestinationThatPicksOutNoSingleRoom_FallsBackToTheDirection(string input, string response)
+        {
+            var (context, client) = BehindHouseWithTheWindowOpen();
+
+            var intent = ParsingHelper.GetIntent(input, response, null);
+            await new DestinationNavigationEngine().Process(intent, context, client);
+
+            context.CurrentLocation.Should().BeOfType<Kitchen>();
+        }
+
+        [Test]
+        public async Task AMatchedDestination_WinsOverTheDirection()
+        {
+            // The named room is the player's real intent; a stray direction tag must not redirect it.
+            var (context, client) = BehindHouseWithTheWindowOpen();
+
+            var intent = ParsingHelper.GetIntent("go to the kitchen",
+                "<intent>goto</intent>\n<noun>kitchen</noun>\n<direction>north</direction>", null);
+            await new DestinationNavigationEngine().Process(intent, context, client);
+
+            context.CurrentLocation.Should().BeOfType<Kitchen>();
+        }
+
+        private static (ZorkIContext, IGenerationClient) BehindHouseWithTheWindowOpen()
+        {
+            Repository.Reset();
+            var context = new ZorkIContext { CurrentLocation = Repository.GetLocation<BehindHouse>() };
+            Repository.GetItem<KitchenWindow>().IsOpen = true;
+            var disabledClient = new Mock<IGenerationClient>();
+            disabledClient.Setup(c => c.IsDisabled).Returns(true);
+            return (context, disabledClient.Object);
         }
     }
 }

@@ -68,6 +68,19 @@ public class ChatGPTClientBehaviorTests
     }
 
     [Test]
+    public async Task GenerateNarration_NormalizesQuotes()
+    {
+        // gpt-5.4 (the narrator since gpt-4o retired) writes typographic apostrophes in about one reply
+        // in five; gpt-4o wrote plain ASCII, which is what the rest of the game's text is.
+        var completion = CompletionReturning("You can’t go that way. “Up” is not an option.");
+        var target = new ChatGPTClient(null, completion.Object);
+
+        var result = await target.GenerateNarration(new EmptyRequest(), string.Empty);
+
+        result.Should().Be("You can't go that way. \"Up\" is not an option.");
+    }
+
+    [Test]
     public async Task GenerateCompanionSpeech_WhenCompanionFails_FallsBackAndNormalizesQuotes()
     {
         var narrator = CompletionReturning("“Careful,” Floyd says.");
