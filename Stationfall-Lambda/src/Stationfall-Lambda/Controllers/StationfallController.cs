@@ -121,7 +121,10 @@ public class StationfallController(
 
         // A reload before the first move restores the opening saved above. Show the intro again, as
         // the first load did, not a "look".
-        if (engine.Moves == 0)
+        // TurnSequence, not Moves: Moves skips free commands (look, inventory, score, time; issue
+        // #354), and the other characters still act on those turns. A player who has typed only free
+        // commands is at Moves == 0 but is past the opening, so the reload must show a "look".
+        if (engine.TurnSequence == 0)
             return new GameResponse(engine.IntroText, engine);
 
         var response = await engine.GetResponse("look");

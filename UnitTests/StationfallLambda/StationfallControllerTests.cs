@@ -23,6 +23,7 @@ public class StationfallControllerTests
         _mockEngine.Setup(e => e.LocationDescription).Returns("Test Location");
         _mockEngine.Setup(e => e.IntroText).Returns("Welcome to Stationfall!");
         _mockEngine.Setup(e => e.Moves).Returns(1);
+        _mockEngine.Setup(e => e.TurnSequence).Returns(1);
         _mockEngine.Setup(e => e.SaveGame()).Returns("serialized game state");
 
         _controller = new StationfallController(
@@ -411,6 +412,7 @@ public class StationfallControllerTests
             SessionsAreKeptInMemory();
             EachRequestBuildsAnEngineThatRolls(5200, 4500);
             _mockEngine.Setup(e => e.Moves).Returns(0);
+            _mockEngine.Setup(e => e.TurnSequence).Returns(0);
 
             var intro = await _controller.Index("new-session");
             var reload = await _controller.Index("new-session");
@@ -419,6 +421,26 @@ public class StationfallControllerTests
             // happened yet.
             reload.Time.Should().Be(intro.Time);
             reload.Response.Should().Be("Welcome to Stationfall!");
+        }
+
+        [Test]
+        public async Task Should_ReturnLookNotTheIntro_When_ReloadedAfterOnlyFreeCommands()
+        {
+            // Moves does not count free commands (look, inventory, score, time; issue #354), and the
+            // other characters still act on those turns. So a player who has only typed free commands
+            // is at Moves == 0 but is no longer at the opening. A reload must show where they are now.
+            var sessionId = "existing-session";
+            var savedData = "dGVzdCBzYXZlZCBkYXRh"; // Base64 encoded data
+            _mockSessionRepository.Setup(r => r.GetSessionState(sessionId, "stationfall_session"))
+                .ReturnsAsync(savedData);
+            _mockEngine.Setup(e => e.Moves).Returns(0);
+            _mockEngine.Setup(e => e.TurnSequence).Returns(2);
+            _mockEngine.Setup(e => e.GetResponse("look")).ReturnsAsync("You are on Deck Twelve.");
+
+            var result = await _controller.Index(sessionId);
+
+            _mockEngine.Verify(e => e.GetResponse("look"), Times.Once);
+            result.Response.Should().Be("You are on Deck Twelve.");
         }
 
         private const int TicksPerTurn = 54;
