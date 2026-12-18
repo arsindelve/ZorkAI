@@ -1,6 +1,7 @@
 using System.Text.Json;
 using GameEngine.Web;
 using Planetfall_Lambda;
+using ZorkAI.Jev;
 
 namespace IntegrationTests;
 
@@ -25,9 +26,9 @@ public class CharacterVoiceTests
     [Test]
     public async Task NoQuote_Should_GoToTheWrongVoice()
     {
-        var key = Environment.GetEnvironmentVariable(JevSpeakerClassifier.ApiKeyEnvironmentVariable);
+        var key = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
         if (string.IsNullOrWhiteSpace(key))
-            Assert.Ignore($"Set {JevSpeakerClassifier.ApiKeyEnvironmentVariable} to run this.");
+            Assert.Ignore($"Set {JevApiKey.EnvironmentVariable} to run this.");
 
         var quotes = JsonSerializer.Deserialize<List<LabelledQuote>>(
             await File.ReadAllTextAsync(Path.Combine(TestContext.CurrentContext.TestDirectory, "Data",
@@ -35,7 +36,7 @@ public class CharacterVoiceTests
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
 
         var voices = new CharacterVoices(Startup.CharacterVoiceCast,
-            new JevSpeakerClassifier(new HttpClient(), () => Task.FromResult<string?>(key)),
+            new JevSpeakerClassifier(new JevClient(new HttpClient(), () => Task.FromResult<string?>(key))),
             // Generous here: this measures the decisions, not the network.
             classifierTimeout: TimeSpan.FromSeconds(30));
         var speakerOf = Startup.CharacterVoiceCast.ToDictionary(c => c.VoiceId, c => c.Key);

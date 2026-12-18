@@ -130,30 +130,14 @@ public static class ServicesHelper
     /// <summary>
     ///     Registers character voices for a game whose narrator voice is already configured (see
     ///     <see cref="ConfigureNarratorVoice" />): the given characters' quoted lines are spoken in their own
-    ///     voices, decided by <see cref="JevSpeakerClassifier" />.
-    ///     <para>
-    ///     The TypeSafe key comes from <c>TYPESAFE_API_KEY</c> first, then, in cloud mode only, from the
-    ///     <see cref="JevSpeakerClassifier.ApiKeySecretName" /> secret (self-hosted mode's secrets manager
-    ///     answers every name with the narrator prompt, so it must not be asked). Without a key every
-    ///     turn is read by the narrator, as before.
-    ///     </para>
+    ///     voices, decided by <see cref="JevSpeakerClassifier" /> over the shared <see cref="IJevClient" />
+    ///     that <see cref="ConfigureCommonServices" /> registers. Without a TypeSafe key every turn is read by
+    ///     the narrator, as before.
     /// </summary>
     public static void ConfigureCharacterVoices(IServiceCollection services, params CharacterVoice[] characters)
     {
-        var selfHosted = SelfHostedMode.IsEnabled;
-
-        services.AddSingleton<ISpeakerClassifier>(sp => new JevSpeakerClassifier(
-            // Short: the narrate request is waiting, and CharacterVoices gives up sooner anyway.
-            new HttpClient { Timeout = TimeSpan.FromSeconds(5) },
-            async () =>
-            {
-                var fromEnvironment = Environment.GetEnvironmentVariable(JevSpeakerClassifier.ApiKeyEnvironmentVariable);
-                if (!string.IsNullOrWhiteSpace(fromEnvironment) || selfHosted)
-                    return fromEnvironment;
-
-                return await new AmazonSecretsManager().GetSecret(JevSpeakerClassifier.ApiKeySecretName);
-            },
-            sp.GetService<ILogger<JevSpeakerClassifier>>()));
+        services.AddSingleton<ISpeakerClassifier>(sp =>
+            new JevSpeakerClassifier(sp.GetRequiredService<IJevClient>()));
 
         services.AddSingleton(sp => new CharacterVoices(characters,
             sp.GetRequiredService<ISpeakerClassifier>(),
