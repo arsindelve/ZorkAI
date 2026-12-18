@@ -10,6 +10,8 @@ public class Attic : DarkLocation
 
     public override string[] NounsForMatching => ["loft"];
 
+    public override string[] InsideOf => ["house", "white house"];
+
     protected override string GetContextBasedDescription(IContext context)
     {
         return "This is the attic. The only exit is a stairway leading down. ";

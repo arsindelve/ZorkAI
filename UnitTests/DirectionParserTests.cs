@@ -48,3 +48,34 @@ public class DirectionParserTests
         result.Should().Be(expectedDirection);
     }
 }
+[TestFixture]
+public class DirectionParserIsDirectionTests
+{
+    // "climb" alone, or climbing a thing, is the original's CLIMB / CLIMB UP (gsyntax.zil:130-134):
+    // going up.
+    [TestCase("climb", Direction.Up)]
+    [TestCase("climb tree", Direction.Up)]
+    [TestCase("climb the stairs", Direction.Up)]
+    [TestCase("climb up the tree", Direction.Up)]
+    // CLIMB DOWN is a descent (gsyntax.zil:132-133), not "up".
+    [TestCase("climb down", Direction.Down)]
+    [TestCase("climb down the stairs", Direction.Down)]
+    public void Climb_IsADirection(string input, Direction expected)
+    {
+        DirectionParser.IsDirection(input, out var direction).Should().BeTrue();
+        direction.Should().Be(expected);
+    }
+
+    // Climbing THROUGH/INTO/OVER something names a passage or a target, not "up": "climb through the
+    // window" at Behind House is a way into the house (CLIMB WITH = V-THROUGH, gsyntax.zil:137, and
+    // THROUGH is a synonym of WITH, gsyntax.zil:20). Treating it as "up" refused it with "You cannot go
+    // that way." It is left to the parser, which knows what is being climbed through.
+    [TestCase("climb through the window")]
+    [TestCase("climb into one of the bunk beds")]
+    [TestCase("climb over the railing")]
+    [TestCase("climb onto the platform")]
+    public void ClimbThroughSomething_IsNotADirection(string input)
+    {
+        DirectionParser.IsDirection(input, out _).Should().BeFalse();
+    }
+}

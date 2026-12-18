@@ -34,9 +34,37 @@ public static class DirectionParser
 
         foreach (var verb in Verbs.MoveVerbs) intent = intent?.Replace($"{verb} ", "");
 
-        var firstWord = intent?.Split(' ')[0];
-        direction = ParseDirection(firstWord);
+        var words = intent?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        if (words.Length > 1 && words[0] == "climb")
+            return ClimbDirection(words[1], out direction);
+
+        direction = ParseDirection(words.FirstOrDefault());
         return direction != Direction.Unknown;
+    }
+
+    // Prepositions that make "climb" name a passage or a target instead of a direction.
+    private static readonly string[] ClimbPassagePrepositions =
+        ["through", "thru", "into", "onto", "on", "over", "across", "under", "around", "inside", "via", "with"];
+
+    /// <summary>
+    ///     "climb" by itself, or "climb &lt;thing&gt;", means up - but only when nothing else says where.
+    ///     "climb down" goes down, and "climb through the window" / "climb into the bed" name what is
+    ///     being climbed through or into, which only the parser can resolve. Reading every "climb ..." as
+    ///     up sent those to the exit above, which usually isn't there ("You cannot go that way.").
+    /// </summary>
+    private static bool ClimbDirection(string secondWord, out Direction direction)
+    {
+        if (ClimbPassagePrepositions.Contains(secondWord))
+        {
+            direction = Direction.Unknown;
+            return false;
+        }
+
+        direction = ParseDirection(secondWord);
+        if (direction == Direction.Unknown)
+            direction = Direction.Up;
+
+        return true;
     }
 
     public static Direction ParseDirection(string? rawDirection)

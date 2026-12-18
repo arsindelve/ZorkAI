@@ -64,4 +64,13 @@ public record MovementParameters
     ///     by something that isn't a nameable item (a weight limit, a room flag). (issue #262)
     /// </summary>
     public IItem? GatingItem { get; init; }
+
+    /// <summary>
+    ///     Extra names the player may use, from THIS side only, for where this passage leads, when the
+    ///     destination room's own name doesn't cover it. Behind House's window leads "into the house",
+    ///     but "house" is no name of the Kitchen's - and from the Living Room it shouldn't be. Destination
+    ///     navigation ("go into the house", parsed as goto house) matches these, and the gating item's own
+    ///     nouns, exactly as it matches the room's name.
+    /// </summary>
+    public string[] DestinationAliases { get; init; } = [];
 }
