@@ -3507,6 +3507,9 @@ public class FloydTests : EngineTestsBase
     [TestCase("floyd, why did you drop the diary?")]
     [TestCase("floyd, should I give the diary back")]
     [TestCase("floyd, i know you want to give me the diary")]
+    [TestCase("floyd, should I drop the diary?")]
+    [TestCase("floyd, I want to read the diary")]
+    [TestCase("floyd, I'd like to read the diary")]
     public async Task StatementsAndQuestionsMentioningRequests_StayConversational(string utterance)
     {
         var target = GetTarget();
