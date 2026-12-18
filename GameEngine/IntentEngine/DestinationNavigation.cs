@@ -37,6 +37,9 @@ internal static class DestinationNavigation
     public static async Task<(InteractionResult? resultObject, string ResultMessage)?> TryNavigate(
         string? destination, IContext context, IGenerationClient generationClient)
     {
+        if (AlreadyInside(destination, context) is { } alreadyThere)
+            return (null, alreadyThere);
+
         var matches = ResolveAllAdjacent(destination, context);
 
         switch (matches.Count)
@@ -128,6 +131,22 @@ internal static class DestinationNavigation
             .SelectMany(g => g)
             .Select(m => (m.Direction, m.Room))
             .ToList();
+    }
+
+    /// <summary>
+    /// When the player names the larger place the current room is part of (<see cref="ILocation.InsideOf"/>
+    /// - "the house" from the Kitchen), they are already there: say so rather than resolving the name
+    /// against the neighbours, where it may be a mere word in another room's name ("Behind House").
+    /// Null when the destination names no such place.
+    /// </summary>
+    public static string? AlreadyInside(string? destination, IContext context)
+    {
+        if (string.IsNullOrWhiteSpace(destination))
+            return null;
+
+        var target = Normalize(destination);
+        var place = context.CurrentLocation.InsideOf.FirstOrDefault(p => Normalize(p) == target);
+        return place is null ? null : $"You're already in the {Normalize(place)}. ";
     }
 
     /// <summary>

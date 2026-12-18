@@ -21,6 +21,11 @@ internal class DestinationNavigationEngine : IIntentEngine
         if (intent is not GoToDestinationIntent goTo)
             throw new ArgumentException("Cast error");
 
+        // Checked before the fallback direction below: "go into the house" from the Kitchen arrives as
+        // goto house + in, and must not walk anywhere.
+        if (DestinationNavigation.AlreadyInside(goTo.Destination, context) is { } alreadyThere)
+            return (null, alreadyThere);
+
         // gpt-5.4 (the parser model since gpt-4o retired) tags "go into the house" as a goto for
         // "house" plus the direction the player meant. "house" names no room here - it is a word in
         // North of House and South of House, so the goto alone asks "which one?", and "window" names

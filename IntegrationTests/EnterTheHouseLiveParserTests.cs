@@ -74,6 +74,19 @@ public class EnterTheHouseLiveParserTests
         response.Should().Contain("closed");
     }
 
+    [TestCase("go into the house")]
+    [TestCase("enter the house")]
+    public async Task FromTheKitchen_GoingIntoTheHouse_StaysPut(string input)
+    {
+        var engine = BehindTheHouse(windowOpen: true);
+        engine.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
+
+        var response = await engine.GetResponse(input);
+
+        engine.Context.CurrentLocation.Should().BeOfType<Kitchen>(response);
+        response.Should().Contain("already in the");
+    }
+
     [Test]
     public async Task LookThroughTheWindow_Looks()
     {

@@ -263,6 +263,88 @@ public class KitchenWindowTests : EngineTestsBase
         }
     }
 
+    /// <summary>
+    ///     Inside the house, "the house" is where you already are. "Behind House" - the room outside the
+    ///     Kitchen window - merely has the word in its name, so "go into the house" from the Kitchen used
+    ///     to walk you back out of it. The original never moves you here: the white house isn't even in
+    ///     scope in the Kitchen (zork1/1dungeon.zil:1441, its GLOBALs are the window, chimney and stairs).
+    /// </summary>
+    [TestFixture]
+    public class InsideTheHouse : KitchenWindowTests
+    {
+        private static readonly object[] GoIntoTheHouseShapes =
+        [
+            new object[] { "go into the house", "<intent>goto</intent><verb>go</verb><noun>house</noun>" },
+            new object[] { "go into the house", "<intent>goto</intent><verb>go</verb><noun>house</noun><direction>in</direction>" },
+            new object[] { "enter the white house", "<intent>goto</intent><verb>enter</verb><noun>white house</noun>" },
+            new object[] { "enter the house", "<intent>board</intent><verb>enter</verb><noun>house</noun>" },
+            new object[] { "go to the house", "<intent>goto</intent><verb>go</verb><noun>the house</noun>" }
+        ];
+
+        [TestCaseSource(nameof(GoIntoTheHouseShapes))]
+        public async Task FromTheKitchen_StaysPut_AndSaysYouAreAlreadyInside(string input, string aiResponse)
+        {
+            var target = GetTargetParsedAs(aiResponse);
+            target.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
+            Repository.GetItem<KitchenWindow>().IsOpen = true;
+
+            var response = await target.GetResponse(input);
+
+            target.Context.CurrentLocation.Should().BeOfType<Kitchen>(response);
+            response.Should().MatchRegex("You're already in the (white )?house\\.");
+        }
+
+        [Test]
+        public async Task FromTheLivingRoom_StaysPut_AndSaysYouAreAlreadyInside()
+        {
+            var target = GetTargetParsedAs("<intent>goto</intent><verb>go</verb><noun>house</noun>");
+            target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
+
+            var response = await target.GetResponse("go into the house");
+
+            target.Context.CurrentLocation.Should().BeOfType<LivingRoom>(response);
+            response.Should().Contain("You're already in the house.");
+        }
+
+        [Test]
+        public async Task FromTheAttic_StaysPut_AndSaysYouAreAlreadyInside()
+        {
+            var target = GetTargetParsedAs("<intent>goto</intent><verb>go</verb><noun>house</noun>");
+            target.Context.CurrentLocation = Repository.GetLocation<Attic>();
+
+            var response = await target.GetResponse("go into the house");
+
+            target.Context.CurrentLocation.Should().BeOfType<Attic>(response);
+            response.Should().Contain("You're already in the house.");
+        }
+
+        [Test]
+        public async Task LeavingTheHouse_FromTheKitchen_StillGoesOutThroughTheWindow()
+        {
+            // Only "the house" as a destination means "here"; going OUT of it still uses the window.
+            var target = GetTargetParsedAs(
+                "<intent>move</intent><verb>leave</verb><noun>house</noun><direction>out</direction>");
+            target.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
+            Repository.GetItem<KitchenWindow>().IsOpen = true;
+
+            var response = await target.GetResponse("leave the house");
+
+            target.Context.CurrentLocation.Should().BeOfType<BehindHouse>(response);
+        }
+
+        [Test]
+        public async Task GoToTheKitchen_FromTheLivingRoom_StillWalksThere()
+        {
+            // Rooms inside the house still answer to their own names.
+            var target = GetTargetParsedAs("<intent>goto</intent><verb>go</verb><noun>kitchen</noun>");
+            target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
+
+            await target.GetResponse("go to the kitchen");
+
+            target.Context.CurrentLocation.Should().BeOfType<Kitchen>();
+        }
+    }
+
     [TestFixture]
     public class NormalWindowInteractions : EngineTestsBase
     {

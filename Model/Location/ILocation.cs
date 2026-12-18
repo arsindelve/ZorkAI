@@ -25,6 +25,14 @@ public interface ILocation
     string[] NounsForMatching => [];
 
     /// <summary>
+    /// Names of the larger place this room is part of - "house" for the rooms inside the white house.
+    /// Naming that place as a destination from here means where the player already is, so destination
+    /// navigation answers "You're already in the house." instead of walking to a neighbour that merely
+    /// has the word in its name (the Kitchen's "Behind House"). Defaults to none.
+    /// </summary>
+    string[] InsideOf => [];
+
+    /// <summary>
     /// This property represents a sub-location inside another location. It can be used to define a location
     /// that exists within another location, such as a vehicle or a specific area within a larger space.
     /// </summary>
