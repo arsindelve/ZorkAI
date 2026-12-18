@@ -161,6 +161,16 @@ describe('Game', () => {
         expect(narrator.speak).toHaveBeenLastCalledWith('You go north.');
     });
 
+    test('opens a game with only the room description, skipping the banner', async () => {
+        Object.assign(context, {narratorVoice: true});
+        server.gameInit.mockResolvedValue(
+            response('ZORK AI One\nRevision 76\n\nHall (North)\nA brass lamp is here.\n'),
+        );
+        render(<Game />);
+
+        await waitFor(() => expect(narrator.speak).toHaveBeenCalledWith('A brass lamp is here.'));
+    });
+
     test('does not speak the room name, only what follows it', async () => {
         Object.assign(context, {narratorVoice: true});
         render(<Game />);

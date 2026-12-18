@@ -19,6 +19,7 @@ import {
     compassScale,
     LocationImage,
     Narrator,
+    openingDescription,
     withoutRoomName,
 } from '@zork-ai/shared-types';
 import config from '../config.json';
@@ -277,7 +278,7 @@ function Game() {
         gameInit().then((data) => {
             // See the restore effect above: bumped with the response, not ahead of it.
             setPlaythrough((previous) => previous + 1);
-            handleResponse(data);
+            handleResponse(data, {opening: true});
             setRestartGame(false);
             setSnackBarMessage('Game Restarted Successfully.');
             setSnackBarOpen(true);
@@ -294,12 +295,12 @@ function Game() {
     // Load the initial text, either from the new session, or loading their old session.
     useEffect(() => {
         gameInit().then((data) => {
-            handleResponse(data);
+            handleResponse(data, {opening: true});
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    function handleResponse(data: GameResponse) {
+    function handleResponse(data: GameResponse, {opening = false}: {opening?: boolean} = {}) {
         const trimmed = (data.response ?? '').trim();
         if (trimmed === saveResponse) {
             setDialogToOpen(DialogType.Save);
@@ -320,9 +321,16 @@ function Game() {
         }
 
         // Spoken from the raw response, before it is dressed up as HTML for the transcript,
-        // and without the room-name line (see withoutRoomName).
-        if (narratorVoiceRef.current)
-            void narrator.speak(withoutRoomName(data.response ?? '', data.locationName));
+        // and without the room-name line (see withoutRoomName). When the game opens, only the
+        // current room's description is spoken: no title banner, no replayed transcript.
+        if (narratorVoiceRef.current) {
+            const raw = data.response ?? '';
+            void narrator.speak(
+                opening
+                    ? openingDescription(raw, data.locationName)
+                    : withoutRoomName(raw, data.locationName),
+            );
+        }
 
         // Style the room-name line (the line equal to the current location) as a header
         // so the transcript is scannable. Consume any blank lines hugging it so spacing

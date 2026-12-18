@@ -59,6 +59,36 @@ export function withoutRoomName(response: string, roomName: string | undefined |
     return response.replace(new RegExp(`^[ \\t]*${escaped}[ \\t]*\\r?$\\n?`, 'im'), '');
 }
 
+/**
+ * What to speak when a game opens (a new game, a restart, or a returning player's page load):
+ * only the description of the room the player is standing in. A new game's response is the
+ * title banner followed by the first room, so this starts at "You are standing in an open
+ * field..." rather than reading out the banner; a returning player's response is their whole
+ * transcript, so this speaks just the current room instead of replaying it.
+ *
+ * Takes the paragraph after the last line that is exactly the room name, up to the next blank
+ * line. Returns '' (say nothing) when there is no such line.
+ */
+export function openingDescription(response: string, roomName: string | undefined | null): string {
+    const name = (roomName ?? '').trim().toLowerCase();
+    if (!name) return '';
+    const lines = response.replace(/\r\n?/g, '\n').split('\n');
+    let start = -1;
+    lines.forEach((line, index) => {
+        if (line.trim().toLowerCase() === name) start = index + 1;
+    });
+    if (start < 0) return '';
+    const paragraph: string[] = [];
+    for (const line of lines.slice(start)) {
+        if (!line.trim()) {
+            if (paragraph.length) break;
+            continue;
+        }
+        paragraph.push(line.trim());
+    }
+    return paragraph.join('\n');
+}
+
 export class Narrator {
     private readonly fetchFn: typeof fetch;
     private readonly createAudio: (src: string) => NarratorAudio;

@@ -1,4 +1,10 @@
-import {Narrator, narrationText, NarratorAudio, withoutRoomName} from '@zork-ai/shared-types';
+import {
+    Narrator,
+    narrationText,
+    NarratorAudio,
+    openingDescription,
+    withoutRoomName,
+} from '@zork-ai/shared-types';
 
 const okReply = (audio = 'AAAA', contentType = 'audio/mpeg') =>
     ({ok: true, status: 200, json: async () => ({audio, contentType})}) as unknown as Response;
@@ -62,6 +68,50 @@ describe('withoutRoomName', () => {
 
     test('changes nothing when there is no room name', () => {
         expect(withoutRoomName('Taken.', undefined)).toBe('Taken.');
+    });
+});
+
+describe('openingDescription', () => {
+    const newGame = [
+        '',
+        'ZORK AI One: The Great Underground Empire Re-Imagined',
+        'ZORK is a registered trademark of Infocom, Inc.',
+        'Revision 76 / Serial number 840509',
+        '',
+        'West of House',
+        'You are standing in an open field west of a white house, with a boarded front door.',
+        'There is a small mailbox here.',
+        '',
+    ].join('\r\n');
+
+    test('a new game starts at the room description, skipping the banner and room name', () => {
+        expect(openingDescription(newGame, 'West Of House')).toBe(
+            'You are standing in an open field west of a white house, with a boarded front door.\n' +
+                'There is a small mailbox here.',
+        );
+    });
+
+    test('a returning player hears only the room they are in, not the old transcript', () => {
+        const history = [
+            'West of House',
+            'You are standing in an open field.',
+            '',
+            '> go north',
+            'North of House',
+            'You are facing the north side of a white house.',
+            '',
+            '> inventory',
+            'You are empty-handed.',
+        ].join('\n');
+
+        expect(openingDescription(history, 'North of House')).toBe(
+            'You are facing the north side of a white house.',
+        );
+    });
+
+    test('says nothing when the room name never appears', () => {
+        expect(openingDescription('Welcome back.', 'Kitchen')).toBe('');
+        expect(openingDescription(newGame, undefined)).toBe('');
     });
 });
 
