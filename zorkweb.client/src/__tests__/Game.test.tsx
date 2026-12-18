@@ -40,7 +40,12 @@ describe('Game', () => {
     const mutate = jest.fn();
     // Snapshots each call: Game rewrites data.response into HTML right after narrating it, so
     // the mock's own record of the argument would show the rewritten text.
-    let narrated: Array<{response?: string; locationName?: string; narrationToken?: string; opening?: boolean}> = [];
+    let narrated: Array<{
+        response?: string;
+        locationName?: string;
+        narrationToken?: string;
+        opening?: boolean;
+    }> = [];
     const narrate = jest.fn((data, options) => narrated.push({...data, ...options}));
     const session = {
         getSessionId: jest.fn(() => ['session-1', false]),
@@ -179,7 +184,10 @@ describe('Game', () => {
 
         await waitFor(() =>
             expect(narrated).toContainEqual(
-                expect.objectContaining({response: 'ZORK AI One\n\nHall (North)\nA brass lamp is here.', opening: true}),
+                expect.objectContaining({
+                    response: 'ZORK AI One\n\nHall (North)\nA brass lamp is here.',
+                    opening: true,
+                }),
             ),
         );
     });

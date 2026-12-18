@@ -28,7 +28,10 @@ describe('Narrator', () => {
     test('posts the raw response, its room and its token to the narrate endpoint, and plays the reply', async () => {
         const fetchMock = jest.fn().mockResolvedValue(okReply('QUJD'));
         const audio = fakeAudio();
-        const narrator = new Narrator('https://api/ZorkOne', {fetch: fetchMock, createAudio: () => audio});
+        const narrator = new Narrator('https://api/ZorkOne', {
+            fetch: fetchMock,
+            createAudio: () => audio,
+        });
 
         await narrator.speak({...line('Maze\nYou are in a maze.'), opening: true});
 
