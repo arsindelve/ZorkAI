@@ -22,9 +22,12 @@ public static class AiFailure
     /// <param name="logger">Where to report; when null the line goes to stderr, which Lambda also captures.</param>
     public static void Report(ILogger? logger, string feature, string model, Exception exception)
     {
-        var status = exception is ClientResultException { Status: > 0 } clientError
-            ? clientError.Status.ToString()
-            : "none";
+        var status = exception switch
+        {
+            ClientResultException { Status: > 0 } clientError => clientError.Status.ToString(),
+            IHasHttpStatus { Status: > 0 } withStatus => withStatus.Status.ToString(),
+            _ => "none"
+        };
 
         if (logger is null)
         {
@@ -37,6 +40,15 @@ public static class AiFailure
             Marker + " feature={Feature} model={Model} status={Status} error={ErrorType}: {ErrorMessage}",
             feature, model, status, exception.GetType().Name, exception.Message);
     }
+}
+
+/// <summary>
+///     An exception from a non-OpenAI AI client that knows the HTTP status of the failed call, so
+///     <see cref="AiFailure" /> can report it in the <c>status</c> field rather than as <c>none</c>.
+/// </summary>
+public interface IHasHttpStatus
+{
+    int Status { get; }
 }
 
 /// <summary>

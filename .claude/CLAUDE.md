@@ -111,6 +111,17 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
 - **Generated narrative responses** for failed actions
 - **IParseConversation**: Interface for detecting and rewriting conversational input for NPC interactions
 
+### Jev decision model (`ZorkAI.Jev/`)
+- **What it is**: TypeSafe AI's Jev answers typed questions (yes/no `noul`, one-of `choice`, `score`) with a
+  probability and writes no text. Use it for decisions, never for prose; it is far cheaper and faster than a chat model.
+- **One client**: every feature goes through the shared `IJevClient` (registered by `ServicesHelper.ConfigureJev`,
+  called from `ConfigureCommonServices`). Build questions with `JevQuestion.Noul/Choice/Score`; never hand-roll HTTP.
+- **Key**: `TYPESAFE_API_KEY` env var first, then (cloud only) the `TypeSafeApiKey` Secrets Manager secret in the
+  Delve account. No key, an HTTP error or a bad answer returns `null`, so every caller needs a non-Jev fallback.
+  Failures log `AI_FAILURE`, so the AI-failure alarm in each deployed stack's `serverless.template` (Zork,
+  Planetfall, Stationfall) covers Jev too; a new stack needs that alarm copied in.
+- **Model**: pinned in `JevClient.DefaultModel`; move it deliberately after rerunning the `[Explicit]` Jev integration tests.
+
 ### Game Content
 - **ZorkOne/**: Complete Zork I implementation with all locations/items
 - **Planetfall/**: Space-themed adventure game
