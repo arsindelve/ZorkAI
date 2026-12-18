@@ -1,8 +1,12 @@
 using FluentAssertions;
 using GameEngine;
 using GameEngine.Item.ItemProcessor;
+using Model;
+using Model.AIParsing;
 using Model.Intent;
 using Model.Interaction;
+using Moq;
+using ZorkOne.GlobalCommand;
 using ZorkOne.Item;
 using ZorkOne.Location;
 
@@ -10,207 +14,155 @@ namespace ZorkOne.Tests;
 
 public class KitchenWindowTests : EngineTestsBase
 {
-    [TestFixture]
-    public class ThroughWindowCommands_WindowClosed : EngineTestsBase
+    /// <summary>
+    ///     An engine whose AI parser answers every command with <paramref name="aiResponse" />, run through
+    ///     the production <see cref="ParsingHelper.GetIntent" />. Each case below is a shape the live parser
+    ///     (gpt-5.4) was observed to return for the phrasing it is paired with, plus the gpt-4o shapes it
+    ///     replaced. The shapes drift between runs and models, so the engine has to get the player into
+    ///     the house from every one of them - and CI must not depend on which one the model picks today.
+    /// </summary>
+    private GameEngine<ZorkI, ZorkIContext> GetTargetParsedAs(string aiResponse)
     {
-        [Test]
-        public async Task LookThroughWindow()
+        var ai = new Mock<IAIParser>();
+        ai.Setup(p => p.AskTheAIParser(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync((string input, string _, string _) => ParsingHelper.GetIntent(input, aiResponse, null));
+
+        var target = GetTarget(new IntentParser(ai.Object, new ZorkOneGlobalCommandFactory()));
+        target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
+        return target;
+    }
+
+    // (player input, what the AI parser answered)
+    protected static readonly object[] EnterTheHouseShapes =
+    [
+        // "enter the house" / "go into the house": goto the house, with and without the direction.
+        new object[] { "enter the house", "<intent>goto</intent><verb>enter</verb><noun>house</noun><direction>enter</direction>" },
+        new object[] { "enter the house", "<intent>goto</intent><verb>enter</verb><noun>house</noun>" },
+        new object[] { "go into the house", "<intent>goto</intent><verb>go</verb><noun>house</noun><direction>in</direction>" },
+        new object[] { "go into the house", "<intent>goto</intent><verb>go</verb><noun>house</noun>" },
+        new object[] { "go into the house", "<intent>move</intent><verb>go</verb><direction>in</direction>" },
+        new object[] { "enter the house", "<intent>move</intent><verb>enter</verb><noun>house</noun><direction>enter</direction>" },
+        new object[] { "enter the house", "<intent>board</intent><verb>enter</verb><noun>house</noun>" },
+
+        // Through the window: goto the window (with and without a direction), a move tagged with the
+        // window, boarding the window, or an action on the window.
+        new object[] { "go through the window", "<intent>goto</intent><verb>go</verb><noun>window</noun><direction>enter</direction>" },
+        new object[] { "go through the window", "<intent>goto</intent><verb>go</verb><noun>window</noun>" },
+        new object[] { "enter window", "<intent>goto</intent><verb>enter</verb><noun>window</noun>" },
+        new object[] { "enter window", "<intent>board</intent><verb>enter</verb><noun>window</noun>" },
+        new object[] { "climb through the window", "<intent>goto</intent><verb>climb</verb><noun>window</noun>" },
+        new object[] { "climb through the window", "<intent>move</intent><verb>climb</verb><noun>window</noun><direction>enter</direction>" },
+        new object[] { "climb through the window", "<intent>act</intent><verb>climb</verb><noun>window</noun><preposition>through</preposition>" },
+        new object[] { "walk through the window", "<intent>act</intent><verb>walk</verb><noun>window</noun><preposition>through</preposition>" },
+        new object[] { "crawl through the window", "<intent>move</intent><verb>crawl</verb><noun>window</noun><direction>enter</direction>" },
+        new object[] { "squeeze through the window", "<intent>goto</intent><verb>enter</verb><noun>window</noun><direction>enter</direction>" },
+        new object[] { "jump through the window", "<intent>goto</intent><verb>jump</verb><noun>window</noun>" },
+
+        // The house AND the window, in either order, with and without a direction.
+        new object[] { "enter the house through the window", "<intent>goto</intent><verb>enter</verb><noun>house</noun><noun>window</noun><preposition>through</preposition><direction>enter</direction>" },
+        new object[] { "enter the house through the window", "<intent>goto</intent><verb>enter</verb><noun>house</noun><noun>window</noun><preposition>through</preposition>" },
+        new object[] { "use the window to go into the house", "<intent>goto</intent><verb>go</verb><noun>window</noun><noun>house</noun>" },
+        new object[] { "use the window to go into the house", "<intent>goto</intent><verb>go</verb><noun>house</noun><direction>in</direction>" },
+        new object[] { "use the window to go into the house", "<intent>move</intent><verb>go</verb><noun>window</noun><preposition>into</preposition><noun>house</noun><direction>in</direction>" },
+        new object[] { "get in the house through the window", "<intent>goto</intent><verb>enter</verb><noun>house</noun><noun>window</noun><preposition>through</preposition><direction>in</direction>" },
+        new object[] { "get in the house through the window", "<intent>goto</intent><verb>enter</verb><noun>house</noun><noun>window</noun><preposition>through</preposition>" },
+        new object[] { "go in", "<intent>move</intent><verb>go</verb><direction>in</direction>" }
+    ];
+
+    /// <summary>
+    ///     From Behind House, entering the house means climbing in through the kitchen window. The original
+    ///     game does this for the window (KITCHEN-WINDOW-F walks west on WALK/BOARD/THROUGH,
+    ///     zork1/1actions.zil:251-256) and for the house itself (WHITE-HOUSE-F goes to the Kitchen on
+    ///     THROUGH when standing at EAST-OF-HOUSE, zork1/1actions.zil:117-123), and gives the window's
+    ///     closed message instead when it is shut.
+    /// </summary>
+    [TestFixture]
+    public class EnteringTheHouseFromBehindHouse : KitchenWindowTests
+    {
+        [TestCaseSource(typeof(KitchenWindowTests), nameof(EnterTheHouseShapes))]
+        public async Task WindowOpen_EndsUpInTheKitchen(string input, string aiResponse)
         {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
+            var target = GetTargetParsedAs(aiResponse);
+            Repository.GetItem<KitchenWindow>().IsOpen = true;
 
-            var response = await target.GetResponse("look through window");
+            var response = await target.GetResponse(input);
 
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
+            target.Context.CurrentLocation.Should().BeOfType<Kitchen>(response);
+        }
+
+        [TestCaseSource(typeof(KitchenWindowTests), nameof(EnterTheHouseShapes))]
+        public async Task WindowClosed_StaysOutside_AndSaysTheWindowIsClosed(string input, string aiResponse)
+        {
+            var target = GetTargetParsedAs(aiResponse);
+
+            var response = await target.GetResponse(input);
+
+            target.Context.CurrentLocation.Should().BeOfType<BehindHouse>(response);
+            response.Should().Contain("The kitchen window is closed.");
+        }
+
+        [TestCase("in")]
+        [TestCase("west")]
+        [TestCase("w")]
+        public async Task BareDirection_WindowOpen_EndsUpInTheKitchen(string input)
+        {
+            var target = GetTargetParsedAs("<intent>act</intent>");
+            Repository.GetItem<KitchenWindow>().IsOpen = true;
+
+            await target.GetResponse(input);
+
+            target.Context.CurrentLocation.Should().BeOfType<Kitchen>();
+        }
+    }
+
+    /// <summary>
+    ///     Looking through the window looks; it never moves you. The original answers with what is on the
+    ///     far side (KITCHEN-WINDOW-F, LOOK-INSIDE, zork1/1actions.zil:257-262), open or not.
+    /// </summary>
+    [TestFixture]
+    public class LookingThroughTheWindow : KitchenWindowTests
+    {
+        [TestCase("look through the window", "<intent>act</intent><verb>look</verb><noun>window</noun><preposition>through</preposition>", true)]
+        [TestCase("look through the window", "<intent>act</intent><verb>look</verb><noun>window</noun><preposition>through</preposition>", false)]
+        [TestCase("peer through the window", "<intent>act</intent><verb>peer</verb><noun>window</noun><preposition>through</preposition>", true)]
+        [TestCase("look in the window", "<intent>look</intent><verb>look</verb><noun>window</noun><preposition>in</preposition>", false)]
+        public async Task FromBehindHouse_SeesTheKitchen_AndStaysPut(string input, string aiResponse, bool open)
+        {
+            var target = GetTargetParsedAs(aiResponse);
+            Repository.GetItem<KitchenWindow>().IsOpen = open;
+
+            var response = await target.GetResponse(input);
+
+            target.Context.CurrentLocation.Should().BeOfType<BehindHouse>();
+            response.Should().Contain("what appears to be a kitchen");
         }
 
         [Test]
-        public async Task LookThroughTheWindow()
+        public async Task FromTheKitchen_SeesTheForestSide_AndStaysPut()
         {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
+            var target = GetTargetParsedAs(
+                "<intent>act</intent><verb>look</verb><noun>window</noun><preposition>through</preposition>");
+            target.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
+            Repository.GetItem<KitchenWindow>().IsOpen = true;
 
             var response = await target.GetResponse("look through the window");
 
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
+            target.Context.CurrentLocation.Should().BeOfType<Kitchen>();
+            response.Should().Contain("a clear area leading towards a forest");
         }
 
         [Test]
-        public async Task SqueezeThroughWindow()
+        public async Task ExamineWindow_IsStillAnExamine()
         {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
+            var target = GetTargetParsedAs("<intent>act</intent><verb>examine</verb><noun>window</noun>");
+            Repository.GetItem<KitchenWindow>().IsOpen = true;
 
-            var response = await target.GetResponse("squeeze through window");
+            var response = await target.GetResponse("examine the window");
 
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
-        }
-
-        [Test]
-        public async Task JumpThroughWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-
-            var response = await target.GetResponse("jump through window");
-
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
-        }
-
-        [Test]
-        public async Task CrawlThroughWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-
-            var response = await target.GetResponse("crawl through window");
-
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
-        }
-
-        [Test]
-        public async Task ClimbThroughTheWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-
-            var response = await target.GetResponse("climb through the window");
-
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
-        }
-
-        [Test]
-        public async Task PeerThroughWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-
-            var response = await target.GetResponse("peer through window");
-
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
-        }
-
-        [Test]
-        public async Task WalkThroughWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-
-            var response = await target.GetResponse("walk through window");
-
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
-        }
-
-        [Test]
-        public async Task MoveThroughWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-
-            var response = await target.GetResponse("move through window");
-
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
-        }
-
-        [Test]
-        public async Task EnterThroughTheWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-
-            var response = await target.GetResponse("enter through the window");
-
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
+            response.Should().Contain("The kitchen window is open");
         }
     }
 
-    [TestFixture]
-    public class ThroughWindowCommands_WindowOpen : EngineTestsBase
-    {
-        [Test]
-        public async Task LookThroughWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-            Repository.GetItem<KitchenWindow>().IsOpen = true;
-
-            var response = await target.GetResponse("look through window");
-
-            response.Should().Contain("The window is open. If you want to enter the house, just say so.");
-        }
-
-        [Test]
-        public async Task SqueezeThroughTheWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-            Repository.GetItem<KitchenWindow>().IsOpen = true;
-
-            var response = await target.GetResponse("squeeze through the window");
-
-            response.Should().Contain("The window is open. If you want to enter the house, just say so.");
-        }
-
-        [Test]
-        public async Task JumpThroughWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-            Repository.GetItem<KitchenWindow>().IsOpen = true;
-
-            var response = await target.GetResponse("jump through window");
-
-            response.Should().Contain("The window is open. If you want to enter the house, just say so.");
-        }
-
-        [Test]
-        public async Task ClimbThroughWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-            Repository.GetItem<KitchenWindow>().IsOpen = true;
-
-            var response = await target.GetResponse("climb through window");
-
-            response.Should().Contain("The window is open. If you want to enter the house, just say so.");
-        }
-
-        [Test]
-        public async Task WalkThroughTheWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-            Repository.GetItem<KitchenWindow>().IsOpen = true;
-
-            var response = await target.GetResponse("walk through the window");
-
-            response.Should().Contain("The window is open. If you want to enter the house, just say so.");
-        }
-
-        [Test]
-        public async Task EnterThroughWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-            Repository.GetItem<KitchenWindow>().IsOpen = true;
-
-            var response = await target.GetResponse("enter through window");
-
-            response.Should().Contain("The window is open. If you want to enter the house, just say so.");
-        }
-
-        [Test]
-        public async Task CrawlThroughWindow()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-            Repository.GetItem<KitchenWindow>().IsOpen = true;
-
-            var response = await target.GetResponse("crawl through window");
-
-            response.Should().Contain("The window is open. If you want to enter the house, just say so.");
-        }
-    }
 
     [TestFixture]
     public class NormalWindowInteractions : EngineTestsBase
@@ -279,28 +231,6 @@ public class KitchenWindowTests : EngineTestsBase
             // Should not trigger the special BehindHouse message
             response.Should().NotContain("permit entry");
             response.Should().NotContain("just say so");
-        }
-
-        [Test]
-        public async Task ThroughWindowCommand_CaseInsensitive()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-
-            var response = await target.GetResponse("LOOK THROUGH WINDOW");
-
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
-        }
-
-        [Test]
-        public async Task ThroughWindowCommand_WithExtraWords()
-        {
-            var target = GetTarget();
-            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
-
-            var response = await target.GetResponse("try to look through the small window");
-
-            response.Should().Contain("The window is slightly ajar, but not enough to permit entry.");
         }
 
         [Test]

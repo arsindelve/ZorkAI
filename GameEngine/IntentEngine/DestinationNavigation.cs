@@ -75,7 +75,7 @@ internal static class DestinationNavigation
 
         // Probe each exit exactly once and capture its passability now, so we never re-Navigate (and
         // re-build the room's Map) while deduping/ordering below.
-        var matches = new List<(Direction Direction, ILocation Room, bool CanGo)>();
+        var matches = new List<(Direction Direction, ILocation Room, bool CanGo, MatchQuality Quality)>();
         foreach (var dir in AllDirections)
         {
             // Navigate() returns the MovementParameters for this exit even when CanGo is currently
@@ -86,8 +86,20 @@ internal static class DestinationNavigation
             if (room is null)
                 continue;
 
-            if (NameMatches(room, target))
-                matches.Add((dir, room, movement!.CanGo(context)));
+            var quality = Match(Terms(room, movement!), target);
+            if (quality != MatchQuality.None)
+                matches.Add((dir, room, movement!.CanGo(context), quality));
+        }
+
+        // A term that IS what the player typed beats one that merely contains it as a word: from Behind
+        // House, "house" names the window exit outright (its DestinationAliases) and is only a word in
+        // "North of House" and "South of House", so it means the Kitchen, not "which side of the house?".
+        // Applied before the passable preference below, so a shut window still answers for itself
+        // ("The kitchen window is closed.") rather than handing the turn to a merely open neighbour.
+        if (matches.Count > 0)
+        {
+            var best = matches.Max(m => m.Quality);
+            matches = matches.Where(m => m.Quality == best).ToList();
         }
 
         var deduped = matches
@@ -172,11 +184,41 @@ internal static class DestinationNavigation
     // never have to repeat the name, since the name's own words already match.
     private static IEnumerable<string> Terms(ILocation room) => room.NounsForMatching.Prepend(room.Name);
 
-    // True when `target` appears as a whole-word phrase within one of the room's terms, so "shuttle"
-    // matches "Shuttle Car Betty" and "office" matches "Brig Office". Exact equality is the degenerate
-    // case (the padded form makes " office " contain " office ").
-    private static bool NameMatches(ILocation room, string target) =>
-        Terms(room).Any(t => $" {Normalize(t)} ".Contains($" {target} "));
+    // Everything a player may call the place one particular exit leads to: the room's own terms, plus
+    // the door the exit goes through ("go through the window" names the passage the window gates, just
+    // as "enter window" does via DoorReroute, issue #262) and any aliases that exit declares for its
+    // destination as seen from this side.
+    private static IEnumerable<string> Terms(ILocation room, MovementParameters exit) =>
+        Terms(room)
+            .Concat(exit.GatingItem?.NounsForMatching ?? [])
+            .Concat(exit.DestinationAliases);
+
+    private enum MatchQuality
+    {
+        None,
+
+        // `target` appears as a whole-word phrase within a term: "shuttle" in "Shuttle Car Betty",
+        // "office" in "Brig Office".
+        Word,
+
+        // `target` is the whole term.
+        Exact
+    }
+
+    private static MatchQuality Match(IEnumerable<string> terms, string target)
+    {
+        var quality = MatchQuality.None;
+        foreach (var term in terms.Select(Normalize))
+        {
+            if (term == target)
+                return MatchQuality.Exact;
+
+            if ($" {term} ".Contains($" {target} "))
+                quality = MatchQuality.Word;
+        }
+
+        return quality;
+    }
 
     private static HashSet<string> WordsOf(ILocation room) =>
         Terms(room)

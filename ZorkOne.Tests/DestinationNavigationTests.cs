@@ -64,6 +64,56 @@ public class DestinationNavigationTests : EngineTestsBase
             matches[0].Room.Should().BeOfType<Kitchen>();
         }
 
+        [TestCase("window")]
+        [TestCase("the window")]
+        public void ResolveAllAdjacent_TheDoorOfAnExit_NamesWhereItLeads(string destination)
+        {
+            // The kitchen window is the declared GatingItem of Behind House's way into the Kitchen, so
+            // naming it as a destination ("go through the window", parsed as goto window) means that
+            // exit - the same thing "enter window" already means via DoorReroute (issue #262).
+            var target = GetTarget();
+            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
+
+            var matches = DestinationNavigation.ResolveAllAdjacent(destination, target.Context);
+
+            matches.Should().ContainSingle();
+            matches[0].Room.Should().BeOfType<Kitchen>();
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ResolveAllAdjacent_TheHouse_FromBehindHouse_IsTheKitchen_NotWhichSideOfTheHouse(bool windowOpen)
+        {
+            // "house" is a word in "North of House" and "South of House", both neighbours of Behind House,
+            // so it used to ask "Which do you mean, the North of House or the South of House?". But the
+            // house you enter from here is the one behind the window: the original sends THROUGH the white
+            // house to the Kitchen from EAST-OF-HOUSE (zork1/1actions.zil:117-123). An exit that names the
+            // house outright beats two rooms that merely contain the word - including when the window is
+            // shut, so the player hears it is closed rather than being walked around the house.
+            var target = GetTarget();
+            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
+            Repository.GetItem<KitchenWindow>().IsOpen = windowOpen;
+
+            var matches = DestinationNavigation.ResolveAllAdjacent("the white house", target.Context);
+
+            matches.Should().ContainSingle();
+            matches[0].Room.Should().BeOfType<Kitchen>();
+            DestinationNavigation.ResolveAllAdjacent("house", target.Context).Should().ContainSingle()
+                .Which.Room.Should().BeOfType<Kitchen>();
+        }
+
+        [Test]
+        public void ResolveAllAdjacent_TheHouse_FromWestOfHouse_StillDoesNotPickARoom()
+        {
+            // The house alias belongs to Behind House's window exit only; elsewhere around the house
+            // there is no way in, so "house" must not suddenly resolve to some neighbour.
+            var target = GetTarget();
+            target.Context.CurrentLocation = Repository.GetLocation<WestOfHouse>();
+
+            DestinationNavigation.ResolveAllAdjacent("house", target.Context)
+                .Should().NotContain(m => m.Room is Kitchen);
+        }
+
         [Test]
         public void ResolveAllAdjacent_ReturnsNothing_ForANonAdjacentRoom()
         {
