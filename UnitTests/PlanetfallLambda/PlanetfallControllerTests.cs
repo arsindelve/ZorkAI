@@ -503,6 +503,31 @@ public class PlanetfallControllerTests
         }
 
         [Test]
+        public async Task Should_SpeakBlathersLinesInHisVoice_When_CharacterVoicesAreRegistered()
+        {
+            var tts = Narrator(new NarrationAudio([1], "audio/mpeg"));
+            tts.Setup(t => t.SynthesizeInVoice("Move it!", "blather-voice", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new NarrationAudio([7], "audio/mpeg"));
+            var classifier = new Mock<ISpeakerClassifier>();
+            classifier.Setup(c => c.Classify(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new SpeakerVerdict("blather", 0.99)]);
+            var voices = new GameEngine.Web.CharacterVoices(
+                [new GameEngine.Web.CharacterVoice("blather", "blather-voice", "Blather",
+                    new System.Text.RegularExpressions.Regex("Blather"))],
+                classifier.Object);
+            var controller = new PlanetfallController(_mockLogger.Object, _mockEngine.Object,
+                _mockSessionRepository.Object, _mockSavedGameRepository.Object,
+                new Mock<Model.Hints.IHintOracle>().Object, tts.Object, voices);
+
+            var result = await controller.Narrate(new NarrationRequest("Blather barks, \"Move it!\"", null, "good"),
+                tts.Object, CancellationToken.None);
+
+            result.Should().BeOfType<OkObjectResult>().Subject.Value.Should().BeOfType<NarrationResponse>()
+                .Which.Audio.Should().Be(Convert.ToBase64String([1, 7]));
+        }
+
+        [Test]
         public async Task Should_SignTheOpeningResponse_When_ANarratorIsRegistered()
         {
             var tts = new Mock<ITextToSpeechClient>();

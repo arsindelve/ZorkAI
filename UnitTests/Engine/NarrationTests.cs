@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using GameEngine;
 using GameEngine.Web;
 using Model.Interface;
@@ -90,6 +91,83 @@ public class NarrationTests
                 new NarrationRequest("Tiim iz kritikul. <reepeet\nmesij>", null, Token));
 
             _tts.Verify(t => t.Synthesize("Tiim iz kritikul. <reepeet\nmesij>", It.IsAny<CancellationToken>()));
+        }
+    }
+
+    [TestFixture]
+    public class SpeakInCharacter : NarrationTests
+    {
+        private const string BlatherVoice = "blather-voice";
+        private const string Turn = "Blather scowls. \"Thirty more demerits!\" He stalks off.";
+
+        private Mock<ISpeakerClassifier> _classifier = null!;
+        private CharacterVoices _voices = null!;
+
+        [SetUp]
+        public void SetUpVoices()
+        {
+            _classifier = new Mock<ISpeakerClassifier>();
+            _voices = new CharacterVoices(
+                [new CharacterVoice("blather", BlatherVoice, "Blather", new Regex(@"\bBlather\b"))],
+                _classifier.Object);
+
+            _tts.Setup(t => t.Synthesize("Blather scowls.", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new NarrationAudio([1], "audio/mpeg"));
+            _tts.Setup(t => t.SynthesizeInVoice("Thirty more demerits!", BlatherVoice, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new NarrationAudio([2, 2], "audio/mpeg"));
+            _tts.Setup(t => t.Synthesize("He stalks off.", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new NarrationAudio([3], "audio/mpeg"));
+        }
+
+        private void Classifies(double confidence) =>
+            _classifier.Setup(c => c.Classify(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new SpeakerVerdict("blather", confidence)]);
+
+        [Test]
+        public async Task Should_JoinTheNarratorAndCharacterClips_InTheOrderTheyAreSpoken()
+        {
+            Classifies(0.98);
+
+            var result = await Narration.Speak(_tts.Object, new NarrationRequest(Turn, null, Token),
+                characterVoices: _voices);
+
+            result.Audio.Should().Be(new NarrationResponse(Convert.ToBase64String([1, 2, 2, 3]), "audio/mpeg"));
+        }
+
+        [Test]
+        public async Task Should_HaveTheNarratorReadItAll_When_NoLineIsClearlyACharacters()
+        {
+            Classifies(0.5);
+
+            await Narration.Speak(_tts.Object, new NarrationRequest(Turn, null, Token), characterVoices: _voices);
+
+            _tts.Verify(t => t.Synthesize(Turn, It.IsAny<CancellationToken>()));
+            _tts.Verify(t => t.SynthesizeInVoice(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+
+        [Test]
+        public async Task Should_HaveTheNarratorReadItAll_When_ACharacterClipFails()
+        {
+            // Half a turn missing would be worse than the narrator reading it whole.
+            Classifies(0.98);
+            _tts.Setup(t => t.SynthesizeInVoice(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((NarrationAudio?)null);
+
+            var result = await Narration.Speak(_tts.Object, new NarrationRequest(Turn, null, Token),
+                characterVoices: _voices);
+
+            result.Audio.Should().Be(new NarrationResponse(Convert.ToBase64String([1, 2, 3]), "audio/mpeg"));
+            _tts.Verify(t => t.Synthesize(Turn, It.IsAny<CancellationToken>()));
+        }
+
+        [Test]
+        public async Task Should_NotAskWhoIsSpeaking_When_TheTokenIsForged()
+        {
+            await Narration.Speak(_tts.Object, new NarrationRequest(Turn, null, "forged"), characterVoices: _voices);
+
+            _classifier.VerifyNoOtherCalls();
         }
     }
 

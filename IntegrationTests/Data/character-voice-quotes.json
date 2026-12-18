@@ -1,0 +1,1280 @@
+[
+ {
+  "source": "Planetfall/SleepEngine.cs:282",
+  "passage": "\\n\\nFloyd bounces impatiently at the foot of the bed. \"About time you woke up, you lazy bones! Let's explore around some more!\"",
+  "quote": "About time you woke up, you lazy bones! Let's explore around some more!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/SleepEngine.cs:284",
+  "passage": "\\n\\nFloyd gives you a nudge with his foot and giggles. \"You sure look silly sleeping on the floor,\" he says.",
+  "quote": "You sure look silly sleeping on the floor,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/TeleportationSlot.cs:28",
+  "passage": "Nothing happens for a moment. Then a light flashes \"Redee.\"",
+  "quote": "Redee.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/Blather.cs:57",
+  "passage": "Blather's sneer softens a bit. \"First right thing you've done today. Only five demerits.\" ",
+  "quote": "First right thing you've done today. Only five demerits.",
+  "speaker": "blather"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/Blather.cs:108",
+  "passage": "\\n\\nEnsign First Class Blather swaggers in. He studies your work with half-closed eyes. \"You call this polishing, Ensign Seventh Class?\" he sneers. \"We have a position for an Ensign Ninth Class in",
+  "quote": "You call this polishing, Ensign Seventh Class?",
+  "speaker": "blather"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/Blather.cs:108",
+  "passage": "r work with half-closed eyes. \"You call this polishing, Ensign Seventh Class?\" he sneers. \"We have a position for an Ensign Ninth Class in the toilet-scrubbing division, you know. Thirty demerits.\" He glares at you, his arms crossed. ",
+  "quote": "We have a position for an Ensign Ninth Class in the toilet-scrubbing division, you know. Thirty demerits.",
+  "speaker": "blather"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/Blather.cs:169",
+  "passage": "Blather scowls and scribbles more demerits on his clipboard. \"Thirty more demerits for wasting my time!\"",
+  "quote": "Thirty more demerits for wasting my time!",
+  "speaker": "blather"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/Brochure.cs:10",
+  "passage": "          \"The leading export of Blow'k-bibben-Gordo is the adventure game                       *** PLANETFALL ***                           written by S. Eric Meretzky.              Buy one today. Better yet, buy a thousand.\"         ",
+  "quote": "The leading export of Blow'k-bibben-Gordo is the adventure game\n        \n             *** PLANETFALL ***\n        \n                 written by S. Eric Meretzky.\n             Buy one today. Better yet, buy a thousand.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/Chronometer.cs:52",
+  "passage": "the chronometer, the current time is {CurrentTime}. The back is engraved with the message \"Good luck in the Patrol! Love, Mom and Dad.\"",
+  "quote": "Good luck in the Patrol! Love, Mom and Dad.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/ComputerOutput.cs:11",
+  "passage": "ll. The last page looks pretty interesting, though:                                       \"Daalee Statis Reeport:                                      PREELIMINEREE REESURC:  100.000%                                      INTURMEEDEEIT REESURC:  100.000%                                      FIINUL REESURC:         100.000%                                      DRUG PROODUKSHUN:       100.000%                                      DRUG TESTEENG:           99.985%                                      Proojektid tiim tuu reeviivul prooseedzur:  0 daaz, 0.8 kronz                                        *** ALURT! ALURT! ***                                      Malfunkshun in Sekshun 384! Sumuneeng reepaar roobot.\"                                       The printout ends at ",
+  "quote": "Daalee Statis Reeport:\n                                     PREELIMINEREE REESURC:  100.000%\n                                     INTURMEEDEEIT REESURC:  100.000%\n                                     FIINUL REESURC:         100.000%\n                                     DRUG PROODUKSHUN:       100.000%\n                                     DRUG TESTEENG:           99.985%\n                                     Proojektid tiim tuu reeviivul prooseedzur:  0 daaz, 0.8 kronz\n\n\n                                     *** ALURT! ALURT! ***\n                                     Malfunkshun in Sekshun 384! Sumuneeng reepaar roobot.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/Diary.cs:23",
+  "passage": "\"END OF DIARY -- REWINDING\" flashes across the screen; the machine whirrs, stops, and t",
+  "quote": "END OF DIARY -- REWINDING",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/Diary.cs:96",
+  "passage": "\\n\\nThe single word, \"More,\" appears at the bottom of the diary screen, and the little b",
+  "quote": "More,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/Graffiti.cs:7",
+  "passage": "                                                                                          \"I'll make you inherit                                                                                                                                                                                                                                    A trotting demerit                                                                                                                                                                                                                                        And ship you off to those stinking fawg-infested tar pools of Krather.\"                                                            ",
+  "quote": "I'll make you inherit                                                                                                                                                                                       \n                                            A trotting demerit                                                                                                                                                                                           \n                                            And ship you off to those stinking fawg-infested tar pools of Krather.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/IdCard.cs:13",
+  "passage": "                                         \"STELLAR PATROL                                         Special Assignment Task Force                                         ID Number:  6172-531-541\"                                      ",
+  "quote": "STELLAR PATROL\n                                        Special Assignment Task Force\n                                        ID Number:  6172-531-541",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Feinstein/Towel.cs:8",
+  "passage": "                                      \"S.P.S. FEINSTEIN                                      Escape Pod #42                                       Don't Panic!\"                                      ",
+  "quote": "S.P.S. FEINSTEIN\n                                     Escape Pod #42\n                                      Don't Panic!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/KitchenMachine.cs:25",
+  "passage": "Above the spout is a button. The machine is labelled \"Hii Prooteen Likwid Dispensur.\" ",
+  "quote": "Hii Prooteen Likwid Dispensur.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/TinCan.cs:10",
+  "passage": "This is a rather normal tin can. It is large and is labelled \"Spam and Egz.\"",
+  "quote": "Spam and Egz.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/TinCan.cs:14",
+  "passage": "There is a large tin can, labelled \"Spam and Egz,\" sitting here. ",
+  "quote": "Spam and Egz,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/TinCan.cs:20",
+  "passage": "On a small shelf is a large, unopened tin can. It has a plain white label which reads \"Spam and Egz.\"",
+  "quote": "Spam and Egz.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Admin/KitchenAccessCard.cs:10",
+  "passage": "The card is embossed \"kitcin akses kard.\"",
+  "quote": "kitcin akses kard.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Admin/KitchenDoor.cs:34",
+  "passage": "A light flashes \"Pleez yuuz kitcin akses kard.\" ",
+  "quote": "Pleez yuuz kitcin akses kard.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Admin/LowerElevatorAccessCard.cs:13",
+  "passage": "The card is embossed \"loowur elivaatur akses kard.\"",
+  "quote": "loowur elivaatur akses kard.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Admin/LowerElevatorAccessSlot.cs:13",
+  "passage": "A recorded voice chimes \"Elevator enabled.\"",
+  "quote": "Elevator enabled.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Admin/ShuttleAccessCard.cs:12",
+  "passage": "The card is embossed \"shutul akses kard. \"",
+  "quote": "shutul akses kard. ",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Admin/SlotBase.cs:68",
+  "passage": "A sign flashes \"Damejd kard...akses deeniid.\"",
+  "quote": "Damejd kard...akses deeniid.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Admin/SlotBase.cs:91",
+  "passage": "A sign flashes \"Inkorekt awtharazaashun kard...akses deeniid.\"",
+  "quote": "Inkorekt awtharazaashun kard...akses deeniid.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Admin/TeleportationAccessCard.cs:14",
+  "passage": "The card is embossed \"teliportaashun akses kard.\"",
+  "quote": "teliportaashun akses kard.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Admin/UpperElevatorAccessCard.cs:13",
+  "passage": "The card is embossed \"upur elivaatur akses kard.\"",
+  "quote": "upur elivaatur akses kard.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Admin/UpperElevatorAccessSlot.cs:12",
+  "passage": "A recorded voice chimes \"Elevator enabled.\"",
+  "quote": "Elevator enabled.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/Laser.cs:91",
+  "passage": " still fairly heavy. It has a long, slender barrel and a dial with six settings, labelled \"1\" through \"6.\" This dial is currently on setting {Setting}. ",
+  "quote": "1",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/Laser.cs:91",
+  "passage": "y heavy. It has a long, slender barrel and a dial with six settings, labelled \"1\" through \"6.\" This dial is currently on setting {Setting}. ",
+  "quote": "6.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/Laser.cs:116",
+  "passage": "A small device, labelled \"Akmee Portabul Laazur\", is resting on one of the lower shelves. ",
+  "quote": "Akmee Portabul Laazur",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/Laser.cs:195",
+  "passage": "{BeamDescription} which strikes Floyd. \"Yow!\" yells Floyd. He jumps to the other end of the room and eyes",
+  "quote": "Yow!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/LaserSpeckHelper.cs:75",
+  "passage": "o a fine cloud of ash. The relay slowly begins to close, and a voice whispers in your ear \"Sector 384 will activate in 200 millichrons. Proceed to exit station.\" ",
+  "quote": "Sector 384 will activate in 200 millichrons. Proceed to exit station.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:6",
+  "passage": "\"Why you do that?\" Floyd whines. \"I think a wire now shaken loose.\" He goes of",
+  "quote": "Why you do that?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:6",
+  "passage": "\"Why you do that?\" Floyd whines. \"I think a wire now shaken loose.\" He goes off into a corner and sulks.",
+  "quote": "I think a wire now shaken loose.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:12",
+  "passage": "several centichrons until you drop to the floor, exhausted. Floyd pokes at you gleefully. \"C'mon! Let's play some more!\"",
+  "quote": "C'mon! Let's play some more!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:33",
+  "passage": "Floyd jumps to his feet, hopping mad. \"Why you turn Floyd off?\" he asks accusingly.",
+  "quote": "Why you turn Floyd off?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:36",
+  "passage": "Floyd starts dashing around the room. \"Oh boy oh boy oh boy! I haven't played Chase and Tag for years! You be It! Nah, nah!\" ",
+  "quote": "Oh boy oh boy oh boy! I haven't played Chase and Tag for years! You be It! Nah, nah!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:85",
+  "passage": "The robot you were fiddling with in the Robot Shop bounds into the room. \"Hi!\" he says, with a wide and friendly smile. \"You turn Floyd on",
+  "quote": "Hi!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:85",
+  "passage": "th in the Robot Shop bounds into the room. \"Hi!\" he says, with a wide and friendly smile. \"You turn Floyd on? Be Floyd's friend, yes?\" ",
+  "quote": "You turn Floyd on? Be Floyd's friend, yes?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:88",
+  "passage": "Floyd giggles and pushes you away. \"You're tickling Floyd!\" He clutches at his side panels, laughing hysterically. Oil ",
+  "quote": "You're tickling Floyd!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:91",
+  "passage": "\"Neat!\" exclaims Floyd. He thanks you profusely. ",
+  "quote": "Neat!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:94",
+  "passage": "In one of the robot's compartments you find and take a magnetic-striped card embossed \"Loowur Elavaatur Akses Kard.\" ",
+  "quote": "Loowur Elavaatur Akses Kard.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:132",
+  "passage": "Floyd shrugs. \"If you say so.\" He vanishes for a few minutes, and returns holding the from",
+  "quote": "If you say so.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:135",
+  "passage": "Floyd looks half-bored and half-annoyed. \"Floyd already did that. How about some leap-frogger?\"",
+  "quote": "Floyd already did that. How about some leap-frogger?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:142",
+  "passage": "\"Huh?\" asks Floyd. \"What fromitz board?\"",
+  "quote": "Huh?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:142",
+  "passage": "\"Huh?\" asks Floyd. \"What fromitz board?\"",
+  "quote": "What fromitz board?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:148",
+  "passage": "uses himself, and runs out of the room. You look at the breast plate, and notice the name \"Lazarus\" engraved on it. ",
+  "quote": "Lazarus",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:153",
+  "passage": "Floyd stands on his tiptoes and peers in the window. \"Ooo, look,\" he says. \"There's a miniaturization booth access card!\"",
+  "quote": "Ooo, look,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:153",
+  "passage": "Floyd stands on his tiptoes and peers in the window. \"Ooo, look,\" he says. \"There's a miniaturization booth access card!\"",
+  "quote": "There's a miniaturization booth access card!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:156",
+  "passage": "Floyd examines the glowing light. With a concerned frown, he says, \"Uh oh. Computer is broken. A Doctor-person once told Floyd that Computer is the most important part of the Project.\"",
+  "quote": "Uh oh. Computer is broken. A Doctor-person once told Floyd that Computer is the most important part of the Project.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:164",
+  "passage": "Floyd examines the computer printout. With a concerned frown, he says, \"Uh oh. Computer is broken. A Doctor-person once told Floyd that Computer is the most important part of the Project.\"",
+  "quote": "Uh oh. Computer is broken. A Doctor-person once told Floyd that Computer is the most important part of the Project.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:167",
+  "passage": "Floyd scratches his head. \"Aren't those things usually blue?\"",
+  "quote": "Aren't those things usually blue?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:170",
+  "passage": "\"I've got one just like that!\" says Floyd. He looks through several of his compartments, t",
+  "quote": "I've got one just like that!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:175",
+  "passage": "Floyd looks over the {0}. \"Can you play any games with it?\" he asks.",
+  "quote": "Can you play any games with it?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:178",
+  "passage": "Floyd stands on his tiptoes and peers in the window. \"Looks dangerous in there,\" says Floyd. \"I don't think you should go inside.\" He peers ",
+  "quote": "Looks dangerous in there,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:178",
+  "passage": "yd stands on his tiptoes and peers in the window. \"Looks dangerous in there,\" says Floyd. \"I don't think you should go inside.\" He peers in again. \"We'll need card there to fix computer. ",
+  "quote": "I don't think you should go inside.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:178",
+  "passage": "dangerous in there,\" says Floyd. \"I don't think you should go inside.\" He peers in again. \"We'll need card there to fix computer. Hmmm... I know! Floyd will get card. Robots are tough. Nothing can hurt robots. You open the door, then Floyd will rush in. Then you close door. When Floyd knocks, open door again. Okay? Go!\" Floyd's voice trembles slightly as he waits for you to open",
+  "quote": "We'll need card there to fix computer. Hmmm... I know! Floyd will get card. Robots are tough. Nothing can hurt robots. You open the door, then Floyd will rush in. Then you close door. When Floyd knocks, open door again. Okay? Go!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:181",
+  "passage": "Floyd looks at you with a dash of impatience and a healthy helping of nervousness. \"Well?\" he asks. \"Are you going to open the door?\"",
+  "quote": "Well?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:181",
+  "passage": "s at you with a dash of impatience and a healthy helping of nervousness. \"Well?\" he asks. \"Are you going to open the door?\"",
+  "quote": "Are you going to open the door?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:196",
+  "passage": "es and cradle Floyd's head in your lap. Floyd looks up at his friend with half-open eyes. \"Floyd did it...got card. Floyd a good friend, huh?\" Quietly, you sing Floyd's favorite song, the Ballad of the ",
+  "quote": "Floyd did it...got card. Floyd a good friend, huh?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:229",
+  "passage": "\"Okay,\" says Floyd with uncharacteristic annoyance. \"Forget about t",
+  "quote": "Okay,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:229",
+  "passage": "\"Okay,\" says Floyd with uncharacteristic annoyance. \"Forget about the stupid card.\" He goes to the other end of the bio-lock and sulks.",
+  "quote": "Forget about the stupid card.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:241",
+  "passage": "Floyd says \"Floyd going exploring. See you later.\" He glides out of the room.",
+  "quote": "Floyd going exploring. See you later.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:245",
+  "passage": "Floyd bounds into the room. \"Floyd here now!\" he cries. ",
+  "quote": "Floyd here now!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:246",
+  "passage": "Floyd rushes into the room and barrels into you. \"Oops, sorry,\" he says. \"Floyd not looking at where he was going to.\" ",
+  "quote": "Oops, sorry,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:246",
+  "passage": "Floyd rushes into the room and barrels into you. \"Oops, sorry,\" he says. \"Floyd not looking at where he was going to.\" ",
+  "quote": "Floyd not looking at where he was going to.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydConstants.cs:273",
+  "passage": "Floyd chants the death scene from \"Carmen\". ",
+  "quote": "Carmen",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydInventoryManager.cs:63",
+  "passage": "\\n\\nFloyd claps his hands with excitement. \"Those cards are really neat, huh? Floyd has one for himself--see?\" He reaches behind one of his panels and retrieves a magneti",
+  "quote": "Those cards are really neat, huh? Floyd has one for himself--see?",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Kalamontee/Mech/FloydPart/FloydLocationBehaviors.cs:67",
+  "passage": "\"Not again,\" whines Floyd. ",
+  "quote": "Not again,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/MedicineBottle.cs:28",
+  "passage": "\"Dizeez supreshun medisin -- eksperimentul\"",
+  "quote": "Dizeez supreshun medisin -- eksperimentul",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/MiniaturizationSlot.cs:19",
+  "passage": "A melodic high-pitched voice says \"Miniaturization and teleportation booth activated. Please type in damaged sector number.\"",
+  "quote": "Miniaturization and teleportation booth activated. Please type in damaged sector number.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Lab/MiniaturizationAccessCard.cs:13",
+  "passage": "The card is embossed \"minitcurizaashun akses kard.\"",
+  "quote": "minitcurizaashun akses kard.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/BrownSpool.cs:22",
+  "passage": "The spool is labelled \"Instrukshunz foor Reepaareeng Reepaar Roobots.\"",
+  "quote": "Instrukshunz foor Reepaareeng Reepaar Roobots.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/GreenSpool.cs:8",
+  "passage": "\"Oonlee peepul wix propur traaneeng shud piilot xe helikopturz. Reekwiird ekwipmint inkluudz aa Helikoptur Akses Kard and aa Kuntrool Panul Kee. Xeez kan bee obtaand frum Tranzportaashun Stoorij.\"\\nThe rest is all very technical. ",
+  "quote": "Oonlee peepul wix propur traaneeng shud piilot xe helikopturz. Reekwiird ekwipmint inkluudz aa Helikoptur Akses Kard and aa Kuntrool Panul Kee. Xeez kan bee obtaand frum Tranzportaashun Stoorij.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/GreenSpool.cs:10",
+  "passage": "The spool is labelled \"Helikoptur Opuraateeng Manyuuwul.\" ",
+  "quote": "Helikoptur Opuraateeng Manyuuwul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/RedSpool.cs:8",
+  "passage": "\"Xe jestaashun peereeid uv Xe Dizeez, folooweeng ekspoozur, vaareez treemenduslee frum pursin tuu pursin, raanjeeng frum wun daa tuu sevrul rootaashunz. Wuns xe furst simptumz ar shoon, dex alwaaz okurz in aat tuu ten daaz.\\nXe priimeree simptum iz aa hii feevur. Xe sekunderee simptum iz aa sharp inkrees in xe amownt uv sleep needid eec niit.\"\\nThe rest of the information is about symptoms which can be",
+  "quote": "Xe jestaashun peereeid uv Xe Dizeez, folooweeng ekspoozur, vaareez treemenduslee frum pursin tuu pursin, raanjeeng frum wun daa tuu sevrul rootaashunz. Wuns xe furst simptumz ar shoon, dex alwaaz okurz in aat tuu ten daaz.\\nXe priimeree simptum iz aa hii feevur. Xe sekunderee simptum iz aa sharp inkrees in xe amownt uv sleep needid eec niit.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/RedSpool.cs:10",
+  "passage": "The spool is labelled \"Simptumz uv Xe Dizeez.\"",
+  "quote": "Simptumz uv Xe Dizeez.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/CultureMenu.cs:12",
+  "passage": "                                     \"Menee volyuumz on xe deevelupmint uv Residan lituracur ar on fiil in xe liibreree. Alsoo, kopeez uv awl graat wurks uv riiteeng, sum daateeng bak tuu xe                                     mixikul daaz uv xe Sekund Yuunyun, ar lookaatid heer.\"                                      \"Foor moor deetaald in",
+  "quote": "Menee volyuumz on xe deevelupmint uv Residan lituracur ar on fiil in xe liibreree. Alsoo, kopeez uv awl graat wurks uv riiteeng, sum daateeng bak tuu xe\n                                    mixikul daaz uv xe Sekund Yuunyun, ar lookaatid heer.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/CultureMenu.cs:12",
+  "passage": "xikul daaz uv xe Sekund Yuunyun, ar lookaatid heer.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                     ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/CultureMenu.cs:19",
+  "passage": "                                     \"Histoorikul studeez and reeproodukshunz uv Residan art ar avaalibul heer foor awl xree maajur peereeids uv art deevelupmint: xe Primitiv peereeid, xe                                     Renasans peereeid uv xe urlee poost-Hiiaatus, and xe moost reesint peereeid uv videeoo and laazur art.\"                                      \"Foor moor deetaald in",
+  "quote": "Histoorikul studeez and reeproodukshunz uv Residan art ar avaalibul heer foor awl xree maajur peereeids uv art deevelupmint: xe Primitiv peereeid, xe\n                                    Renasans peereeid uv xe urlee poost-Hiiaatus, and xe moost reesint peereeid uv videeoo and laazur art.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/CultureMenu.cs:19",
+  "passage": "e moost reesint peereeid uv videeoo and laazur art.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                     ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/CultureMenu.cs:26",
+  "passage": "                                       \"Reekoordeengz uv awl impoortint kompoozishunz uv xe last fiiv hundrid yeerz ar lookaatid in xe liibrereez data banks.\"                                        \"Foor moor deetaald ",
+  "quote": "Reekoordeengz uv awl impoortint kompoozishunz uv xe last fiiv hundrid yeerz ar lookaatid in xe liibrereez data banks.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/CultureMenu.cs:26",
+  "passage": "d yeerz ar lookaatid in xe liibrereez data banks.\"                                        \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                       ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GamesMenu.cs:12",
+  "passage": "                                     \"Xe Zoork triloojee, an adventshur klasik, taaks plaas in aa deeliitful but daanjuris undurgrownd seteeng.\"                                      \"Foor moor deetaald in",
+  "quote": "Xe Zoork triloojee, an adventshur klasik, taaks plaas in aa deeliitful but daanjuris undurgrownd seteeng.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GamesMenu.cs:12",
+  "passage": "in aa deeliitful but daanjuris undurgrownd seteeng.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                     ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GamesMenu.cs:18",
+  "passage": "                                     \"Dedliin iz xe furst graat misturee uv xe kumpyuutur aaj, and Witnis iz its wurxee suksesur.\"                                      \"Foor moor deetaald in",
+  "quote": "Dedliin iz xe furst graat misturee uv xe kumpyuutur aaj, and Witnis iz its wurxee suksesur.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GamesMenu.cs:18",
+  "passage": " kumpyuutur aaj, and Witnis iz its wurxee suksesur.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                     ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GamesMenu.cs:24",
+  "passage": "                                       \"Starkros iz Infookamz miind-bendeeng siiens-fikshun adventshur. Suspendid iz aa kriioojenik siiens-fikshun niitmaar.\"                                        \"Foor moor deetaald ",
+  "quote": "Starkros iz Infookamz miind-bendeeng siiens-fikshun adventshur. Suspendid iz aa kriioojenik siiens-fikshun niitmaar.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GamesMenu.cs:24",
+  "passage": "pendid iz aa kriioojenik siiens-fikshun niitmaar.\"                                        \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                       ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GeographyMenu.cs:12",
+  "passage": "                                     \"Sins xe staabulizaashun uv xe oorbit uv Resida, preesiislee 47.79 pursent uv xe planits surfis iz land. Xe land iz diviidid intuu tuu priimeree landmasiz,                                     Andoor and Fruulik, plus siks lesur landmasiz. Xe gloobul kapitul, Pilandoor, iz on xe eesturn koost uv Andoor.\"                                      \"Foor moor deetaald in",
+  "quote": "Sins xe staabulizaashun uv xe oorbit uv Resida, preesiislee 47.79 pursent uv xe planits surfis iz land. Xe land iz diviidid intuu tuu priimeree landmasiz,\n                                    Andoor and Fruulik, plus siks lesur landmasiz. Xe gloobul kapitul, Pilandoor, iz on xe eesturn koost uv Andoor.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GeographyMenu.cs:12",
+  "passage": "pitul, Pilandoor, iz on xe eesturn koost uv Andoor.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                     Floyd asks if you want ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GeographyMenu.cs:20",
+  "passage": "                                     \"Xe furst undursee habutats wur oopind in 2992, and tuudaa, neerlee tuu senshureez laatur, abowt 9 pursent uv Residaz popyuulaashun livz in wun uv xe twentee                                     sprawleeng undursee siteez.\"                                      \"Foor moor deetaald in",
+  "quote": "Xe furst undursee habutats wur oopind in 2992, and tuudaa, neerlee tuu senshureez laatur, abowt 9 pursent uv Residaz popyuulaashun livz in wun uv xe twentee\n                                    sprawleeng undursee siteez.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GeographyMenu.cs:20",
+  "passage": "                        sprawleeng undursee siteez.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                     ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GeographyMenu.cs:27",
+  "passage": "                                       \"Alxoo setulmints hav bin establisht on Fristin, and on sevrul uv xe muunz uv xe gas jiiunt Blustin, xe vast majooritee uv of-woorldurz liv in xe spaas                                       kolooneez establisht at Residaz troojin points.\"                                        \"Foor moor deetaald ",
+  "quote": "Alxoo setulmints hav bin establisht on Fristin, and on sevrul uv xe muunz uv xe gas jiiunt Blustin, xe vast majooritee uv of-woorldurz liv in xe spaas\n                                      kolooneez establisht at Residaz troojin points.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/GeographyMenu.cs:27",
+  "passage": "  kolooneez establisht at Residaz troojin points.\"                                        \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                       ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/HistoryMenu.cs:13",
+  "passage": "                                     \"Xe aancint lejindz saa xat ships frum xe Sekund Yuunyun wuns fild ar skiis and wil wun daa kum agen. Madern siientists, huu wuns dismist suc lejindz and                                     felt xat liif eevolvd heer on Resida, now feel xat ar planit wuz reelee setuld bii men uv xe Sekund Yuunyun.\"                                      \"Foor moor deetaald in",
+  "quote": "Xe aancint lejindz saa xat ships frum xe Sekund Yuunyun wuns fild ar skiis and wil wun daa kum agen. Madern siientists, huu wuns dismist suc lejindz and\n                                    felt xat liif eevolvd heer on Resida, now feel xat ar planit wuz reelee setuld bii men uv xe Sekund Yuunyun.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/HistoryMenu.cs:13",
+  "passage": "nit wuz reelee setuld bii men uv xe Sekund Yuunyun.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                     ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/HistoryMenu.cs:20",
+  "passage": "                                     \"Wexur oor not xe lejindz uv xe Sekund Yuunyun ar truu, arkeeoloojists ar surtin xat aa peereeid uv hii teknoolojikul and sooshul deevelupmint egzistid                                     xowzindz uv yeerz agoo, but foor sum reezin sivilizaashun slid intuu aa dark aaj lasteeng senshureez.\"                                      \"Foor moor deetaald in",
+  "quote": "Wexur oor not xe lejindz uv xe Sekund Yuunyun ar truu, arkeeoloojists ar surtin xat aa peereeid uv hii teknoolojikul and sooshul deevelupmint egzistid\n                                    xowzindz uv yeerz agoo, but foor sum reezin sivilizaashun slid intuu aa dark aaj lasteeng senshureez.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/HistoryMenu.cs:20",
+  "passage": "zaashun slid intuu aa dark aaj lasteeng senshureez.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                     ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/HistoryMenu.cs:27",
+  "passage": "                                       \"Wixin xe last fiiv senshureez, xe riiz uv xe Nuu Teknakrasee haz reeturnd sivilizaashun tuu xe levul ataand beefoor xe Hiiaatus. Sooshul histooreeunz xink                                       xat wen xe Dizeez struk, ar raas had aceevd aa levul uv sufistikaashun eekwal tuu xe pree-Hiiaatus.\"                                        \"Foor moor deetaald ",
+  "quote": "Wixin xe last fiiv senshureez, xe riiz uv xe Nuu Teknakrasee haz reeturnd sivilizaashun tuu xe levul ataand beefoor xe Hiiaatus. Sooshul histooreeunz xink\n                                      xat wen xe Dizeez struk, ar raas had aceevd aa levul uv sufistikaashun eekwal tuu xe pree-Hiiaatus.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/HistoryMenu.cs:27",
+  "passage": "ul uv sufistikaashun eekwal tuu xe pree-Hiiaatus.\"                                        \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                       ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/MenuState.cs:14",
+  "passage": "\"Yuu hav reect xe loowist levul uv xe liibreree indeks. Pleez tiip zeeroo tuu goo tuu aa hiiyur levul. If yuu reekwiir asistins, kawl xe liibrereein.\"",
+  "quote": "Yuu hav reect xe loowist levul uv xe liibreree indeks. Pleez tiip zeeroo tuu goo tuu aa hiiyur levul. If yuu reekwiir asistins, kawl xe liibrereein.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/ProjectMenu.cs:12",
+  "passage": "                                     \"Xe oorijin uv Xe Dizeez haz bin linkt tuu xe Sentur foor Advanst Kriioojenik Reesurc, wic wuz kondukteeng reesurc intuu waaz uv ekstendeeng xe Kriioojenik                                     peereeid indefinitlee. Alxoo xis reesurc wuz aa sukses, sumhow Xe Dizeez wuz reeleest and beegan spredeeng.\"                                      \"Foor moor deetaald in",
+  "quote": "Xe oorijin uv Xe Dizeez haz bin linkt tuu xe Sentur foor Advanst Kriioojenik Reesurc, wic wuz kondukteeng reesurc intuu waaz uv ekstendeeng xe Kriioojenik\n                                    peereeid indefinitlee. Alxoo xis reesurc wuz aa sukses, sumhow Xe Dizeez wuz reeleest and beegan spredeeng.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/ProjectMenu.cs:12",
+  "passage": "sumhow Xe Dizeez wuz reeleest and beegan spredeeng.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                     Floyd produces a crayon",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/ProjectMenu.cs:20",
+  "passage": "                                     \"Xe tuu kompleksiz wur establisht on xe twin peek platooz uv Kalamontee and Lawanda. Xeez lookaashunz wur coozin beekawz xaar hiit wud maak transpoortaashun                                     and komyuunikaashunz eezeeur, and soo xat xe vast reeakturz and kriioojeniks caamburz kud bee kunstruktid in xe mowntinz beeloo.\"                                      \"Foor moor deetaald in",
+  "quote": "Xe tuu kompleksiz wur establisht on xe twin peek platooz uv Kalamontee and Lawanda. Xeez lookaashunz wur coozin beekawz xaar hiit wud maak transpoortaashun\n                                    and komyuunikaashunz eezeeur, and soo xat xe vast reeakturz and kriioojeniks caamburz kud bee kunstruktid in xe mowntinz beeloo.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/ProjectMenu.cs:20",
+  "passage": "caamburz kud bee kunstruktid in xe mowntinz beeloo.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                     ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/ProjectMenu.cs:27",
+  "passage": "                                       \"Faaz Wun: xe kunstrukshun uv xe Kalamontee and Lawanda Kompleksiz. Faaz Tuu: mass kriioojenik freezeeng uv Residan popyuulaashun. Faaz Xree: siimultaaneeus                                       monitureeng uv kriioojeniks wiil awtoomaatid reesurc iz konduktid bii inkrediblee soofistikaatid kumpyuuturiizd fasiliteez. Faaz Foor: reeviivul and                                       inokyuulaashun uv xe popyuulaashun.\"                                                            ",
+  "quote": "Faaz Wun: xe kunstrukshun uv xe Kalamontee and Lawanda Kompleksiz. Faaz Tuu: mass kriioojenik freezeeng uv Residan popyuulaashun. Faaz Xree: siimultaaneeus\n                                      monitureeng uv kriioojeniks wiil awtoomaatid reesurc iz konduktid bii inkrediblee soofistikaatid kumpyuuturiizd fasiliteez. Faaz Foor: reeviivul and\n                                      inokyuulaashun uv xe popyuulaashun.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/ProjectMenu.cs:27",
+  "passage": "ulaashun.\"                                                                                \"Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.\"                                       ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/TechnologyMenu.cs:14",
+  "passage": "                                     \"Awl maajur dizeezuz hav bin kyuuribul foor oovur aa senshuree. Xe                                     deevelupmint uv kriioojeniks now alowz dokturz tuu put paashints in                                     staasis until aa kyuur iz fownd. Avurij Residan liif ekspektinsee                                     iz now 147 revooluushunz.\"                                      \"Foor moor deetaald in",
+  "quote": "Awl maajur dizeezuz hav bin kyuuribul foor oovur aa senshuree. Xe\n                                    deevelupmint uv kriioojeniks now alowz dokturz tuu put paashints in\n                                    staasis until aa kyuur iz fownd. Avurij Residan liif ekspektinsee\n                                    iz now 147 revooluushunz.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/TechnologyMenu.cs:14",
+  "passage": "                          iz now 147 revooluushunz.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe                                     liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa                                     hiiyur levul.\"                                     ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe\n                                    liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa\n                                    hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/TechnologyMenu.cs:25",
+  "passage": "                                     \"Durt farmeeng iz awl but obsooleet, wix moost fuud kumeeng frum xe                                     hiidrooponiks kompleksiz oor xe undurwatur aljee farmz.\"                                      \"Foor moor deetaald in",
+  "quote": "Durt farmeeng iz awl but obsooleet, wix moost fuud kumeeng frum xe\n                                    hiidrooponiks kompleksiz oor xe undurwatur aljee farmz.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/TechnologyMenu.cs:25",
+  "passage": "rooponiks kompleksiz oor xe undurwatur aljee farmz.\"                                      \"Foor moor deetaald infoormaashun on xis tapik, konsult xe                                     liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa                                     hiiyur levul.\"                                     ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe\n                                    liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa\n                                    hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/TechnologyMenu.cs:34",
+  "passage": "                                       \"Planateree travul iz noormulee priivit skuutur foor shoort hops,                                       and aarbus foor longur trips. Spaas travul haz reesintlee bin                                       revooluushuniizd bii xe invenshun uv nuukleeur-fyuuld enjinz.\"                                        \"Foor moor deetaald ",
+  "quote": "Planateree travul iz noormulee priivit skuutur foor shoort hops,\n                                      and aarbus foor longur trips. Spaas travul haz reesintlee bin\n                                      revooluushuniizd bii xe invenshun uv nuukleeur-fyuuld enjinz.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/TechnologyMenu.cs:34",
+  "passage": "iizd bii xe invenshun uv nuukleeur-fyuuld enjinz.\"                                        \"Foor moor deetaald infoormaashun on xis tapik, konsult xe                                       liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa                                       hiiyur levul.\"                                       ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe\n                                      liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa\n                                      hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/TechnologyMenu.cs:44",
+  "passage": "                                      \"Untoold senshureez agoo, entiir teemz uv roobots wur reekwiird tuu                                      purfoorm eevin xe simplist tasks...wun roobot wud handul viszuuwul                                      funkshunz, wun roobot wud handul awditooree funkshunz, and soo                                      foorx. Now, xanks tuu advansis in mineeatshurizaashun, xeez tasks                                      kan bee purfoormd bii singul roobots, suc az xe multiipurpis B-19                                      seereez.\"                                       \"Foor moor deetaald i",
+  "quote": "Untoold senshureez agoo, entiir teemz uv roobots wur reekwiird tuu\n                                     purfoorm eevin xe simplist tasks...wun roobot wud handul viszuuwul\n                                     funkshunz, wun roobot wud handul awditooree funkshunz, and soo\n                                     foorx. Now, xanks tuu advansis in mineeatshurizaashun, xeez tasks\n                                     kan bee purfoormd bii singul roobots, suc az xe multiipurpis B-19\n                                     seereez.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/TechnologyMenu.cs:44",
+  "passage": "B-19                                      seereez.\"                                       \"Foor moor deetaald infoormaashun on xis tapik, konsult xe                                      liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa                                      hiiyur levul.\"                                      ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe\n                                     liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa\n                                     hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/TechnologyMenu.cs:57",
+  "passage": "                                      \"Xe priimeree Planateree Sistumz ar Kors Kuntrool (foor                                      maantaaneeng an iideel kliimit), Deefens (foor destroieeng                                      pootenshulee daanjuris meeteeoorz), and xe reesintlee adid Prajekt                                      Kuntrool (foor monitureeng proogres uv Xe Prajekt).\"                                       \"Foor moor deetaald i",
+  "quote": "Xe priimeree Planateree Sistumz ar Kors Kuntrool (foor\n                                     maantaaneeng an iideel kliimit), Deefens (foor destroieeng\n                                     pootenshulee daanjuris meeteeoorz), and xe reesintlee adid Prajekt\n                                     Kuntrool (foor monitureeng proogres uv Xe Prajekt).",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Item/Lawanda/Library/Computer/TechnologyMenu.cs:57",
+  "passage": "untrool (foor monitureeng proogres uv Xe Prajekt).\"                                       \"Foor moor deetaald infoormaashun on xis tapik, konsult xe                                      liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa                                      hiiyur levul.\"                                      ",
+  "quote": "Foor moor deetaald infoormaashun on xis tapik, konsult xe\n                                     liibrereein foor xe aproopreeit spuulz. Tiip zeeroo tuu goo tuu aa\n                                     hiiyur levul.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/BoothBase.cs:51",
+  "passage": "A sign flashes \"Teleportaashun buux not aktivaatid.\"",
+  "quote": "Teleportaashun buux not aktivaatid.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Computer/Station384.cs:18",
+  "passage": "A voice seems to whisper in your ear \"Main Miniaturization and Teleportation Booth has malfunctioned...switching to Auxiliary Booth...\" You feel the familiar wrenching of your innards, and find y",
+  "quote": "Main Miniaturization and Teleportation Booth has malfunctioned...switching to Auxiliary Booth...",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Feinstein/BlatherLocation.cs:18",
+  "passage": "\\n\\n\"I said to return to your post, Ensign Seventh Class!\" bellows Blather, turning a deepening shade of crimson. ",
+  "quote": "I said to return to your post, Ensign Seventh Class!",
+  "speaker": "blather"
+ },
+ {
+  "source": "Planetfall/Location/Feinstein/BlatherLocation.cs:33",
+  "passage": "\\nEnsign Blather, his uniform immaculate, enters and notices you are away from your post. \"Twenty demerits, Ensign Seventh Class!\" bellows Blather. \"Forty if you're not back on Deck Nine in ",
+  "quote": "Twenty demerits, Ensign Seventh Class!",
+  "speaker": "blather"
+ },
+ {
+  "source": "Planetfall/Location/Feinstein/BlatherLocation.cs:33",
+  "passage": "es you are away from your post. \"Twenty demerits, Ensign Seventh Class!\" bellows Blather. \"Forty if you're not back on Deck Nine in five seconds!\" He curls his face into a hideous mask of disgust at your un",
+  "quote": "Forty if you're not back on Deck Nine in five seconds!",
+  "speaker": "blather"
+ },
+ {
+  "source": "Planetfall/Location/Feinstein/BlatherLocation.cs:38",
+  "passage": "lather is standing before you, furiously scribbling demerits onto an oversized clipboard. \"I said to return to your post, Ensign Seventh Class!\" bellows Blather, turning a deepening shade of crimson. ",
+  "quote": "I said to return to your post, Ensign Seventh Class!",
+  "speaker": "blather"
+ },
+ {
+  "source": "Planetfall/Location/Feinstein/EscapePod.cs:294",
+  "passage": "ain thrusters fire a long, gentle burst. A monotonic voice issues from the control panel. \"Approaching planet...human-habitable.\" ",
+  "quote": "Approaching planet...human-habitable.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/BoothOne.cs:25",
+  "passage": "This is a tiny room with a large \"1\" painted on the wall. A panel contains a slot about ten cent",
+  "quote": "1",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/BoothOne.cs:25",
+  "passage": " on the wall. A panel contains a slot about ten centimeters wide, a beige button labelled \"2\" and a tan button labelled \"3.\"",
+  "quote": "2",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/BoothOne.cs:25",
+  "passage": " a slot about ten centimeters wide, a beige button labelled \"2\" and a tan button labelled \"3.\"",
+  "quote": "3.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/BoothTwo.cs:19",
+  "passage": "This is a tiny room with a large \"2\" painted on the wall. A panel contains a slot about ten cent",
+  "quote": "2",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/BoothTwo.cs:19",
+  "passage": " on the wall. A panel contains a slot about ten centimeters wide, a brown button labelled \"1\" and a tan button labelled \"3.\"",
+  "quote": "1",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/BoothTwo.cs:19",
+  "passage": " a slot about ten centimeters wide, a brown button labelled \"1\" and a tan button labelled \"3.\"",
+  "quote": "3.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/ElevatorBase.cs:214",
+  "passage": "A recording says \"Elevator no longer enabled.\"",
+  "quote": "Elevator no longer enabled.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Admin/AdminCorridor.cs:29",
+  "passage": ")} A wide doorway, labelled \"Sistumz Moniturz,\" leads west. ",
+  "quote": "Sistumz Moniturz,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Admin/AdminCorridorNorth.cs:30",
+  "passage": "s here. Portals lead west, north, and east. Signs above these portals read, respectively, \"Administraativ Awfisiz,\" \"Tranzportaashun Suplii,\" and \"Plan Ruum.\" To the south is ",
+  "quote": "Administraativ Awfisiz,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Admin/AdminCorridorNorth.cs:30",
+  "passage": " north, and east. Signs above these portals read, respectively, \"Administraativ Awfisiz,\" \"Tranzportaashun Suplii,\" and \"Plan Ruum.\" To the south is a wide rift, {(GetItem<Lad",
+  "quote": "Tranzportaashun Suplii,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Admin/AdminCorridorNorth.cs:30",
+  "passage": "these portals read, respectively, \"Administraativ Awfisiz,\" \"Tranzportaashun Suplii,\" and \"Plan Ruum.\" To the south is a wide rift, {(GetItem<Ladder>().IsAcrossRi",
+  "quote": "Plan Ruum.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Admin/AdminCorridorNorth.cs:36",
+  "passage": "The signs over the three portals read \"Administraativ Awfisiz,\" \"Tranzportaashun Suplii,\" and \"Plan Ruum.\" ",
+  "quote": "Administraativ Awfisiz,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Admin/AdminCorridorNorth.cs:36",
+  "passage": "The signs over the three portals read \"Administraativ Awfisiz,\" \"Tranzportaashun Suplii,\" and \"Plan Ruum.\" ",
+  "quote": "Tranzportaashun Suplii,",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Admin/AdminCorridorNorth.cs:36",
+  "passage": "signs over the three portals read \"Administraativ Awfisiz,\" \"Tranzportaashun Suplii,\" and \"Plan Ruum.\" ",
+  "quote": "Plan Ruum.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Admin/PlanRoom.cs:23",
+  "passage": "many small cubbyholes, all empty. The left wall is covered with an enormous map, labelled \"Kalamontee Kompleks\", showing two installations connected by a long hallway. Nea",
+  "quote": "Kalamontee Kompleks",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Admin/PlanRoom.cs:23",
+  "passage": "ations connected by a long hallway. Near the upper part of this map is a red arrow saying \"Yuu ar heer.\" The right wall is covered with a similar map, labelled \"Law",
+  "quote": "Yuu ar heer.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Admin/PlanRoom.cs:23",
+  "passage": " a red arrow saying \"Yuu ar heer.\" The right wall is covered with a similar map, labelled \"Lawanda Kompleks\", showing two installations, one apparently buried deep unde",
+  "quote": "Lawanda Kompleks",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Mech/MachineShop.cs:185",
+  "passage": "The dispenser is lined with brightly colored buttons. The first four buttons, labelled \"KUULINTS 1 - 4\", are colored red, blue, green, and yellow. The next three b",
+  "quote": "KUULINTS 1 - 4",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Mech/MachineShop.cs:185",
+  "passage": "ULINTS 1 - 4\", are colored red, blue, green, and yellow. The next three buttons, labelled \"KATALISTS 1 - 3\", are colored gray, brown, and black. The last two buttons a",
+  "quote": "KATALISTS 1 - 3",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Mech/MachineShop.cs:185",
+  "passage": "y, brown, and black. The last two buttons are both white. One of these is square and says \"BAAS.\" The other white button is round and says \"ASID.\" ",
+  "quote": "BAAS.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Mech/MachineShop.cs:185",
+  "passage": "h white. One of these is square and says \"BAAS.\" The other white button is round and says \"ASID.\" ",
+  "quote": "ASID.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:17",
+  "passage": "On the console next to the enunciator panel is a funnel-shaped hole labelled \"Kuulint Sistum Manyuuwul Oovuriid.\"",
+  "quote": "Kuulint Sistum Manyuuwul Oovuriid.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:20",
+  "passage": "creen on the console displays a message. Next to the screen is a flashing sign which says \"Tranzmishun in pragres.\" Next to this console is an enunciator whose lights are all ",
+  "quote": "Tranzmishun in pragres.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:33",
+  "passage": "creen on the console displays a message. Next to the screen is a flashing sign which says \"Malfunkshun in Sendeeng Kuulint Sistum.\" Next to this console is an enunciator. ",
+  "quote": "Malfunkshun in Sendeeng Kuulint Sistum.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:37",
+  "passage": "creen on the console displays a message. Next to the screen is a flashing sign which says \"Kuulint Sistum Imbalins Kritikul -- Shuteeng Down Awl Sistumz.\" Next to this console is an enunciator whose lights are all ",
+  "quote": "Kuulint Sistum Imbalins Kritikul -- Shuteeng Down Awl Sistumz.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:125",
+  "passage": "An alarm sounds briefly, and a sign flashes \"Kuulint Sistum Imbalins Kritikul -- Shuteeng Down Awl Sistumz.\" A moment later, the lights in the room dim and the send con",
+  "quote": "Kuulint Sistum Imbalins Kritikul -- Shuteeng Down Awl Sistumz.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:153",
+  "passage": "A voice fills the room ... the voice of the Feinstein's communications officer! \"Stellar Patrol Ship Feinstein to planetside ... Please respond on frequency 48.5 ... SPS Feinstein to planetside ... Please come in ...\" After a pause you hear the officer, in a quieter voice, say",
+  "quote": "Stellar Patrol Ship Feinstein to planetside ... Please respond on frequency 48.5 ... SPS Feinstein to planetside ... Please come in ...",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:153",
+  "passage": "tside ... Please come in ...\" After a pause you hear the officer, in a quieter voice, say \"Admiral, no response on any of the standard frequen...\" The sentence is cut short by the sound of an explosion and ",
+  "quote": "Admiral, no response on any of the standard frequen...",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:157",
+  "passage": "\"Tuu enee ship uv xe Sekund Galaktik Yuunyun: Planitwiid plaag haz struk entiir popyuulaashun. Tiim iz kritikul. Eemurjensee asistins reekwestid. <reepeet\\nmesij>\"",
+  "quote": "Tuu enee ship uv xe Sekund Galaktik Yuunyun: Planitwiid plaag haz struk entiir popyuulaashun. Tiim iz kritikul. Eemurjensee asistins reekwestid. <reepeet\\nmesij>",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:165",
+  "passage": " cables lead up into the ceiling.\\n\\nThe console on the left side of the room is labelled \"Reeseev Staashun.\" A bright red light, labelled \"Tranzmishun Reeseevd\", is bli",
+  "quote": "Reeseev Staashun.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:165",
+  "passage": "on the left side of the room is labelled \"Reeseev Staashun.\" A bright red light, labelled \"Tranzmishun Reeseevd\", is blinking rapidly. Next to the light is a glowing button",
+  "quote": "Tranzmishun Reeseevd",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:165",
+  "passage": "\"Tranzmishun Reeseevd\", is blinking rapidly. Next to the light is a glowing button marked \"Mesij Plaabak.\"\\n\\nThe console on the right side of the room is labelled \"S",
+  "quote": "Mesij Plaabak.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Kalamontee/Tower/CommRoom.cs:165",
+  "passage": "g button marked \"Mesij Plaabak.\"\\n\\nThe console on the right side of the room is labelled \"Send Staashun.\" \\n\\n",
+  "quote": "Send Staashun.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/AuxiliaryBoothTimer.cs:28",
+  "passage": "A recorded announcement blares from the public address system. \"Revival procedure beginning. Cryo-chamber access from Project Control Office now open.\" ",
+  "quote": "Revival procedure beginning. Cryo-chamber access from Project Control Office now open.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/BoothThree.cs:21",
+  "passage": "This is a tiny room with a large \"3\" painted on the wall. A panel contains a slot about ten cent",
+  "quote": "3",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/BoothThree.cs:21",
+  "passage": " on the wall. A panel contains a slot about ten centimeters wide, a brown button labelled \"1\" and a beige button labelled \"2.\"",
+  "quote": "1",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/BoothThree.cs:21",
+  "passage": " slot about ten centimeters wide, a brown button labelled \"1\" and a beige button labelled \"2.\"",
+  "quote": "2.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/CourseControl.cs:39",
+  "passage": "icated controls and colored lights. Two of these lights are blinking. The first one reads \"Bedistur Faalyur!\" The other light reads \"Kritikul diivurjins frum pland kors.",
+  "quote": "Bedistur Faalyur!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/CourseControl.cs:39",
+  "passage": " these lights are blinking. The first one reads \"Bedistur Faalyur!\" The other light reads \"Kritikul diivurjins frum pland kors.\"              ",
+  "quote": "Kritikul diivurjins frum pland kors.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/MiniaturizationBooth.cs:26",
+  "passage": "A recorded voice says \"Miniaturization booth de-activated.\" ",
+  "quote": "Miniaturization booth de-activated.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/MiniaturizationBooth.cs:81",
+  "passage": "A recording says \"Internal computer repair booth not activated.\"",
+  "quote": "Internal computer repair booth not activated.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/PlanetaryDefense.cs:38",
+  "passage": "One light, blinking quickly, catches your eye. It reads \"Surkit Boord Faalyur. WORNEENG: xis boord kuntroolz xe diskriminaashun surkits.\" ",
+  "quote": "Surkit Boord Faalyur. WORNEENG: xis boord kuntroolz xe diskriminaashun surkits.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/ProjConOffice.cs:52",
+  "passage": "he logo shows a flame burning over a sleep chamber of some type. Under that is the phrase \"Prajekt Kuntrool.\" ",
+  "quote": "Prajekt Kuntrool.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/SystemsCorridor.cs:22",
+  "passage": "This section of hallway has a doorway to the north labelled \"Planateree Deefens.\" The corridor continues east and west. ",
+  "quote": "Planateree Deefens.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/SystemsCorridorEast.cs:23",
+  "passage": "ading east, and smaller doorways to the north and south. The northern doorway is labelled \"Planateree Kors Kontrool.\" The hallway itself leads west. ",
+  "quote": "Planateree Kors Kontrool.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/Lab/RadiationLockEast.cs:34",
+  "passage": " leads to the Radiation Lab, and the chamber continues westward. A sign on the wall reads \"WORNEENG! Raadeeaashun suuts must bee worn beeyond xis point.\"",
+  "quote": "WORNEENG! Raadeeaashun suuts must bee worn beeyond xis point.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/CryoAnteroomLocation.cs:22",
+  "passage": "ening, the woman turns to you, bows gracefully, and speaks in a beautiful, lilting voice. \"I am Veldina, leader of Resida. Thanks to you, the cure has been discovered, and the planetary systems repaired. We are eternally grateful.\"",
+  "quote": "I am Veldina, leader of Resida. Thanks to you, the cure has been discovered, and the planetary systems repaired. We are eternally grateful.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/CryoAnteroomLocation.cs:26",
+  "passage": "\"You will also be glad to hear that a ship of your Stellar Patrol now orbits the planet. I have sent them the coordinates for this room.\" As if on cue, a landing party from the S.P.S. Flathead mate",
+  "quote": "You will also be glad to hear that a ship of your Stellar Patrol now orbits the planet. I have sent them the coordinates for this room.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/CryoAnteroomLocation.cs:35",
+  "passage": "nto the anteroom. They part their ranks, and a familiar figure comes bounding toward you! \"Hi!\" shouts Floyd, with uncontrolled enthusiasm. \"Floyd feeling ",
+  "quote": "Hi!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/CryoAnteroomLocation.cs:35",
+  "passage": "iliar figure comes bounding toward you! \"Hi!\" shouts Floyd, with uncontrolled enthusiasm. \"Floyd feeling better now!\" Smiling from ear to ear, he says, \"Look what Floyd found!\" ",
+  "quote": "Floyd feeling better now!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/CryoAnteroomLocation.cs:35",
+  "passage": "th uncontrolled enthusiasm. \"Floyd feeling better now!\" Smiling from ear to ear, he says, \"Look what Floyd found!\" He hands you a helicopter key, a reactor elevator card, and",
+  "quote": "Look what Floyd found!",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/CryoAnteroomLocation.cs:35",
+  "passage": "oyd found!\" He hands you a helicopter key, a reactor elevator card, and a paddleball set. \"Maybe we can use them in the sequel...\"",
+  "quote": "Maybe we can use them in the sequel...",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/CryoAnteroomLocation.cs:39",
+  "passage": "\"Unfortunately, a second ship from your Stellar Patrol has been destroyed by our malfunctioning meteor defenses. I fear that you are stranded on Resida, possibly forever. However, we show our gratitude by offering you an unlimited bank account and a house in the country.\"",
+  "quote": "Unfortunately, a second ship from your Stellar Patrol has been destroyed by our malfunctioning meteor defenses. I fear that you are stranded on Resida, possibly forever. However, we show our gratitude by offering you an unlimited bank account and a house in the country.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/CryoAnteroomLocation.cs:42",
+  "passage": "\"Unfortunately, a second ship from your Stellar Patrol has come looking for survivors, and because of our malfunctioning communications system, has given up and departed. I fear that you are stranded on Resida, possibly forever. However, we show our gratitude by offering you an unlimited bank account and a house in the country.\"",
+  "quote": "Unfortunately, a second ship from your Stellar Patrol has come looking for survivors, and because of our malfunctioning communications system, has given up and departed. I fear that you are stranded on Resida, possibly forever. However, we show our gratitude by offering you an unlimited bank account and a house in the country.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/CryoAnteroomLocation.cs:46",
+  "passage": "She turns to you and, with a strained voice says, \"You have fixed our computer and a Cure has been discovered, and we are grateful. But alas, it was all in vain. Our planetary course control system has malfunctioned, and the orbit has now decayed beyond correction. Soon Resida will plunge into the sun.\"",
+  "quote": "You have fixed our computer and a Cure has been discovered, and we are grateful. But alas, it was all in vain. Our planetary course control system has malfunctioned, and the orbit has now decayed beyond correction. Soon Resida will plunge into the sun.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/CryoAnteroomLocation.cs:49",
+  "passage": "Veldina examines the control panel again. \"Fortunately, another ship from your Stellar Patrol has arrived, so at least you will survive.\" At that moment, a landing party from the S.P.S. Flathead ma",
+  "quote": "Fortunately, another ship from your Stellar Patrol has arrived, so at least you will survive.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/LabOffice.cs:20",
+  "passage": "ed files. A small booth lies to the south. {doorDescription} door to the west is labelled \"Biioo Lab.\" You realize with shock and horror that the only way out is ",
+  "quote": "Biioo Lab.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/LabOffice.cs:20",
+  "passage": "ugh the mutant-infested Bio Lab. \\nOn the wall are three buttons: a white button labelled \"Lab Liits On\", a black button labelled \"Lab Liits Of\", and a red button l",
+  "quote": "Lab Liits On",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/LabOffice.cs:20",
+  "passage": "e wall are three buttons: a white button labelled \"Lab Liits On\", a black button labelled \"Lab Liits Of\", and a red button labelled \"Eemurjensee Sistum.\" ",
+  "quote": "Lab Liits Of",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Lawanda/LabOffice/LabOffice.cs:20",
+  "passage": "abelled \"Lab Liits On\", a black button labelled \"Lab Liits Of\", and a red button labelled \"Eemurjensee Sistum.\" ",
+  "quote": "Eemurjensee Sistum.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/KalamonteePlatform.cs:74",
+  "passage": "A faded sign on the wall reads \"Shutul Platform -- Kalamontee Staashun.\"",
+  "quote": "Shutul Platform -- Kalamontee Staashun.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/KalamonteePlatform.cs:80",
+  "passage": "The faded sign on the wall reads \"Shutul Platform -- Kalamontee Staashun.\" ",
+  "quote": "Shutul Platform -- Kalamontee Staashun.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/LawandaPlatform.cs:67",
+  "passage": "t currently operating, beckons upward at the east end of the platform. A faded sign reads \"Shutul Platform -- Lawanda Staashun.\"",
+  "quote": "Shutul Platform -- Lawanda Staashun.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/LawandaPlatform.cs:73",
+  "passage": "The faded sign reads \"Shutul Platform -- Lawanda Staashun.\" ",
+  "quote": "Shutul Platform -- Lawanda Staashun.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:34",
+  "passage": "You pass a sign which says \"Limit 45.\"",
+  "quote": "Limit 45.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:37",
+  "passage": "The tunnel levels out and begins to slope upward. A sign flashes by which reads \"Hafwaa Mark -- Beegin Deeseluraashun.\"",
+  "quote": "Hafwaa Mark -- Beegin Deeseluraashun.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:39",
+  "passage": "You pass a sign, surrounded by blinking red lights, which says \"15.\"",
+  "quote": "15.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:40",
+  "passage": "You pass a sign, surrounded by blinking red lights, which says \"10.\"",
+  "quote": "10.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:41",
+  "passage": "You pass a sign, surrounded by blinking red lights, which says \"5.\"",
+  "quote": "5.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:126",
+  "passage": "A recorded voice says \"Operator should remain in control cabin while shuttle car is between stations.\"",
+  "quote": "Operator should remain in control cabin while shuttle car is between stations.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:165",
+  "passage": "A recorded voice says \"Use other control cabin. Control activation overridden.\"",
+  "quote": "Use other control cabin. Control activation overridden.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:168",
+  "passage": "A recorded voice says \"Shuttle controls are already activated.\"",
+  "quote": "Shuttle controls are already activated.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:169",
+  "passage": "A recording of a deep male voice says \"Shuttle controls activated.\"",
+  "quote": "Shuttle controls activated.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:222",
+  "passage": "A recorded voice says \"Shuttle controls are not currently activated.\" ",
+  "quote": "Shuttle controls are not currently activated.",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:268",
+  "passage": "e lever can be set at a central position, or it could be pushed up to a position labelled \"+\", or pulled down to a position labelled \"-\". It is currently",
+  "quote": "+",
+  "speaker": "none"
+ },
+ {
+  "source": "Planetfall/Location/Shuttle/ShuttleControl.cs:268",
+  "passage": "r it could be pushed up to a position labelled \"+\", or pulled down to a position labelled \"-\". It is currently at the {CurrentLeverSetting} setting. The ",
+  "quote": "-",
+  "speaker": "none"
+ },
+ {
+  "source": "hand-written (in the style of the companion prompts)",
+  "passage": "The ambassador tilts several eyes toward you and asks, \"Are you performing some sort of religious ceremony?\"",
+  "quote": "Are you performing some sort of religious ceremony?",
+  "speaker": "ambassador"
+ },
+ {
+  "source": "hand-written (in the style of the companion prompts)",
+  "passage": "The ambassador remarks, \"All humans look alike to me.\" A drop of slime lands on your boot.",
+  "quote": "All humans look alike to me.",
+  "speaker": "ambassador"
+ },
+ {
+  "source": "hand-written (in the style of the companion prompts)",
+  "passage": "The ambassador oozes thoughtfully and notes, \"I often confuse humans with elaborate sandwiches, especially when hungry.\"",
+  "quote": "I often confuse humans with elaborate sandwiches, especially when hungry.",
+  "speaker": "ambassador"
+ },
+ {
+  "source": "hand-written (in the style of the companion prompts)",
+  "passage": "\"A greeting of seventeen felicitations upon your smallest ancestors!\" the ambassador burbles through his translator.",
+  "quote": "A greeting of seventeen felicitations upon your smallest ancestors!",
+  "speaker": "ambassador"
+ },
+ {
+  "source": "hand-written (in the style of the companion prompts)",
+  "passage": "Blather says, \"Regulation 355-B, paragraph twelve! Ignorance of the Patrol Regulations is no excuse!\"",
+  "quote": "Regulation 355-B, paragraph twelve! Ignorance of the Patrol Regulations is no excuse!",
+  "speaker": "blather"
+ },
+ {
+  "source": "hand-written (in the style of the companion prompts)",
+  "passage": "\"Is that DIRT I see on this deck, Ensign?\" Blather bellows.",
+  "quote": "Is that DIRT I see on this deck, Ensign?",
+  "speaker": "blather"
+ },
+ {
+  "source": "hand-written (in the style of the companion prompts)",
+  "passage": "The ambassador hands you a brochure titled \"Blow'k-bibben-Gordo: Our Proud Exports.\"",
+  "quote": "Blow'k-bibben-Gordo: Our Proud Exports.",
+  "speaker": "none"
+ },
+ {
+  "source": "hand-written (in the style of the companion prompts)",
+  "passage": "Blather taps a sign on the bulkhead that reads \"Deck Nine.\" He glares at you.",
+  "quote": "Deck Nine.",
+  "speaker": "none"
+ },
+ {
+  "source": "hand-written (in the style of the companion prompts)",
+  "passage": "Blather snorts at the label on your scrub brush, \"Patrol Issue.\"",
+  "quote": "Patrol Issue.",
+  "speaker": "none"
+ },
+ {
+  "source": "hand-written (in the style of the companion prompts)",
+  "passage": "The ambassador's translator crackles. A recorded voice from the gangway says \"All passengers to the escape pods.\"",
+  "quote": "All passengers to the escape pods.",
+  "speaker": "none"
+ }
+]
