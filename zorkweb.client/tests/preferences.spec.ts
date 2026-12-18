@@ -125,6 +125,36 @@ test.describe('Preferences', () => {
         await expect(page.locator('svg#Layer_1')).toHaveCount(0);
     });
 
+    test('a compass size applies in full on a window with room for it', async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        await closeWelcomeModal(page);
+        await openPreferences(page);
+
+        await choose(page, 'compass-size-large');
+        await page.locator('[data-testid="preferences-done"]').click();
+
+        await expect(page.getByTestId('compass')).toHaveCSS(
+            'transform',
+            'matrix(1.18, 0, 0, 1.18, 0, 0)',
+        );
+    });
+
+    test('a short window never draws the compass larger than the size chosen', async ({page}) => {
+        // At 1280x600 the default compass is shrunk to fit the transcript. The player's own
+        // smaller choice must still win there, not be overridden by the fit.
+        await page.setViewportSize({width: 1280, height: 600});
+        await closeWelcomeModal(page);
+        await openPreferences(page);
+
+        await choose(page, 'compass-size-xsmall');
+        await page.locator('[data-testid="preferences-done"]').click();
+
+        await expect(page.getByTestId('compass')).toHaveCSS(
+            'transform',
+            'matrix(0.7, 0, 0, 0.7, 0, 0)',
+        );
+    });
+
     test('turning animations off flags the document for reduced motion', async ({page}) => {
         await closeWelcomeModal(page);
         await openPreferences(page);
