@@ -18,6 +18,8 @@ import {
     formatTranscriptMarker,
     compassScale,
     LocationImage,
+    Narrator,
+    withoutRoomName,
 } from '@zork-ai/shared-types';
 import config from '../config.json';
 import React, {useEffect, useState} from 'react';
@@ -169,7 +171,21 @@ function Game() {
         showInventoryButton,
         showLocationImages,
         animations,
+        narratorVoice,
     } = useGameContext();
+
+    // One narrator for the life of the page, so a new response can cut off the line in
+    // progress. Read through a ref inside handleResponse, which effects and the mutation
+    // capture at render time; a captured preference would keep talking after being
+    // switched off.
+    const [narrator] = useState(() => new Narrator(config.base_url));
+    const narratorVoiceRef = React.useRef<boolean>(narratorVoice);
+    narratorVoiceRef.current = narratorVoice;
+
+    // Switching the voice off silences it at once rather than after the current line.
+    useEffect(() => {
+        if (!narratorVoice) narrator.stop();
+    }, [narratorVoice, narrator]);
 
     function focusOnPlayerInput() {
         if (playerInputElement.current)
@@ -302,6 +318,11 @@ function Game() {
             setInput('');
             return;
         }
+
+        // Spoken from the raw response, before it is dressed up as HTML for the transcript,
+        // and without the room-name line (see withoutRoomName).
+        if (narratorVoiceRef.current)
+            void narrator.speak(withoutRoomName(data.response ?? '', data.locationName));
 
         // Style the room-name line (the line equal to the current location) as a header
         // so the transcript is scannable. Consume any blank lines hugging it so spacing

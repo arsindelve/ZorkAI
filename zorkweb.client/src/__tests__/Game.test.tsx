@@ -1,6 +1,6 @@
 import React from 'react';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
-import {DialogType, SessionHandler, useGameContext} from '@zork-ai/shared-types';
+import {DialogType, Narrator, SessionHandler, useGameContext} from '@zork-ai/shared-types';
 import {useMutation} from '@tanstack/react-query';
 import Game from '../Game';
 import Server from '../Server';
@@ -31,12 +31,14 @@ jest.mock('@zork-ai/shared-types', () => {
         ...actual,
         useGameContext: jest.fn(),
         SessionHandler: jest.fn(),
+        Narrator: jest.fn(),
         Mixpanel: {track: jest.fn()},
     };
 });
 
 describe('Game', () => {
     const mutate = jest.fn();
+    const narrator = {speak: jest.fn().mockResolvedValue(undefined), stop: jest.fn()};
     const session = {
         getSessionId: jest.fn(() => ['session-1', false]),
         getClientId: jest.fn(() => 'client-1'),
@@ -84,7 +86,9 @@ describe('Game', () => {
             saveGameRequest: undefined,
             restoreGameRequest: undefined,
             deleteGameRequest: undefined,
+            narratorVoice: false,
         });
+        (Narrator as jest.Mock).mockImplementation(() => narrator);
         (SessionHandler as jest.Mock).mockImplementation(() => session);
         (Server as jest.MockedClass<typeof Server>).mockImplementation(
             () => server as unknown as Server,
@@ -136,6 +140,56 @@ describe('Game', () => {
         expect(screen.getAllByTestId('game-response').at(-1)!.innerHTML).toContain(
             '&gt;   north  ',
         );
+    });
+
+    test('keeps quiet when the narrator voice is off', async () => {
+        render(<Game />);
+        await waitFor(() => expect(server.gameInit).toHaveBeenCalled());
+
+        act(() => mutationOptions.onSuccess(response('You go north.')));
+
+        expect(narrator.speak).not.toHaveBeenCalled();
+    });
+
+    test('speaks each response, as raw text, when the narrator voice is on', async () => {
+        Object.assign(context, {narratorVoice: true});
+        render(<Game />);
+        await waitFor(() => expect(server.gameInit).toHaveBeenCalled());
+
+        act(() => mutationOptions.onSuccess(response('You go north.')));
+
+        expect(narrator.speak).toHaveBeenLastCalledWith('You go north.');
+    });
+
+    test('does not speak the room name, only what follows it', async () => {
+        Object.assign(context, {narratorVoice: true});
+        render(<Game />);
+        await waitFor(() => expect(server.gameInit).toHaveBeenCalled());
+
+        act(() => mutationOptions.onSuccess(response('Hall (North)\nA brass lamp is here.')));
+
+        expect(narrator.speak).toHaveBeenLastCalledWith('A brass lamp is here.');
+    });
+
+    test('does not speak the save/restore/restart markers', async () => {
+        Object.assign(context, {narratorVoice: true});
+        server.gameInit.mockResolvedValue(response('<Save>'));
+        render(<Game />);
+
+        await waitFor(() => expect(context.setDialogToOpen).toHaveBeenCalledWith(DialogType.Save));
+        expect(narrator.speak).not.toHaveBeenCalled();
+    });
+
+    test('turning the voice off silences it', async () => {
+        Object.assign(context, {narratorVoice: true});
+        const {rerender} = render(<Game />);
+        await waitFor(() => expect(server.gameInit).toHaveBeenCalled());
+        narrator.stop.mockClear();
+
+        Object.assign(context, {narratorVoice: false});
+        rerender(<Game />);
+
+        expect(narrator.stop).toHaveBeenCalled();
     });
 
     test.each([

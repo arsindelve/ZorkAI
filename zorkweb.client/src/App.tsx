@@ -41,6 +41,7 @@ export default function App() {
                     gameName="Zork AI"
                     baseFontSizePx={TRANSCRIPT_BASE_FONT_SIZE_PX}
                     hasLocationImages
+                    hasNarratorVoice
                     renderGame={(latestVersion) => (
                         <>
                             <GameMenu latestVersion={latestVersion} />

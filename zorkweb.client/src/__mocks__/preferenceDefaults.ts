@@ -29,4 +29,6 @@ export const preferenceDefaults = {
     setShowLocationButton: jest.fn(),
     showInventoryButton: true,
     setShowInventoryButton: jest.fn(),
+    narratorVoice: false,
+    setNarratorVoice: jest.fn(),
 };

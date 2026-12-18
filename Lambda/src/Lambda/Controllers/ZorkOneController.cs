@@ -98,6 +98,25 @@ public class ZorkOneController(
         return Ok();
     }
 
+    /// <summary>
+    ///     Speaks a piece of game text in the narrator's voice, for the client's optional narrator-voice
+    ///     preference. Stateless: it never touches the engine or the session. The voice client comes in
+    ///     through <c>[FromServices]</c> rather than the constructor so only this action depends on it.
+    ///     Returns 204 when there is nothing to say or narration is unavailable, so the client just stays
+    ///     silent.
+    /// </summary>
+    [HttpPost]
+    [Route("narrate")]
+    public async Task<IActionResult> Narrate([FromBody] NarrationRequest request,
+        [FromServices] ITextToSpeechClient textToSpeech, CancellationToken cancellationToken)
+    {
+        var audio = await textToSpeech.Synthesize(request.Text, cancellationToken);
+        if (audio is null)
+            return NoContent();
+
+        return Ok(new NarrationResponse(Convert.ToBase64String(audio.Audio), audio.ContentType));
+    }
+
     [HttpGet]
     public async Task<GameResponse> Index([FromQuery] string sessionId)
     {

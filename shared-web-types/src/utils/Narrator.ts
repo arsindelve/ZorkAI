@@ -1,0 +1,109 @@
+/**
+ * Reads game responses aloud in the narrator's voice, for the off-by-default "Narrator voice"
+ * preference.
+ *
+ * The browser never talks to the voice provider: it posts the text to the game's own `narrate`
+ * endpoint, which holds the API key and the voice, and gets back base64 audio (or 204 when there
+ * is nothing to say or narration is unavailable, in which case the game simply stays silent).
+ *
+ * Only one line plays at a time. A new response, or turning the preference off, cuts off the line
+ * in progress, and a reply that arrives after it has been superseded is dropped, so a player who
+ * types quickly never hears two answers talking over each other.
+ */
+
+/** The slice of HTMLAudioElement the narrator uses; a seam for tests. */
+export interface NarratorAudio {
+    play(): Promise<void>;
+    pause(): void;
+}
+
+export interface NarratorDeps {
+    fetch?: typeof fetch;
+    createAudio?: (src: string) => NarratorAudio;
+}
+
+interface NarrationResponse {
+    audio: string;
+    contentType: string;
+}
+
+/**
+ * Game output as something worth speaking: markup stripped, entities decoded, whitespace collapsed.
+ * The engine's raw responses are plain text, but this also copes with the HTML the client builds.
+ */
+export function narrationText(response: string | undefined | null): string {
+    return (response ?? '')
+        .replace(/<br\s*\/?>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&gt;/g, '>')
+        .replace(/&lt;/g, '<')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&amp;/g, '&')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+/**
+ * The response with its room-name line removed, for speaking. The transcript shows the room name
+ * as a header, but read aloud it sounds like an echo of the player's command ("go north" ...
+ * "North of House"), so the voice starts with the description instead. Only a line that is
+ * exactly the room name goes, matched without regard to case because the engine's location name
+ * and the printed header are not always capitalised alike ("West Of House" / "West of House").
+ */
+export function withoutRoomName(response: string, roomName: string | undefined | null): string {
+    const name = (roomName ?? '').trim();
+    if (!name) return response;
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return response.replace(new RegExp(`^[ \\t]*${escaped}[ \\t]*\\r?$\\n?`, 'im'), '');
+}
+
+export class Narrator {
+    private readonly fetchFn: typeof fetch;
+    private readonly createAudio: (src: string) => NarratorAudio;
+    private current: NarratorAudio | undefined;
+    // Bumped on every speak() and stop(); a reply is only played if it still matches.
+    private generation = 0;
+
+    constructor(
+        private readonly baseUrl: string,
+        deps: NarratorDeps = {},
+    ) {
+        this.fetchFn = deps.fetch ?? ((...args) => fetch(...args));
+        this.createAudio = deps.createAudio ?? ((src) => new Audio(src));
+    }
+
+    async speak(response: string): Promise<void> {
+        this.stop();
+        const generation = this.generation;
+
+        const text = narrationText(response);
+        if (!text) return;
+
+        try {
+            const reply = await this.fetchFn(`${this.baseUrl}/narrate`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+                body: JSON.stringify({text}),
+            });
+            if (!reply.ok || reply.status === 204) return;
+
+            const data: NarrationResponse = await reply.json();
+            if (generation !== this.generation || !data?.audio) return;
+
+            const audio = this.createAudio(`data:${data.contentType};base64,${data.audio}`);
+            this.current = audio;
+            await audio.play();
+        } catch {
+            // A voice that fails (network, provider, or the browser's autoplay policy before the
+            // player has interacted with the page) must never disturb the game: stay silent.
+        }
+    }
+
+    stop(): void {
+        this.generation += 1;
+        this.current?.pause();
+        this.current = undefined;
+    }
+}

@@ -25,7 +25,14 @@ public class Startup
 
         ServicesHelper.ConfigureGameEngine<ZorkI, ZorkIContext>(services);
         ServicesHelper.ConfigureCommonServices(services);
+        ServicesHelper.ConfigureNarratorVoice(services, NarratorVoiceId);
     }
+
+    /// <summary>
+    ///     The ElevenLabs voice designed for the Zork narrator ("Zork" in the ElevenLabs workspace): a wry,
+    ///     slightly sarcastic, Gandalf-ish storyteller. Fixed server-side so callers cannot pick a voice.
+    /// </summary>
+    public const string NarratorVoiceId = "18UjBLW5DXzjfenZmHtJ";
 
     // This method gets called by the runtime. Use this method to configure the HTTP request pipeline
     public void Configure(IApplicationBuilder app, IWebHostEnvironment env)
