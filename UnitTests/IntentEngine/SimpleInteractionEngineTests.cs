@@ -202,6 +202,32 @@ public class SimpleInteractionEngineTests
         }
 
         [Test]
+        public async Task Should_GiveTheNarratorThePlayersWordsAndTheLastReply_When_AVerbOnlyNoVerbMatchFallsBack()
+        {
+            // Issue #609: a verb that matched with no noun used to reach the narrator as the verb alone,
+            // and with no sign of the question the game had just asked.
+            const string lastReply = "It's not a very good limerick, is it?";
+            var intent = new SimpleIntent { Verb = "say", Noun = null, OriginalInput = "say no, that one is awful" };
+            _mockContext.Setup(c => c.LastResponse).Returns(lastReply);
+
+            _mockLocation.Setup(l => l.RespondToSimpleInteraction(intent, _mockContext.Object, _mockGenerationClient.Object, _mockItemProcessorFactory.Object))
+                .ReturnsAsync(new NoVerbMatchInteractionResult { Noun = string.Empty, Verb = "say" });
+            _mockContext.Setup(c => c.RespondToSimpleInteraction(intent, _mockGenerationClient.Object, _mockItemProcessorFactory.Object))
+                .ReturnsAsync(new InteractionResult());
+
+            Request? sent = null;
+            _mockGenerationClient.Setup(g => g.GenerateNarration(It.IsAny<Request>(), ""))
+                .Callback<Request, string>((request, _) => sent = request)
+                .ReturnsAsync("Generated");
+
+            await _engine.Process(intent, _mockContext.Object, _mockGenerationClient.Object);
+
+            var message = sent.Should().BeOfType<CommandHasNoEffectOperationRequest>().Which.UserMessage;
+            message.Should().Contain("They wrote \"say no, that one is awful\"");
+            message.Should().Contain(lastReply);
+        }
+
+        [Test]
         public async Task Should_ReturnGeneratedResponse_When_ContextHasNoVerbMatch()
         {
             // Arrange
