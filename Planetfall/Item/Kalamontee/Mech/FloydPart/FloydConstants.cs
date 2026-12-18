@@ -93,21 +93,22 @@ public static class FloydConstants
         "Floyd giggles and pushes you away. \"You're tickling Floyd!\" He clutches at his " +
         "side panels, laughing hysterically. Oil drops stream from his eyes. ";
 
-    // V-ASK-FOR's success branch (compone.zil:2054-2058). Asking nicely always works - there is no
-    // dice roll on this one, unlike the drop below.
+    // Plays the role of V-ASK-FOR's success branch (compone.zil:2054-2058): asking nicely always
+    // works - there is no dice roll on this one, unlike the drop below. Our own wording, not the
+    // original's (CLAUDE.md: the ZIL is reference only, never copied).
     internal const string HandsYouTheItem =
-        "\"Okay,\" says Floyd, handing you the {0}, \"but only because you're Floyd's best friend.\" ";
+        "Floyd hands you the {0}. \"Floyd was keeping it safe for you,\" he says, very pleased with himself. ";
 
-    // V?DROP's success branch (compone.zil:1913-1917). The original rolls PROB 50 and otherwise has
-    // Floyd clutch the thing and refuse; he always complies here (see FloydItemRequests.LetGoOf for
-    // why that divergence is deliberate), so the refusal line has no constant.
-    internal const string ShrugsAndDrops =
-        "Floyd shrugs and drops the {0}. ";
+    // Plays the role of V?DROP's success branch (compone.zil:1913-1917). The original rolls PROB 50 and
+    // otherwise has Floyd clutch the thing and refuse; he always complies here (see
+    // FloydItemRequests.LetGoOf for why that divergence is deliberate), so there is no refusal line.
+    internal const string LetsGoOfIt =
+        "Floyd lets go of the {0}, which lands on the floor. He looks at it for a moment. ";
 
-    // FLOYD-NOT-HAVE (compone.zil:2121-2122), the original's answer for asking him to hand over or
-    // drop something he has not got. Verbatim, broken grammar and all - it is one of his.
+    // Plays the role of FLOYD-NOT-HAVE (compone.zil:2121-2122): asking him to hand over or drop
+    // something he has not got.
     internal const string DoesNotHaveThat =
-        "\"Floyd does not one of those have!\" ";
+        "Floyd pats his compartments and shakes his head. \"Floyd has not got one of those!\" ";
 
     internal const string ThanksYouForGivingItem =
         "\"Neat!\" exclaims Floyd. He thanks you profusely. ";

@@ -435,7 +435,7 @@ public class LiveParserShapeTests : EngineTestsBase
 
         var response = await target.GetResponse("ask floyd for the diary");
 
-        response.Should().Contain("handing you the diary");
+        response.Should().Contain("hands you the diary");
         Context.HasItem<Diary>().Should().BeTrue();
         floyd.ItemBeingHeld.Should().BeNull();
     }

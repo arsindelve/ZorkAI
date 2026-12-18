@@ -420,9 +420,9 @@ public class Floyd : QuirkyCompanion, IAmANamedPerson, ICanHoldItems, ICanBeGive
             return new PositiveInteractionResult(FloydConstants.Oil);
 
         // "ask floyd for the diary" - the original's own grammar for being handed something
-        // (syntax.zil:341-342 -> V-ASK-FOR). It arrives as a command rather than as speech, since it
-        // leads with the verb instead of his name, so the conversational bridge in OnBeingTalkedTo
-        // never sees it (issue #521).
+        // (syntax.zil:341-342 -> V-ASK-FOR). It arrives here as a command when the conversation
+        // classifier calls it not conversational; when the classifier does, its rewrite reaches the
+        // spoken bridge in OnBeingTalkedTo instead, which handles the same request (issue #521).
         var askForResult = _itemRequests.HandleAskFor(action, context);
         if (askForResult is not null)
             return askForResult;

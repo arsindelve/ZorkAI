@@ -3221,6 +3221,10 @@ public class FloydTests : EngineTestsBase
     [TestCase("floyd, give it back")]
     [TestCase("floyd, can i have the diary")]
     [TestCase("floyd, give me the diary, please")]
+    // Polite requests are usually typed as questions; the '?' must not turn them into chat.
+    [TestCase("floyd, can I have the diary?")]
+    [TestCase("floyd, could you give me the diary?")]
+    [TestCase("floyd, would you mind giving me the diary")]
     public async Task AskFloydForWhatHeHolds_HandsItOver(string request)
     {
         var target = GetTarget();
@@ -3231,7 +3235,7 @@ public class FloydTests : EngineTestsBase
 
         var response = await target.GetResponse(request);
 
-        response.Should().Contain("handing you the diary");
+        response.Should().Contain("hands you the diary");
         response.Should().NotContain("CHAT-SHOULD-NOT-HAPPEN");
         target.Context.HasItem<Diary>().Should().BeTrue();
         GetItem<Floyd>().ItemBeingHeld.Should().BeNull();
@@ -3241,6 +3245,13 @@ public class FloydTests : EngineTestsBase
     [TestCase("floyd, drop the diary")]
     [TestCase("floyd, put down the diary")]
     [TestCase("floyd, drop it")]
+    // A request lead-in in front of the drop verb is still a drop - and "i want you to ..." must not
+    // read as "i want <the item>" and hand it over instead.
+    [TestCase("floyd, can you please drop the diary")]
+    [TestCase("floyd, I need you to drop the diary")]
+    [TestCase("floyd, would you kindly put down the diary")]
+    [TestCase("floyd, i want you to drop it")]
+    [TestCase("floyd, i'd like you to put it down")]
     public async Task TellFloydToDropWhatHeHolds_HeDropsIt(string request)
     {
         var target = GetTarget();
@@ -3251,7 +3262,7 @@ public class FloydTests : EngineTestsBase
 
         var response = await target.GetResponse(request);
 
-        response.Should().Contain("shrugs and drops the diary");
+        response.Should().Contain("lets go of the diary");
         response.Should().NotContain("CHAT-SHOULD-NOT-HAPPEN");
         target.Context.HasItem<Diary>().Should().BeFalse();
         GetItem<Floyd>().ItemBeingHeld.Should().BeNull();
@@ -3273,7 +3284,7 @@ public class FloydTests : EngineTestsBase
 
         var response = await target.GetResponse("floyd, give me the diary");
 
-        response.Should().Contain("Floyd does not one of those have!");
+        response.Should().Contain("Floyd has not got one of those!");
         target.Context.HasItem<Diary>().Should().BeTrue();
     }
 
@@ -3294,7 +3305,7 @@ public class FloydTests : EngineTestsBase
         var response = await target.GetResponse("floyd, give me the lower elevator card");
 
         target.Context.HasItem<LowerElevatorAccessCard>().Should().BeFalse();
-        response.Should().NotContain("handing you");
+        response.Should().NotContain("hands you");
     }
 
     /// <summary>
@@ -3302,8 +3313,11 @@ public class FloydTests : EngineTestsBase
     /// (&lt;EQUAL? ,PRSI ,ME&gt;, compone.zil:1855-1859). Handing his toy to a third party is not that
     /// mechanic, so it stays Floyd's own business - and his conversational voice.
     /// </summary>
-    [Test]
-    public async Task TellFloydToGiveWhatHeHoldsToSomeoneElse_StaysConversational()
+    // "me" or "back" elsewhere in the sentence does not make the player the recipient.
+    [TestCase("floyd, give the diary to the ambassador")]
+    [TestCase("floyd, give the diary to the ambassador for me")]
+    [TestCase("floyd, give the diary to the ambassador and come back")]
+    public async Task TellFloydToGiveWhatHeHoldsToSomeoneElse_StaysConversational(string request)
     {
         var target = GetTarget();
         StartHere<RobotShop>();
@@ -3313,7 +3327,7 @@ public class FloydTests : EngineTestsBase
             .ReturnsAsync(new CompanionResponse("Floyd hugs the diary.", null));
         await target.GetResponse("give the diary to floyd");
 
-        var response = await target.GetResponse("floyd, give the diary to the ambassador");
+        var response = await target.GetResponse(request);
 
         response.Should().Contain("Floyd hugs the diary");
         GetItem<Floyd>().ItemBeingHeld.Should().Be(GetItem<Diary>());
@@ -3341,6 +3355,57 @@ public class FloydTests : EngineTestsBase
     }
 
     /// <summary>
+    /// Production routes speech through the conversation rewriter, which can leave Floyd's name at the
+    /// END of what he receives. His own name is not an object he could be asked for, so it must not
+    /// earn the "he hasn't got one" refusal in place of the joke.
+    /// </summary>
+    [Test]
+    public async Task AskFloydForAHugWithHisNameTrailing_StaysConversational()
+    {
+        var target = GetTarget();
+        StartHere<RobotShop>();
+        Take<Diary>();
+        var chat = FloydHoldingTheDiary();
+        chat.Setup(s => s.AskFloydAsync(It.IsAny<string>()))
+            .ReturnsAsync(new CompanionResponse("Floyd gives you an enormous hug.", null));
+        await target.GetResponse("give the diary to floyd");
+        ParseConversationMock.Setup(x => x.ParseAsync("give me a hug, floyd"))
+            .ReturnsAsync((true, "give me a hug, floyd"));
+
+        var response = await target.GetResponse("give me a hug, floyd");
+
+        response.Should().Contain("enormous hug");
+        GetItem<Floyd>().ItemBeingHeld.Should().Be(GetItem<Diary>());
+    }
+
+    /// <summary>
+    /// The other tests stub the conversation classifier to "not conversational", so they only exercise
+    /// the leading-name strip. In production the classifier runs FIRST for anything naming a present
+    /// talker, and when it says conversational Floyd receives its rewrite instead of the player's words
+    /// - often a polite question - and that is the path "ask floyd for the diary" can take too. The
+    /// request must survive the rewrite.
+    /// </summary>
+    [TestCase("ask floyd for the diary", "Can I have the diary?")]
+    [TestCase("floyd, give me the diary", "Give me the diary.")]
+    [TestCase("floyd, hand it over", "Could you give it back to me?")]
+    public async Task AFloydRequestRewrittenByTheConversationClassifier_StillHandsItOver(string input,
+        string rewrite)
+    {
+        var target = GetTarget();
+        StartHere<RobotShop>();
+        Take<Diary>();
+        var chat = FloydHoldingTheDiary();
+        await target.GetResponse("give the diary to floyd");
+        ParseConversationMock.Setup(x => x.ParseAsync(input)).ReturnsAsync((true, rewrite));
+
+        var response = await target.GetResponse(input);
+
+        response.Should().Contain("hands you the diary");
+        target.Context.HasItem<Diary>().Should().BeTrue();
+        chat.Verify(s => s.AskFloydAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    /// <summary>
     /// The original's own grammar for this is TELL/ASK &lt;actor&gt; FOR &lt;object&gt;
     /// (syntax.zil:341-342 - V-ASK-FOR), which reaches Floyd as an ordinary multi-noun command rather
     /// than as speech, so it needs the same bridge on that side too.
@@ -3356,7 +3421,7 @@ public class FloydTests : EngineTestsBase
 
         var response = await target.GetResponse("ask floyd for the diary");
 
-        response.Should().Contain("handing you the diary");
+        response.Should().Contain("hands you the diary");
         target.Context.HasItem<Diary>().Should().BeTrue();
         GetItem<Floyd>().ItemBeingHeld.Should().BeNull();
     }
@@ -3408,10 +3473,10 @@ public class FloydTests : EngineTestsBase
         FloydHoldingTheDiary();
 
         var refusal = await target.GetResponse("ask floyd for the diary");
-        refusal.Should().Contain("Floyd does not one of those have!");
+        refusal.Should().Contain("Floyd has not got one of those!");
 
         var fallThrough = await target.GetResponse("ask floyd for help");
-        fallThrough.Should().NotContain("Floyd does not one of those have!");
+        fallThrough.Should().NotContain("Floyd has not got one of those!");
     }
 
     /// <summary>

@@ -35,16 +35,52 @@ public class FloydItemRequests(Floyd floyd)
     /// <summary>
     ///     The recipient must be the PLAYER. The original's give branch fires only on
     ///     <c>&lt;EQUAL? ,PRSI ,ME&gt;</c> (<c>compone.zil:1855-1859</c>), so "floyd, give the diary to
-    ///     the ambassador" is not this mechanic and stays Floyd's own business.
+    ///     the ambassador" is not this mechanic and stays Floyd's own business. Read by POSITION (right
+    ///     after the verb, or right after "to"), never anywhere in the sentence: "give the diary to the
+    ///     ambassador for me" names the ambassador as the recipient, whatever "me" is doing later on.
     /// </summary>
-    private static readonly string[] RecipientIsThePlayer = ["me", "myself", "back"];
+    private static readonly string[] RecipientIsThePlayer = ["me", "myself"];
+
+    /// <summary>
+    ///     Words that, with no "to &lt;someone&gt;" in the request, send the item toward the speaker:
+    ///     "give it back", "hand it over".
+    /// </summary>
+    private static readonly string[] TowardTheSpeaker = ["back", "over"];
 
     /// <summary>
     ///     Polite requests that carry no give verb at all. These are the phrasings a player reaches for
     ///     most often, and the original's own grammar for them is ASK ... FOR (<c>syntax.zil:341-342</c>).
+    ///     Only counted when they OPEN the request and take an object: "i want the diary" asks for it,
+    ///     "i want you to drop it" asks for something else entirely.
     /// </summary>
     private static readonly string[] HandBackIdioms =
         ["can i have", "could i have", "may i have", "let me have", "hand over", "i want", "i'd like"];
+
+    /// <summary>
+    ///     Politeness and "I need you to" wrappers in front of the actual request. Stripped (repeatedly,
+    ///     so "could you please kindly ..." works) before the verb is looked for, so the request is
+    ///     recognized by its verb in first position rather than by the verb appearing anywhere - which is
+    ///     what keeps "the manual says drop the diary" from being a drop.
+    /// </summary>
+    private static readonly string[] RequestLeadIns =
+    [
+        "would you mind", "i would like you to", "i'd like you to", "i want you to", "i need you to",
+        "can you", "could you", "would you", "will you", "please", "kindly"
+    ];
+
+    /// <summary>
+    ///     Openers that make a sentence ending in '?' a polite REQUEST rather than a question about one:
+    ///     "can I have the diary?" is asking for the diary.
+    /// </summary>
+    private static readonly string[] RequestOpeners = ["can", "could", "may", "would", "will", "please"];
+
+    /// <summary>
+    ///     Words that end the object phrase of a request. What comes after them is a recipient,
+    ///     instrument or place, never the thing being asked for - so "give me a hand by the door" is not
+    ///     a request for the door.
+    /// </summary>
+    private static readonly string[] ObjectPhraseEnds =
+        [" to ", " for ", " by ", " with ", " from ", " and ", " near ", " in ", " on ", " at "];
 
     /// <summary>
     ///     The "put it down" verbs. "leave" is deliberately absent: "floyd, leave it alone" is a
@@ -95,26 +131,45 @@ public class FloydItemRequests(Floyd floyd)
         said = Regex.Replace(said, @"\s+", " ");
 
         // A question or first-person report can mention a request without asking Floyd to act on it.
-        var isQuestion = text.TrimEnd().EndsWith('?') ||
+        // A trailing '?' alone does not make one, though: "can I have the diary?" is how people ask
+        // politely, and it is also the shape the conversation rewriter tends to hand us.
+        var isPoliteRequest = RequestOpeners.Any(o => said.StartsWith($" {o} "));
+        var isQuestion = text.TrimEnd().EndsWith('?') && !isPoliteRequest ||
                          new[] { " should ", " why ", " did ", " do you ", " does " }
                              .Any(q => said.StartsWith(q) || said.Contains($" i{q}"));
-        if (isQuestion || said.StartsWith(" i ") && !HandBackIdioms.Any(i => said.StartsWith($" {i} ")))
+        if (isQuestion)
             return null;
 
         if (Negations.Any(n => said.Contains($" {n} ")))
             return null;
 
-        var wantsItBack = (HandBackVerbs.Any(v => said.Contains($" {v} ")) &&
-                           RecipientIsThePlayer.Any(r => said.Contains($" {r} "))) ||
-                          HandBackIdioms.Any(i => said.Contains($" {i} "));
+        // Peel off the politeness so the request's own verb is the first word.
+        var core = said;
+        for (var stripped = true; stripped;)
+        {
+            var leadIn = RequestLeadIns.FirstOrDefault(l => core.StartsWith($" {l} "));
+            stripped = leadIn is not null;
+            if (stripped)
+                core = core[(leadIn!.Length + 1)..];
+        }
 
-        var wantsItDropped = DropVerbs.Any(v =>
-            Regex.IsMatch(said, $@"^ (please |can you |could you |would you )?{Regex.Escape(v)} "));
-
-        if (!wantsItBack && !wantsItDropped)
+        if (core.StartsWith(" i ") && !HandBackIdioms.Any(i => core.StartsWith($" {i} ")))
             return null;
 
-        var requested = ResolveRequestedItem(said, context);
+        // Drop is checked first and both are anchored to the start of the request, so neither can be
+        // read out of the middle of the other ("i want you to drop it" is a drop, not "i want it").
+        var objectPhrase = DropRequestObject(core);
+        var wantsItBack = false;
+        if (objectPhrase is null)
+        {
+            objectPhrase = HandBackRequestObject(core);
+            wantsItBack = objectPhrase is not null;
+        }
+
+        if (objectPhrase is null)
+            return null;
+
+        var requested = ResolveRequestedItem(objectPhrase, context);
         if (requested is null)
             return null;
 
@@ -124,10 +179,79 @@ public class FloydItemRequests(Floyd floyd)
     }
 
     /// <summary>
+    ///     If the request opens with a drop verb, the object phrase after it; otherwise null. "put" and
+    ///     "set" also take their particle after the object ("put it down").
+    /// </summary>
+    private static string? DropRequestObject(string core)
+    {
+        var verb = DropVerbs.FirstOrDefault(v => core.StartsWith($" {v} "));
+        if (verb is not null)
+            return ObjectPhrase(core[(verb.Length + 1)..]);
+
+        var split = Regex.Match(core, @"^ (put|putting|set) (?<object>.+?) down ");
+        return split.Success ? ObjectPhrase($" {split.Groups["object"].Value} ") : null;
+    }
+
+    /// <summary>
+    ///     If the request opens with a hand-it-over verb or idiom AND the player is its recipient, the
+    ///     object phrase; otherwise null. The recipient is read by position: a "to" names it outright,
+    ///     and without one it must sit right after the verb ("give me X") or the item must be sent
+    ///     "back"/"over".
+    /// </summary>
+    private string? HandBackRequestObject(string core)
+    {
+        var verb = HandBackVerbs.FirstOrDefault(v => core.StartsWith($" {v} "));
+        if (verb is not null)
+        {
+            var rest = core[(verb.Length + 1)..];
+
+            // A "to floyd" is never the recipient of a request made TO Floyd. It turns up because the
+            // engine resolves a bare "it" to the last noun phrase it saw - after "give the diary to
+            // floyd", "give it back" arrives as "give the diary to floyd back" - so skip past it.
+            var to = rest.IndexOf(" to ", StringComparison.Ordinal);
+            while (to >= 0 && floyd.NounsForMatching.Any(n => rest[(to + 3)..].StartsWith($" {n} ")))
+                to = rest.IndexOf(" to ", to + 3, StringComparison.Ordinal);
+
+            var forThePlayer = to >= 0
+                ? RecipientIsThePlayer.Any(r => rest[(to + 3)..].StartsWith($" {r} "))
+                : verb == "gimme" ||
+                  RecipientIsThePlayer.Any(r => rest.StartsWith($" {r} ")) ||
+                  TowardTheSpeaker.Any(w => rest.Contains($" {w} "));
+
+            return forThePlayer ? ObjectPhrase(rest) : null;
+        }
+
+        var idiom = HandBackIdioms.FirstOrDefault(i => core.StartsWith($" {i} "));
+        if (idiom is null)
+            return null;
+
+        // "i want you to ..." / "i want to ..." do not take the item as their object.
+        var afterIdiom = core[(idiom.Length + 1)..];
+        return afterIdiom.StartsWith(" you ") || afterIdiom.StartsWith(" to ") ? null : ObjectPhrase(afterIdiom);
+    }
+
+    /// <summary>
+    ///     The object phrase of a request: what follows the verb, up to the first word that starts a
+    ///     recipient, instrument or place. Kept space-padded for whole-word matching.
+    /// </summary>
+    private static string ObjectPhrase(string afterVerb)
+    {
+        var end = ObjectPhraseEnds
+            .Select(e => afterVerb.IndexOf(e, StringComparison.Ordinal))
+            .Where(i => i >= 0)
+            .DefaultIfEmpty(afterVerb.Length - 1)
+            .Min();
+
+        return $"{afterVerb[..end]} ";
+    }
+
+    /// <summary>
     ///     The original's own command grammar for this: <c>TELL/ASK &lt;actor&gt; FOR &lt;object&gt;</c>
-    ///     (<c>syntax.zil:341-342</c>, routed to <c>V-ASK-FOR</c>). It reaches Floyd as an ordinary
-    ///     multi-noun command rather than as speech, because the utterance leads with the verb instead
-    ///     of his name and so is never detected as direct address.
+    ///     (<c>syntax.zil:341-342</c>, routed to <c>V-ASK-FOR</c>). It reaches Floyd here as an ordinary
+    ///     multi-noun command when the conversation classifier calls it NOT conversational: it leads
+    ///     with the verb rather than his name, so the leading-name strip never claims it. When the
+    ///     classifier DOES call it conversational, its rewrite ("Can I have the diary?") goes to
+    ///     <see cref="HandleSpokenRequest" /> instead - so both paths have to work.
     ///     <para>
     ///     The player named an object outright here, so a real object Floyd is not holding gets the
     ///     original's flat <c>FLOYD-NOT-HAVE</c> (<c>compone.zil:2059-2060</c>) instead of the spoken
@@ -157,8 +281,8 @@ public class FloydItemRequests(Floyd floyd)
 
     /// <summary>
     ///     Which item is this request about? In order: the thing in Floyd's hand if it is named or
-    ///     pointed at, then anything else in scope the player named (which earns the original's "Floyd
-    ///     does not one of those have!"), and otherwise nothing at all — a request that names no object
+    ///     pointed at, then anything else in scope the player named (which earns his "has not got one of those"
+    ///     refusal), and otherwise nothing at all — a request that names no object
     ///     is not this mechanic.
     ///     <para>
     ///     Deliberately confined to <see cref="Model.Interface.ICanHoldItems.ItemBeingHeld" /> — what is
@@ -168,22 +292,41 @@ public class FloydItemRequests(Floyd floyd)
     ///     Reaching in here would hand the player a puzzle's answer on turn one.
     ///     </para>
     /// </summary>
-    private IItem? ResolveRequestedItem(string said, IContext context)
+    private IItem? ResolveRequestedItem(string objectPhrase, IContext context)
     {
         var held = floyd.ItemBeingHeld;
 
         // NounMatch.CouldName, not HasMatchingNoun: the container-derived items override the latter
-        // into exact equality, which no free-form sentence will ever satisfy.
-        if (held is not null && (NounMatch.CouldName(held, said) || PointsAtItWithoutNaming(said)))
+        // into exact equality, which no free-form sentence will ever satisfy. Matched against the
+        // request's object phrase only, never the whole sentence, so a noun mentioned in passing
+        // ("... by the door") is not mistaken for the thing being asked for.
+        if (held is not null && (NounMatch.CouldName(held, objectPhrase) || PointsAtItWithoutNaming(objectPhrase)))
             return held;
 
-        // Candidate order mirrors Repository.GetPreciseMatchInScope: room before inventory.
+        // Candidate order mirrors Repository.GetPreciseMatchInScope: room before inventory. Floyd and
+        // whatever is inside him are left out: he is not an object he can be asked for (the rewriter can
+        // leave his name in the text - "give me a hug, floyd"), and his compartments are off limits for
+        // the reason above.
         var candidates = new List<IItem>();
         if (context.CurrentLocation is ICanContainItems here)
             candidates.AddRange(here.GetAllItemsRecursively ?? []);
         candidates.AddRange(context.GetAllItemsRecursively ?? []);
 
-        return candidates.FirstOrDefault(candidate => NounMatch.CouldName(candidate, said));
+        return candidates
+            .Where(candidate => !IsFloydOrInsideHim(candidate))
+            .FirstOrDefault(candidate => NounMatch.CouldName(candidate, objectPhrase));
+    }
+
+    private bool IsFloydOrInsideHim(IItem item)
+    {
+        if (item == floyd)
+            return true;
+
+        for (var container = item.CurrentLocation; container is IItem outer; container = outer.CurrentLocation)
+            if (outer == floyd)
+                return true;
+
+        return false;
     }
 
     /// <summary>
@@ -226,7 +369,7 @@ public class FloydItemRequests(Floyd floyd)
     ///     V?DROP's success branch (<c>compone.zil:1913-1917</c>): the item lands on the floor.
     ///     <para>
     ///     Deliberate divergence: the original rolls <c>PROB 50</c> and half the time has Floyd clutch
-    ///     the object and refuse ("Floyd won't," he says defiantly). He always complies here — owner's
+    ///     the object and refuse. He always complies here — owner's
     ///     call. A coin-flip refusal reads as the same stonewalling this issue is about to a player who
     ///     has no way of knowing that asking twice would work.
     ///     </para>
@@ -236,7 +379,7 @@ public class FloydItemRequests(Floyd floyd)
         ReleaseFromHisHand(item);
         context.CurrentLocation.ItemPlacedHere(item);
 
-        return string.Format(FloydConstants.ShrugsAndDrops, item.Name);
+        return string.Format(FloydConstants.LetsGoOfIt, item.Name);
     }
 
     /// <summary>
