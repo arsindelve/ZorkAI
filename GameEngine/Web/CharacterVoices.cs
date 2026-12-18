@@ -65,30 +65,26 @@ public partial class CharacterVoices(
         if (present.Count == 0)
             return narratorOnly;
 
-        IReadOnlyList<SpeakerVerdict>? verdicts;
-        try
-        {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(classifierTimeout ?? ClassifierTimeout);
-            verdicts = await classifier.Classify(text,
-                quotes.Select(Spoken).ToList(),
-                present.ToDictionary(c => c.Key, c => c.Description),
-                timeout.Token);
-        }
-        catch (Exception ex)
-        {
-            logger?.LogWarning(ex, "Speaker classification failed; the narrator reads the whole turn.");
-            return narratorOnly;
-        }
+        // A quote the text attributes by name ("Blather snaps, ...") is theirs without asking: the
+        // classifier can stumble on such a line - a quote inside the quote once read to it like the player
+        // talking - and the narrator took one of Blather's three lines in a live game.
+        var voices = quotes.Select(q => present.FirstOrDefault(c => IsAttributedTo(c, text, q))?.VoiceId).ToArray();
 
-        if (verdicts is null || verdicts.Count != quotes.Count)
-            return narratorOnly;
+        var unattributed = Enumerable.Range(0, quotes.Count).Where(i => voices[i] is null).ToList();
+        if (unattributed.Count > 0)
+        {
+            var verdicts = await Classify(text, unattributed.Select(i => Spoken(quotes[i])).ToList(), present,
+                cancellationToken);
+            if (verdicts is not null)
+                for (var j = 0; j < unattributed.Count; j++)
+                    voices[unattributed[j]] = VoiceFor(verdicts[j], present);
+        }
 
         var segments = new List<VoicedSegment>();
         var position = 0;
         for (var i = 0; i < quotes.Count; i++)
         {
-            var voice = VoiceFor(verdicts[i], present);
+            var voice = voices[i];
             if (voice is null)
                 continue;
 
@@ -103,6 +99,55 @@ public partial class CharacterVoices(
 
         Add(segments, text[position..], null);
         return segments;
+    }
+
+    /// <returns>One verdict per quote, or <c>null</c> when the classifier failed, timed out or miscounted.</returns>
+    private async Task<IReadOnlyList<SpeakerVerdict>?> Classify(string text, IReadOnlyList<string> quotes,
+        IReadOnlyList<CharacterVoice> present, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(classifierTimeout ?? ClassifierTimeout);
+            var verdicts = await classifier.Classify(text, quotes,
+                present.ToDictionary(c => c.Key, c => c.Description), timeout.Token);
+            return verdicts?.Count == quotes.Count ? verdicts : null;
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Speaker classification failed; the narrator reads those lines.");
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     Whether the text names <paramref name="character" /> as the speaker right against the quote:
+    ///     the name and a word or two just before it (<c>Blather snaps, "…"</c>, <c>The ambassador
+    ///     remarks, "…"</c>), or a verb and the name just after it (<c>"…" bellows Blather</c>,
+    ///     <c>"…," Blather barks</c>). Deliberately narrow - lower-case words only, nothing across a
+    ///     sentence end - so "Blather points at a sign reading "Deck Nine."" or "Blather swaggers in.
+    ///     "…"" are left for the classifier.
+    /// </summary>
+    private static bool IsAttributedTo(CharacterVoice character, string text, Match quote)
+    {
+        var name = character.NamePattern.ToString();
+        var options = character.NamePattern.Options;
+
+        var before = text[Math.Max(0, quote.Index - 80)..quote.Index];
+        if (Regex.IsMatch(before, $@"(?:{name})\s+(?-i:[a-z]+)(?:\s+(?-i:[a-z]+))?[,:]?\s*$", options))
+            return true;
+
+        var end = quote.Index + quote.Length;
+        var after = text[end..Math.Min(text.Length, end + 80)];
+
+        // "…" bellows Blather / "…" says the ambassador: dialogue inversion, a verb first.
+        if (Regex.IsMatch(after, $@"^\s*(?-i:[a-z]+)(?:\s+(?-i:[a-z]+))?\s+(?:{name})", options))
+            return true;
+
+        // "Move it," Blather barks: only after a comma inside the quote, since "Deck Nine." Blather ... is
+        // a new sentence about something else.
+        return Spoken(quote).EndsWith(',') &&
+               Regex.IsMatch(after, $@"^\s*(?:{name})\s+(?-i:[a-z]+)", options);
     }
 
     private static string? VoiceFor(SpeakerVerdict verdict, IEnumerable<CharacterVoice> present) =>

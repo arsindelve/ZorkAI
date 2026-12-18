@@ -113,7 +113,7 @@ public class CharacterVoicesTests
     {
         Answers(("blather", 0.99));
 
-        await Voices().Split("Blather barks, \"Move it!\"");
+        await Voices().Split("Blather glares at you. \"Move it!\"");
 
         _classifier.Verify(c => c.Classify(It.IsAny<string>(), new[] { "Move it!" },
             It.Is<IReadOnlyDictionary<string, string>>(d => d.Keys.SequenceEqual(new[] { "blather" })),
@@ -125,7 +125,7 @@ public class CharacterVoicesTests
     {
         Answers(("floyd", 0.99));
 
-        var segments = await Voices().Split("Blather barks, \"Move it!\"");
+        var segments = await Voices().Split("Blather glares at you. \"Move it!\"");
 
         segments.Should().ContainSingle().Which.VoiceId.Should().BeNull();
     }
@@ -137,9 +137,9 @@ public class CharacterVoicesTests
                 It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((IReadOnlyList<SpeakerVerdict>?)null);
 
-        var segments = await Voices().Split("Blather barks, \"Move it!\"");
+        var segments = await Voices().Split("Blather glares at you. \"Move it!\"");
 
-        segments.Should().Equal(new VoicedSegment("Blather barks, \"Move it!\"", null));
+        segments.Should().Equal(new VoicedSegment("Blather glares at you. \"Move it!\"", null));
     }
 
     [Test]
@@ -149,7 +149,7 @@ public class CharacterVoicesTests
                 It.IsAny<IReadOnlyDictionary<string, string>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("down"));
 
-        var segments = await Voices().Split("Blather barks, \"Move it!\"");
+        var segments = await Voices().Split("Blather glares at you. \"Move it!\"");
 
         segments.Should().ContainSingle().Which.VoiceId.Should().BeNull();
     }
@@ -159,7 +159,7 @@ public class CharacterVoicesTests
     {
         Answers(("blather", 0.99));
 
-        var segments = await Voices().Split("Blather barks, \"Move it!\" and \"Faster!\"");
+        var segments = await Voices().Split("Blather glares at you. \"Move it!\" Then: \"Faster!\"");
 
         segments.Should().ContainSingle().Which.VoiceId.Should().BeNull();
     }
@@ -178,7 +178,50 @@ public class CharacterVoicesTests
 
         var voices = new CharacterVoices([Blather], _classifier.Object, classifierTimeout: TimeSpan.FromMilliseconds(20));
 
-        var segments = await voices.Split("Blather barks, \"Move it!\"");
+        var segments = await voices.Split("Blather glares at you. \"Move it!\"");
+
+        segments.Should().ContainSingle().Which.VoiceId.Should().BeNull();
+    }
+
+    [Test]
+    public async Task Should_VoiceALineTheTextAttributesByName_EvenWhenTheClassifierIsUnsure()
+    {
+        // From a live game: Jev scored the first line 0.04-0.3 (the quote-within-a-quote reads like the
+        // player talking), so the narrator read it and Blather read the other two. "Blather snaps," right
+        // before the quote is as clear as attribution gets.
+        Answers(("blather", 0.3), ("blather", 1.0));
+
+        var segments = await Voices().Split(
+            "Blather snaps, \"'Kiss my ass,' says Ensign Seventh Class! Astounding rot!\" He paces. " +
+            "Blather declares, \"For that phrase alone, six demerits!\" " +
+            "\"I said to return to your post, Ensign Seventh Class!\" bellows Blather.");
+
+        // The last two quotes are adjacent, so they join into one clip in Blather's voice.
+        segments.Where(s => s.VoiceId == BlatherVoice).Select(s => s.Text).Should().Equal(
+            "'Kiss my ass,' says Ensign Seventh Class! Astounding rot!",
+            "For that phrase alone, six demerits! I said to return to your post, Ensign Seventh Class!");
+    }
+
+    [Test]
+    public async Task Should_NotAskTheClassifier_When_EveryQuoteIsAttributedByName()
+    {
+        var segments = await Voices().Split("The ambassador remarks, \"All humans look alike to me.\"");
+
+        segments.Should().Equal(
+            new VoicedSegment("The ambassador remarks,", null),
+            new VoicedSegment("All humans look alike to me.", AmbassadorVoice));
+        _classifier.VerifyNoOtherCalls();
+    }
+
+    [TestCase("Blather points at a sign reading \"Deck Nine.\"")]
+    [TestCase("The ambassador hands you a brochure titled \"Our Proud Exports.\"")]
+    [TestCase("Blather swaggers in. \"Twenty demerits!\"")]
+    public async Task Should_NotTreatANearbyName_AsAttribution(string text)
+    {
+        // Too far from the quote, or a sentence apart: these are for the classifier to decide, and it says none.
+        Answers(("none", 0.99));
+
+        var segments = await Voices().Split(text);
 
         segments.Should().ContainSingle().Which.VoiceId.Should().BeNull();
     }
