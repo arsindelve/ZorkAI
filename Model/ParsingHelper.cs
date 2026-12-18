@@ -15,7 +15,9 @@ public static class ParsingHelper
     private static readonly HashSet<string> WholeSceneNouns = new(StringComparer.OrdinalIgnoreCase)
     {
         "room", "area", "surroundings", "surrounding", "here", "everything", "around", "place", "vicinity",
-        "scene"
+        "scene",
+        // gpt-5.4 (the parser model since gpt-4o retired) tags "tell me about my location" this way.
+        "location"
     };
 
     public static readonly string TakeUserPrompt = """
@@ -299,7 +301,14 @@ public static class ParsingHelper
         if (!nouns.Any())
             return null;
 
-        return new GoToDestinationIntent { Destination = nouns.First(), Message = response };
+        // gpt-5.4 often adds the direction the player meant ("go into the house" -> goto house + in).
+        // The engine tries the named room first and only falls back to this direction when no exit
+        // matches it.
+        var fallback = DirectionParser.ParseDirection(
+            ExtractElementsByTag(response, "direction").FirstOrDefault() ?? string.Empty);
+
+        return new GoToDestinationIntent
+            { Destination = nouns.First(), FallbackDirection = fallback, Message = response };
     }
 
     private static IntentBase? DetermineMoveIntent(string? response, string originalInput)

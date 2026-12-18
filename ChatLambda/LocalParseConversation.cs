@@ -20,7 +20,7 @@ namespace ChatLambda;
 /// </summary>
 public class LocalParseConversation : IParseConversation
 {
-    private const string DefaultModel = "gpt-4o-mini";
+    private const string DefaultModel = ZorkAI.OpenAI.AiModels.SelfHostedDefault;
 
     private const string ClassifierPrompt =
         "You classify one line of player input from a text adventure game that has companion " +

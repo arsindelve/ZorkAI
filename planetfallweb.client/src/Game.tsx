@@ -18,6 +18,7 @@ import {
     transcriptLineHeight,
     formatTranscriptMarker,
     compassScale,
+    useNarratorVoice,
 } from '@zork-ai/shared-types';
 import config from '../config.json';
 import React, {useEffect, useState} from 'react';
@@ -166,7 +167,10 @@ function Game() {
         showCommandsMenu,
         showLocationButton,
         showInventoryButton,
+        narratorVoice,
     } = useGameContext();
+
+    const narrate = useNarratorVoice(config.base_url, narratorVoice);
 
     function focusOnPlayerInput() {
         if (playerInputElement.current)
@@ -251,7 +255,7 @@ function Game() {
         sessionId.regenerate();
         setGameText(['']);
         gameInit().then((data) => {
-            handleResponse(data);
+            handleResponse(data, {opening: true});
             setRestartGame(false);
             setSnackBarMessage('Game Restarted Successfully.');
             setSnackBarOpen(true);
@@ -268,12 +272,12 @@ function Game() {
     // Load the initial text, either from the new session, or loading their old session.
     useEffect(() => {
         gameInit().then((data) => {
-            handleResponse(data);
+            handleResponse(data, {opening: true});
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    function handleResponse(data: GameResponse) {
+    function handleResponse(data: GameResponse, {opening = false}: {opening?: boolean} = {}) {
         const trimmed = (data.response ?? '').trim();
         if (trimmed === saveResponse) {
             setDialogToOpen(DialogType.Save);
@@ -292,6 +296,9 @@ function Game() {
             setInput('');
             return;
         }
+
+        // Spoken from the raw response, before it is dressed up as HTML for the transcript.
+        narrate(data, {opening});
 
         // Style the room-name line (the line equal to the current location) as a
         // header so the transcript is scannable. Also consume any blank lines hugging

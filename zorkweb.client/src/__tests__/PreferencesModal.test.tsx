@@ -14,8 +14,12 @@ describe('PreferencesModal', () => {
     const setShowCommandsMenu = jest.fn();
     const setShowLocationButton = jest.fn();
     const setShowInventoryButton = jest.fn();
+    const setNarratorVoice = jest.fn();
 
-    const renderModal = (overrides: Record<string, unknown> = {}) => {
+    const renderModal = (
+        overrides: Record<string, unknown> = {},
+        props: {hasNarratorVoice?: boolean} = {},
+    ) => {
         (useGameContext as jest.Mock).mockReturnValue({
             transcriptFontSize: 'medium',
             setTranscriptFontSize,
@@ -39,10 +43,19 @@ describe('PreferencesModal', () => {
             setShowLocationButton,
             showInventoryButton: true,
             setShowInventoryButton,
+            narratorVoice: false,
+            setNarratorVoice,
             ...overrides,
         });
 
-        return render(<PreferencesModal open={true} handleClose={jest.fn()} baseFontSizePx={15} />);
+        return render(
+            <PreferencesModal
+                open={true}
+                handleClose={jest.fn()}
+                baseFontSizePx={15}
+                hasNarratorVoice={props.hasNarratorVoice}
+            />,
+        );
     };
 
     beforeEach(() => {
@@ -220,5 +233,33 @@ describe('PreferencesModal', () => {
         expect(screen.getByTestId('toggle-commands-menu')).not.toBeChecked();
         expect(screen.getByTestId('toggle-location-button')).not.toBeChecked();
         expect(screen.getByTestId('toggle-inventory-button')).not.toBeChecked();
+    });
+
+    describe('Narrator voice', () => {
+        test('is not offered by a game without a narrator voice', () => {
+            renderModal();
+
+            expect(screen.queryByTestId('toggle-narrator-voice')).not.toBeInTheDocument();
+        });
+
+        test('is offered, and unchecked, when the game has a voice and it is off', () => {
+            renderModal({}, {hasNarratorVoice: true});
+
+            expect(screen.getByTestId('toggle-narrator-voice')).not.toBeChecked();
+        });
+
+        test('reflects the voice being on', () => {
+            renderModal({narratorVoice: true}, {hasNarratorVoice: true});
+
+            expect(screen.getByTestId('toggle-narrator-voice')).toBeChecked();
+        });
+
+        test('turning it on applies immediately', () => {
+            renderModal({}, {hasNarratorVoice: true});
+
+            fireEvent.click(screen.getByTestId('toggle-narrator-voice'));
+
+            expect(setNarratorVoice).toHaveBeenCalledWith(true);
+        });
     });
 });

@@ -23,13 +23,13 @@ public class ChatGPTClient : OpenAIClientBase, IGenerationClient
         _companionClient = companionClient;
     }
 
-    protected override string ModelName => "gpt-4o";
+    protected override string ModelName => AiModels.Narrator;
 
     // Companion speech (Floyd's chatter) runs on a cheaper, equally-fast model. It is a short,
     // throwaway, in-character one-liner that does not need the narrator's model - and at ~1,130
     // input tokens vs ~25 output, this is ~7x cheaper per call with equal latency and quality.
     // NOTE: confirm this id is enabled on the account before deploying.
-    private const string CompanionModelName = "gpt-5.4-mini";
+    private const string CompanionModelName = AiModels.CompanionSpeech;
 
     private IChatCompletionClient? _companionClient;
 
@@ -92,6 +92,9 @@ public class ChatGPTClient : OpenAIClientBase, IGenerationClient
 
         if (string.IsNullOrEmpty(responseContent))
             return "The narrator is silent. ";
+
+        // gpt-5.4 writes typographic quotes now and then; gpt-4o, the narrator before it, did not.
+        responseContent = NormalizeQuotes(responseContent);
 
         OnGenerate?.Invoke();
         Log(request, responseContent, SystemPrompt + systemPromptAddendum);

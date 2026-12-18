@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using GameEngine.Hints.Oracle;
+using GameEngine.Web;
 using Microsoft.AspNetCore.Mvc;
 using Model.AIGeneration.Requests;
 using Model.Hints;
@@ -16,12 +17,32 @@ public class PlanetfallController(
     IGameEngine engine,
     ISessionRepository sessionRepository,
     ISavedGameRepository savedGameRepository,
-    IHintOracle hintOracle
+    IHintOracle hintOracle,
+    // Optional so a game host without a narrator voice still constructs; every GameResponse is
+    // signed through it so the narrate endpoint only ever speaks text this server produced.
+    ITextToSpeechClient? narrator = null
 )
     : ControllerBase
 {
     private const string SaveGameTableName = "planetfall_savegame";
     private const string SessionTableName = "planetfall_session";
+
+    /// <summary>
+    ///     Speaks a game response in the narrator's voice, for the client's optional narrator-voice
+    ///     preference. See <see cref="Narration" />. Only a response this server signed is spoken (403
+    ///     otherwise); 204 when there is nothing to say or narration is unavailable.
+    /// </summary>
+    [HttpPost]
+    [Route("narrate")]
+    public async Task<IActionResult> Narrate([FromBody] NarrationRequest request,
+        [FromServices] ITextToSpeechClient textToSpeech, CancellationToken cancellationToken)
+    {
+        var result = await Narration.Speak(textToSpeech, request, cancellationToken);
+        if (!result.Authorized)
+            return StatusCode(StatusCodes.Status403Forbidden);
+
+        return result.Audio is null ? NoContent() : Ok(result.Audio);
+    }
 
     /// <summary>
     ///     Read-only hint endpoint. Loads the session's game state, runs the hint engine, and returns a
@@ -76,7 +97,7 @@ public class PlanetfallController(
         logger.LogInformation($"Response: {response}");
 
         await WriteSession(request.SessionId);
-        return new GameResponse(response!, engine);
+        return await Narration.Sign(narrator, new GameResponse(response!, engine));
     }
 
     [HttpPost]
@@ -98,7 +119,7 @@ public class PlanetfallController(
         sb.AppendLine(await engine.GetResponse("look"));
 
         await WriteSession(request.SessionId);
-        return new GameResponse(sb.ToString(), engine);
+        return await Narration.Sign(narrator, new GameResponse(sb.ToString(), engine));
     }
 
     [HttpPost]
@@ -146,10 +167,10 @@ public class PlanetfallController(
         {
             RestoreSession(savedSession);
             var response = await engine.GetResponse("look");
-            return new GameResponse(response!, engine);
+            return await Narration.Sign(narrator, new GameResponse(response!, engine));
         }
 
-        return new GameResponse(engine.IntroText, engine);
+        return await Narration.Sign(narrator, new GameResponse(engine.IntroText, engine));
     }
 
     private async Task WriteSession(string sessionId)

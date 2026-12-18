@@ -1,6 +1,6 @@
 import React from 'react';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
-import {DialogType, SessionHandler, useGameContext} from '@zork-ai/shared-types';
+import {DialogType, SessionHandler, useGameContext, useNarratorVoice} from '@zork-ai/shared-types';
 import {useMutation} from '@tanstack/react-query';
 import Game from '../Game';
 import Server from '../Server';
@@ -31,12 +31,22 @@ jest.mock('@zork-ai/shared-types', () => {
         ...actual,
         useGameContext: jest.fn(),
         SessionHandler: jest.fn(),
+        useNarratorVoice: jest.fn(),
         Mixpanel: {track: jest.fn()},
     };
 });
 
 describe('Game', () => {
     const mutate = jest.fn();
+    // Snapshots each call: Game rewrites data.response into HTML right after narrating it, so
+    // the mock's own record of the argument would show the rewritten text.
+    let narrated: Array<{
+        response?: string;
+        locationName?: string;
+        narrationToken?: string;
+        opening?: boolean;
+    }> = [];
+    const narrate = jest.fn((data, options) => narrated.push({...data, ...options}));
     const session = {
         getSessionId: jest.fn(() => ['session-1', false]),
         getClientId: jest.fn(() => 'client-1'),
@@ -66,6 +76,7 @@ describe('Game', () => {
 
     const response = (text: string) => ({
         response: text,
+        narrationToken: 'tok',
         locationName: 'Escape Pod (A)',
         score: 7,
         moves: 3,
@@ -78,14 +89,17 @@ describe('Game', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        narrated = [];
         localStorage.removeItem('ff_hints');
         Object.assign(context, {
             restartGame: false,
             saveGameRequest: undefined,
             restoreGameRequest: undefined,
             deleteGameRequest: undefined,
+            narratorVoice: false,
         });
         (SessionHandler as jest.Mock).mockImplementation(() => session);
+        (useNarratorVoice as jest.Mock).mockReturnValue(narrate);
         (Server as jest.MockedClass<typeof Server>).mockImplementation(
             () => server as unknown as Server,
         );
@@ -97,6 +111,54 @@ describe('Game', () => {
         server.gameInit.mockResolvedValue(
             response('Escape Pod (A)\n  Safety webbing fills the pod.'),
         );
+    });
+
+    test('hands the narrator voice preference to the shared narrator', async () => {
+        Object.assign(context, {narratorVoice: true});
+        render(<Game />);
+        await waitFor(() => expect(server.gameInit).toHaveBeenCalled());
+
+        expect(useNarratorVoice).toHaveBeenCalledWith(expect.any(String), true);
+    });
+
+    test('narrates each response as raw text, with its room and token', async () => {
+        render(<Game />);
+        await waitFor(() => expect(server.gameInit).toHaveBeenCalled());
+
+        act(() => mutationOptions.onSuccess(response('You go north.')));
+
+        expect(narrated.at(-1)).toEqual(
+            expect.objectContaining({
+                response: 'You go north.',
+                locationName: 'Escape Pod (A)',
+                narrationToken: 'tok',
+                opening: false,
+            }),
+        );
+    });
+
+    test('narrates the game opening as an opening', async () => {
+        server.gameInit.mockResolvedValue(
+            response('Escape Pod (A)\n  Safety webbing fills the pod.'),
+        );
+        render(<Game />);
+
+        await waitFor(() =>
+            expect(narrated).toContainEqual(
+                expect.objectContaining({
+                    response: 'Escape Pod (A)\n  Safety webbing fills the pod.',
+                    opening: true,
+                }),
+            ),
+        );
+    });
+
+    test('does not narrate the save/restore/restart markers', async () => {
+        server.gameInit.mockResolvedValue(response('<Save>'));
+        render(<Game />);
+
+        await waitFor(() => expect(context.setDialogToOpen).toHaveBeenCalledWith(DialogType.Save));
+        expect(narrate).not.toHaveBeenCalled();
     });
 
     test('loads and formats the initial game state', async () => {

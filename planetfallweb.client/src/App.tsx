@@ -42,6 +42,7 @@ export default function App() {
                         ReleaseNotes: ReleaseNotesModal,
                         Preferences: PreferencesModal,
                     }}
+                    hasNarratorVoice
                     gameName="Planetfall AI"
                     baseFontSizePx={TRANSCRIPT_BASE_FONT_SIZE_PX}
                     specimenCommand="press the button"
