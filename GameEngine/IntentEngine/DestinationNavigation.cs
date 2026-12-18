@@ -16,8 +16,11 @@ namespace GameEngine.IntentEngine;
 ///
 /// Matching is on whole WORDS of the room's name (plus any opt-in synonyms), so the player can use a
 /// natural short form — "enter the shuttle" -> "Shuttle Car Betty", "go to the office" -> "Brig
-/// Office" — rather than the exact room title. A name that resolves to two+ neighbours asks "which
-/// one?".
+/// Office" — rather than the exact room title. An exit also answers to the door it goes through (its
+/// GatingItem's nouns: "go through the window") and to any DestinationAliases it declares for this side
+/// ("house" from Behind House). A term that is exactly what was typed beats one that only contains it,
+/// as long as that exact match survives the filters below. A name that resolves to two+ neighbours asks
+/// "which one?".
 /// </summary>
 internal static class DestinationNavigation
 {
@@ -97,14 +100,25 @@ internal static class DestinationNavigation
         // A term that IS what the player typed beats one that merely contains it as a word: from Behind
         // House, "house" names the window exit outright (its DestinationAliases) and is only a word in
         // "North of House" and "South of House", so it means the Kitchen, not "which side of the house?".
-        // Applied before the passable preference below, so a shut window still answers for itself
-        // ("The kitchen window is closed.") rather than handing the turn to a merely open neighbour.
-        if (matches.Count > 0)
-        {
-            var best = matches.Max(m => m.Quality);
-            matches = matches.Where(m => m.Quality == best).ToList();
-        }
+        // Applied before the passable preference, so a shut window still answers for itself ("The kitchen
+        // window is closed.") rather than handing the turn to a merely open neighbour.
+        //
+        // But only when an exact match SURVIVES the rest of the choice. From the Clearing, "forest" is
+        // exactly two rooms both named "Forest" - indistinguishable, so both are dropped - and a word of
+        // "Forest Path". Filtering to the exact matches first threw Forest Path away and then lost the
+        // Forests too, refusing a name that used to resolve; so when the exact matches come to nothing,
+        // the choice is made over every match, as it was before exact matches were preferred.
+        var exact = matches.Where(m => m.Quality == MatchQuality.Exact).ToList();
+        if (exact.Count > 0 && exact.Count < matches.Count && Choose(exact) is { Count: > 0 } exactChoice)
+            return exactChoice;
 
+        return Choose(matches);
+    }
+
+    // Dedupe by room, prefer what is passable now, and drop indistinguishable repeats.
+    private static IReadOnlyList<(Direction Direction, ILocation Room)> Choose(
+        List<(Direction Direction, ILocation Room, bool CanGo, MatchQuality Quality)> matches)
+    {
         var deduped = matches
             .GroupBy(m => m.Room)
             .Select(g => g.OrderByDescending(m => m.CanGo).First())

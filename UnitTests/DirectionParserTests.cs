@@ -47,12 +47,9 @@ public class DirectionParserTests
         // Assert
         result.Should().Be(expectedDirection);
     }
-}
-[TestFixture]
-public class DirectionParserIsDirectionTests
-{
+
     // "climb" alone, or climbing a thing, is the original's CLIMB / CLIMB UP (gsyntax.zil:130-134):
-    // going up.
+    // going up. A bare "climb in" / "climb out" is still the direction.
     [TestCase("climb", Direction.Up)]
     [TestCase("climb tree", Direction.Up)]
     [TestCase("climb the stairs", Direction.Up)]
@@ -60,7 +57,9 @@ public class DirectionParserIsDirectionTests
     // CLIMB DOWN is a descent (gsyntax.zil:132-133), not "up".
     [TestCase("climb down", Direction.Down)]
     [TestCase("climb down the stairs", Direction.Down)]
-    public void Climb_IsADirection(string input, Direction expected)
+    [TestCase("climb in", Direction.In)]
+    [TestCase("climb out", Direction.Out)]
+    public void Should_BeADirection_When_ClimbingWithNothingElseSayingWhere(string input, Direction expected)
     {
         DirectionParser.IsDirection(input, out var direction).Should().BeTrue();
         direction.Should().Be(expected);
@@ -70,11 +69,18 @@ public class DirectionParserIsDirectionTests
     // window" at Behind House is a way into the house (CLIMB WITH = V-THROUGH, gsyntax.zil:137, and
     // THROUGH is a synonym of WITH, gsyntax.zil:20). Treating it as "up" refused it with "You cannot go
     // that way." It is left to the parser, which knows what is being climbed through.
+    // IN is a synonym of INTO and INSIDE (gsyntax.zil:21) and CLIMB IN OBJECT boards it
+    // (gsyntax.zil:135), so "climb in the boat" goes to the parser exactly like "climb into the boat";
+    // likewise climbing out OF something.
     [TestCase("climb through the window")]
     [TestCase("climb into one of the bunk beds")]
     [TestCase("climb over the railing")]
     [TestCase("climb onto the platform")]
-    public void ClimbThroughSomething_IsNotADirection(string input)
+    [TestCase("climb in the boat")]
+    [TestCase("climb in bed")]
+    [TestCase("climb out of the boat")]
+    [TestCase("climb out the window")]
+    public void Should_NotBeADirection_When_ClimbingThroughOrIntoSomething(string input)
     {
         DirectionParser.IsDirection(input, out _).Should().BeFalse();
     }
