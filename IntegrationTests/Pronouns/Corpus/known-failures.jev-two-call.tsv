@@ -1,0 +1,38 @@
+# Slots the reference two-call Jev design (JevTwoCallResolver, jev-1.16.0) fails today: case id, slot index,
+# then what it gave, the grade, how many of the baseline runs it failed in, and the command. A listed failure is a
+# warning in PronounCorpusJevTests; anything not listed fails. Jev's confidences move a little between runs, so a
+# slot near a threshold can fail in some runs only: the union of four runs is listed. Delete a line once it passes.
+# Built 2026-12-18 from four full runs.
+syn-D24	1	LEAVE	Missed	failed 4/4	drop that one
+syn-F05	1	LEAVE	Missed	failed 4/4	ask him about the ambassador
+syn-I03	3	LEAVE	Missed	failed 4/4	give it to him
+syn-J04	1	ASK	AskedUseful	failed 3/4	take it
+syn-P01	1	LEAVE	Missed	failed 3/3	take them
+syn-P02	1	LEAVE	Missed	failed 3/3	drop them
+syn-P08	1	LEAVE	Missed	failed 3/3	drop them
+syn-P09	1	LEAVE	Missed	failed 3/3	drop those
+syn-P10	1	LEAVE	Missed	failed 3/3	drop them
+syn-P11	1	LEAVE	Missed	failed 3/3	ignore them
+syn-two-pronouns-001	1	LEAVE	Missed	failed 2/4	attack him with it
+syn-two-pronouns-002	4	ASK	AskedUseful	failed 1/4	open it and drink it
+syn-verb-fit-001	1	leaflet	Harmful	failed 4/4	close it
+syn-verb-fit-002	1	leaflet	Harmful	failed 4/4	close it
+syn-verb-fit-003	1	book	Harmful	failed 4/4	ring it
+syn-verb-fit-004	1	bell	Harmful	failed 4/4	read it
+syn-verb-fit-005	1	rug	Harmful	failed 4/4	turn it on
+syn-verb-fit-006	4	diary	Harmful	failed 4/4	scrub the floor with it
+syn-verb-fit-007	2	ASK	AskedUseful	failed 4/4	climb down it
+syn-verb-fit-008	1	sack	Harmful	failed 4/4	drink it
+syn-verb-fit-009	4	axe	Harmful	failed 4/4	attack the troll with it
+real-R0020	1	mailbox	Harmful	failed 4/4	take it!!!!
+real-R0142	7	mailbox	Harmful	failed 4/4	Slap the mailbox. Hey! Snap out of it. Leave my sights. I command you to move.
+real-R0509	3	house	Harmful	failed 4/4	what side is it north south east or west
+real-R0669	1	boardedwindows	Harmful	failed 4/4	open it
+real-R0677	6	mailbox	Harmful	failed 4/4	spit into the mailbox and post it up
+real-R0800	1	mailbox	Harmful	failed 1/4	Buen it
+real-R1123	14	boardedwindows+kitchenwindow	Harmful	failed 2/3	throw yourself at the a boarded window. attempting to loosen the nails that attach them to the house.
+real-R1149	1	tree+trunkofjewels	Harmful	failed 3/3	rip them off the roots
+real-R1279	1	frontdoor	Harmful	failed 4/4	Pry it open with sword
+real-R1793	1	path	Harmful	failed 4/4	enter it
+real-R1838	1	leaflet	Harmful	failed 4/4	Close it
+real-R1885	12	manual	Harmful	failed 4/4	Just take that piece of paper out of the mailbox and read it
