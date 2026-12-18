@@ -22,16 +22,16 @@ namespace ZorkAI.OpenAI;
 public static class AiModels
 {
     /// <summary>Generated narration: the narrator's voice for responses the engine has no fixed text for.</summary>
-    public const string Narrator = "gpt-4o";
+    public const string Narrator = "gpt-5.4";
 
     /// <summary>Turns free-form player input into an intent when the deterministic parser cannot.</summary>
-    public const string CommandParser = "gpt-4o";
+    public const string CommandParser = "gpt-5.4";
 
     /// <summary>Splits "take the lamp and the sword" style commands into their items.</summary>
-    public const string TakeAndDropParser = "gpt-4o-mini";
+    public const string TakeAndDropParser = "gpt-5.4-mini";
 
     /// <summary>Rewrites "take it" into "take lamp" from the recent transcript.</summary>
-    public const string PronounResolver = "gpt-4o-mini";
+    public const string PronounResolver = "gpt-5.4-mini";
 
     /// <summary>Floyd's short in-character chatter (not his conversations, which go to the Floyd Lambda).</summary>
     public const string CompanionSpeech = "gpt-5.4-mini";
