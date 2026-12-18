@@ -576,8 +576,14 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         // Track player input for pronoun resolution (AFTER resolution, so next command can use this as context)
         // Store the RESOLVED input so subsequent pronoun resolution has the actual noun, not the pronoun
+        // Record where this command started, so next turn can tell whether it moved the player
+        // (see MoveJustClobberedPronounContext). Only turns that write LastInput update it, so a system
+        // command in between (save, verbose, ...) leaves the pair describing the last real command.
         if (!string.IsNullOrWhiteSpace(_currentInput))
+        {
             Context.LastInput = _currentInput;
+            Context.LastInputLocationName = LocationName;
+        }
 
         // 4. ------- Location specific raw commands
         // Check if the location has an interaction with the raw, unparsed input.
@@ -712,7 +718,13 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // "the move is the trigger": only defer to the preserved antecedent when the previous command
         // (now sitting in LastInput) was itself a movement. Any non-move command refreshes LastInput
         // with a real noun phrase, which is exactly what the AI resolver needs to work correctly.
-        if (!DirectionParser.IsDirection(context.LastInput, out _))
+        // Decide from state, not phrasing: a move by name or through something ("go to the kitchen",
+        // "climb through the window") is not a compass direction, but it clobbers the resolver's
+        // context just the same. The direction check stays for a refused compass move, which leaves
+        // the player in place but still hands the resolver nothing but "north".
+        var lastCommandChangedRoom = context.LastInputLocationName is not null
+                                     && context.LastInputLocationName != context.CurrentLocation.Name;
+        if (!lastCommandChangedRoom && !DirectionParser.IsDirection(context.LastInput, out _))
             return false;
 
         // Only "it"/"them" are resolved deterministically from LastNoun/LastNouns; for any other

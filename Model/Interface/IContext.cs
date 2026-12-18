@@ -97,6 +97,13 @@ public interface IContext : ICanContainItems
     string? LastInput { get; set; }
 
     /// <summary>
+    ///     The room the player was in when the command now held in <see cref="LastInput" /> started.
+    ///     If the player is somewhere else now, that command moved them, however it was phrased
+    ///     ("north", "go to the kitchen", "climb through the window"). Null when unknown.
+    /// </summary>
+    string? LastInputLocationName { get; set; }
+
+    /// <summary>
     ///     Tracks the last game response for pronoun resolution.
     /// </summary>
     /// <remarks>

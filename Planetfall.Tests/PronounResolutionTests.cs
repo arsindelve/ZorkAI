@@ -219,5 +219,73 @@ public class PronounResolutionTests : EngineTestsBase
             Context.HasItem<Magnet>().Should().BeFalse(
                 "the carried bar should be dropped, not re-bound to a noun in the destination room");
         }
+
+        /// <summary>
+        /// Same as <see cref="RebindsItToNewRoomAfterMoveParser"/>, but the move that clobbers the
+        /// resolver's context is a "go to &lt;named room&gt;" rather than a compass direction.
+        /// </summary>
+        private sealed class RebindsItAfterGoToParser(string decoyNoun)
+            : TestParser(new PlanetfallGlobalCommandFactory(), "Planetfall")
+        {
+            public override Task<string?> ResolvePronounsAsync(string input, string? lastInput, string? lastResponse)
+            {
+                if (Regex.IsMatch(input, @"\bit\b", RegexOptions.IgnoreCase)
+                    && (lastInput ?? string.Empty).Trim().StartsWith("go to ", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Task.FromResult<string?>(
+                        Regex.Replace(input, @"\bit\b", decoyNoun, RegexOptions.IgnoreCase));
+                }
+
+                return base.ResolvePronounsAsync(input, lastInput, lastResponse);
+            }
+        }
+
+        [Test]
+        public async Task DropIt_AfterGoToNamedRoomWithCarriedBar_StillDropsTheCarriedItem()
+        {
+            // The #275 guard used to recognise a move only when LastInput was a compass direction, so
+            // a move by name ("go to the machine shop") let the AI resolver re-bind "it" to the new room.
+            var parser = new RebindsItAfterGoToParser("gangway");
+            var target = GetTarget(parser);
+
+            var toolRoom = StartHere<ToolRoom>();
+            var magnet = GetItem<Magnet>();
+            toolRoom.ItemPlacedHere(magnet);
+
+            await target.GetResponse("take bar");
+            await target.GetResponse("examine it"); // sets LastNoun = "bar"
+            await target.GetResponse("go to the machine shop");
+            Context.CurrentLocation.Should().BeOfType<MachineShop>("the goto should have moved the player");
+
+            var response = await target.GetResponse("drop it");
+
+            response.Should().Contain("Dropped",
+                "'it' still refers to the carried bar after a move by name, not only a compass move");
+            Context.HasItem<Magnet>().Should().BeFalse(
+                "the carried bar should be dropped, not re-bound to a noun in the destination room");
+        }
+
+        [Test]
+        public async Task DropIt_AfterGoToThenSystemCommand_StillDropsTheCarriedItem()
+        {
+            // A system command between the move and "drop it" doesn't change room or LastInput, so it
+            // must not make the engine forget that the last real command was a move.
+            var parser = new RebindsItAfterGoToParser("gangway");
+            var target = GetTarget(parser);
+
+            var toolRoom = StartHere<ToolRoom>();
+            var magnet = GetItem<Magnet>();
+            toolRoom.ItemPlacedHere(magnet);
+
+            await target.GetResponse("take bar");
+            await target.GetResponse("examine it");
+            await target.GetResponse("go to the machine shop");
+            await target.GetResponse("verbose");
+
+            var response = await target.GetResponse("drop it");
+
+            response.Should().Contain("Dropped");
+            Context.HasItem<Magnet>().Should().BeFalse();
+        }
     }
 }
