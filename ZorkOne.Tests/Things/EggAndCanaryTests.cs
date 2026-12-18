@@ -1,5 +1,6 @@
 ﻿using FluentAssertions;
 using GameEngine;
+using Moq;
 using ZorkOne.Item;
 using ZorkOne.Location;
 using ZorkOne.Location.ForestLocation;
@@ -643,5 +644,29 @@ public class EggAndCanaryTests : EngineTestsBase
         Repository.GetItem<Egg>().IsOpen.Should().BeFalse();
         Repository.GetItem<Canary>().IsDestroyed.Should().BeFalse();
         Repository.GetItem<Egg>().CurrentLocation.Should().BeOfType<ForestPath>();
+    }
+
+    [Test]
+    public async Task Should_RefuseAndLeaveTheEggIntact_When_SmashingTheHeldEggWithNoTool()
+    {
+        // EGG-OBJECT (zork1/1actions.zil:2920-2925): MUNG with no tool answers "You have neither the
+        // tools nor the expertise." and the egg is untouched. Left unhandled, the verb fell through to
+        // the agentic narrator (issue #136), which may DESTROY a fragile held egg and the canary with it.
+        var target = GetTarget();
+        target.Context.CurrentLocation = Repository.GetLocation<ForestPath>();
+        target.Context.ItemPlacedHere(Repository.GetItem<Egg>());
+        AgenticActionParser
+            .Setup(s => s.Resolve(It.IsAny<Model.AIParsing.AgenticActionRequest>()))
+            .ReturnsAsync(new Model.AIParsing.AgenticActionResult("It shatters into a thousand jewels.",
+                [new Model.AIParsing.AgenticToolCall(Model.AIParsing.AgenticTool.Destroy, "egg")]));
+
+        var response = await target.GetResponse("smash egg");
+        Console.WriteLine(response);
+
+        response.Should().Contain("You have neither the tools nor the expertise.");
+        target.Context.Items.Should().Contain(Repository.GetItem<Egg>());
+        Repository.GetItem<Egg>().IsDestroyed.Should().BeFalse();
+        Repository.GetItem<Canary>().IsDestroyed.Should().BeFalse();
+        AgenticActionParser.Verify(s => s.Resolve(It.IsAny<Model.AIParsing.AgenticActionRequest>()), Times.Never);
     }
 }

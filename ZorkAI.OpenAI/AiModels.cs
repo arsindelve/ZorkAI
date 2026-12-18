@@ -30,6 +30,12 @@ public static class AiModels
     /// <summary>Splits "take the lamp and the sword" style commands into their items.</summary>
     public const string TakeAndDropParser = "gpt-5.4-mini";
 
+    /// <summary>
+    ///     The agentic fall-through narrator (issue #136): decides whether an unhandled action on a held
+    ///     item drops or destroys it.
+    /// </summary>
+    public const string AgenticNarrator = "gpt-5.4-mini";
+
     /// <summary>Rewrites "take it" into "take lamp" from the recent transcript.</summary>
     public const string PronounResolver = "gpt-5.4-mini";
 
@@ -52,6 +58,7 @@ public static class AiModels
         ["narrator"] = Narrator,
         ["command parser"] = CommandParser,
         ["take/drop list parser"] = TakeAndDropParser,
+        ["agentic narrator"] = AgenticNarrator,
         ["pronoun resolver"] = PronounResolver,
         ["companion speech"] = CompanionSpeech,
         ["hint oracle"] = HintOracle

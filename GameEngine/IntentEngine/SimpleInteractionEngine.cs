@@ -80,8 +80,25 @@ internal class SimpleInteractionEngine(IItemProcessorFactory itemProcessorFactor
         // it has no meaning in the story. I.E: push the sword...that will accomplish nothing.
         if (contextInteraction is NoVerbMatchInteractionResult noVerbContext)
         {
+            // Issue #136 Hook A: before settling for flavor text, give the agentic narrator a chance
+            // to resolve an unhandled action on a HELD item into a real DROP/DESTROY state change
+            // ("throw the leaflet in the air", "tear up the leaflet"). Room items (the location
+            // branch above) deliberately stay narration-only. Only a real state change keeps the
+            // default Handled terminal path (issue #578); a narration-only or all-refused reply is
+            // still the NoMatchingVerbForNounInInventory deflection.
+            var agentic = await AgenticActionHandler.TryResolveAgenticAction(
+                simpleInteraction.OriginalInput ?? $"{simpleInteraction.Verb} {simpleInteraction.Noun}",
+                noVerbContext.Noun, context, itemProcessorFactory, generationClient, contextInteraction);
+            if (agentic is not null)
+            {
+                if (!agentic.StateChanged)
+                    TerminalPath = TurnTerminalPath.NoMatchingVerbForNounInInventory;
+                return (agentic.ResultObject, agentic.ResultMessage);
+            }
+
             TerminalPath = TurnTerminalPath.NoMatchingVerbForNounInInventory;
-            return (contextInteraction, await GetGeneratedNoMatchingVerbResponse(noVerbContext.Noun, noVerbContext.Verb,
+            return (contextInteraction, await GetGeneratedNoMatchingVerbResponse(noVerbContext.Noun,
+                noVerbContext.Verb,
                 generationClient,
                 context));
         }

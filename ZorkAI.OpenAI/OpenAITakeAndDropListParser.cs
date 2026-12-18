@@ -33,31 +33,9 @@ public class OpenAITakeAndDropListParser : OpenAIClientBase, IAITakeAndAndDropPa
     {
         var prompt = string.Format(promptName, formatStringOne, formatStringTwo);
 
-        var messages = new List<ChatMessage>
-        {
-            new SystemChatMessage(prompt)
-        };
-
-        var options = new ChatCompletionOptions
-        {
-            Temperature = 0f,
-            ResponseFormat = ChatResponseFormat.CreateJsonObjectFormat()
-        };
-
-        string response;
-        try
-        {
-            response = await Client!.CompleteChatAsync(messages, options);
-        }
-        catch (Exception ex)
-        {
-            // Some self-hosted OpenAI-compatible servers (issue #383) reject the JSON response
-            // format. Retry once without it; ParseItems below tolerates the free-form output.
-            Logger?.LogDebug(ex, "JSON response format rejected; retrying without it.");
-            response = await Client!.CompleteChatAsync(messages, new ChatCompletionOptions { Temperature = 0f });
-        }
-
-        return ParseItems(response);
+        // Shared JSON-mode plumbing (issue #383 format-rejection retry, fence-tolerant parsing).
+        var result = await CompleteJsonChatAsync<ItemsResponse>(prompt);
+        return result?.Items ?? [];
     }
 
     /// <summary>

@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Logging;
+using System.ClientModel;
+using Newtonsoft.Json;
 using OpenAI.Chat;
 
 namespace ZorkAI.OpenAI;
@@ -112,4 +114,76 @@ public abstract class OpenAIClientBase
             new OpenAIChatCompletionClient(_settings!.CreateClient(modelName)), GetType().Name, modelName,
             () => Logger);
     }
+
+    /// <summary>
+    ///     Shared plumbing for JSON-mode parser calls: send a single system prompt, ask for a JSON
+    ///     object reply, and deserialize it to <typeparamref name="T" />. Tolerant of self-hosted
+    ///     OpenAI-compatible servers (issue #383) the same way <see cref="OpenAITakeAndDropListParser" />
+    ///     is: if the endpoint rejects the JSON response format it retries once without it, and the
+    ///     reply is run through <see cref="LlmJson.ExtractJsonObject" /> to strip code fences/chatter
+    ///     before parsing. Returns null when there is no usable object - callers treat that as "no
+    ///     answer" and fall back.
+    ///     <para>
+    ///     Only a request the endpoint REJECTED (HTTP 400/422) is retried. A timeout, an outage or a
+    ///     5xx is not a format problem; retrying it would only double the wait before the caller's
+    ///     fallback. <paramref name="timeout" /> caps each call for callers that sit in front of
+    ///     another AI call and must fail fast (the agentic narrator, issue #136).
+    ///     </para>
+    /// </summary>
+    protected async Task<T?> CompleteJsonChatAsync<T>(string prompt, float temperature = 0f,
+        TimeSpan? timeout = null) where T : class
+    {
+        var messages = new List<ChatMessage>
+        {
+            new SystemChatMessage(prompt)
+        };
+
+        var options = new ChatCompletionOptions
+        {
+            Temperature = temperature,
+            ResponseFormat = ChatResponseFormat.CreateJsonObjectFormat()
+        };
+
+        string? response;
+        try
+        {
+            response = await WithTimeout(Client!.CompleteChatAsync(messages, options), timeout);
+        }
+        catch (Exception ex) when (IsResponseFormatRejection(ex))
+        {
+            // Some self-hosted OpenAI-compatible servers (issue #383) reject the JSON response
+            // format. Retry once without it; ExtractJsonObject below tolerates the free-form output.
+            Logger?.LogDebug(ex, "JSON response format rejected; retrying without it.");
+            response = await WithTimeout(
+                Client!.CompleteChatAsync(messages, new ChatCompletionOptions { Temperature = temperature }),
+                timeout);
+        }
+
+        // An empty reply is "no answer", never a crash.
+        if (string.IsNullOrWhiteSpace(response))
+            return null;
+
+        var json = LlmJson.ExtractJsonObject(response);
+        if (json is null)
+            return null;
+
+        try
+        {
+            return JsonConvert.DeserializeObject<T>(json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     True only for an endpoint that refused the request itself (the JSON response format, on some
+    ///     self-hosted servers). Timeouts, outages and server errors are not retried.
+    /// </summary>
+    private static bool IsResponseFormatRejection(Exception ex) =>
+        ex is ClientResultException { Status: 400 or 422 };
+
+    private static Task<string> WithTimeout(Task<string> call, TimeSpan? timeout) =>
+        timeout is { } limit ? call.WaitAsync(limit) : call;
 }

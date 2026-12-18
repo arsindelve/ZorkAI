@@ -257,6 +257,89 @@ public class OpenAIParsingBehaviorTests
     }
 }
 
+/// <summary>
+///     Issue #136's agentic narrator parser, driven through a stub client: the safety filtering of
+///     the model's tool calls must hold without credentials or network.
+/// </summary>
+[TestFixture]
+public class OpenAIAgenticActionParserBehaviorTests
+{
+    private static readonly Model.AIParsing.AgenticActionRequest Request =
+        new("tear up the leaflet", "You are carrying:\n  A leaflet", "West of House", "You narrate Zork.",
+            [("look", "West of House", false)]);
+
+    private static Mock<IChatCompletionClient> Returning(string? response)
+    {
+        var completion = new Mock<IChatCompletionClient>();
+        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
+                It.IsAny<ChatCompletionOptions>()))
+            .ReturnsAsync(response!);
+        return completion;
+    }
+
+    [Test]
+    public async Task Should_KeepOnlyKnownToolsWithTargets_When_TheModelReturnsJunkCalls()
+    {
+        var target = new OpenAIAgenticActionParser(null, Returning(
+            "{\"narration\":\"Confetti.\",\"tool_calls\":[null,{\"tool\":\"burn\",\"target\":\"leaflet\"}," +
+            "{\"tool\":\"destroy\",\"target\":\" \"},{\"tool\":\"Destroy\",\"target\":\"leaflet\"}]}").Object);
+
+        var result = await target.Resolve(Request);
+
+        result.Narration.Should().Be("Confetti.");
+        result.ToolCalls.Should().ContainSingle()
+            .Which.Should().Be(new Model.AIParsing.AgenticToolCall(Model.AIParsing.AgenticTool.Destroy, "leaflet"));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("not json at all")]
+    [TestCase("{\"tool_calls\": \"nope\"}")]
+    public async Task Should_ReturnNoNarrationAndNoTools_When_TheReplyIsUnusable(string? reply)
+    {
+        var target = new OpenAIAgenticActionParser(null, Returning(reply).Object);
+
+        var result = await target.Resolve(Request);
+
+        result.Narration.Should().BeEmpty();
+        result.ToolCalls.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task Should_GiveTheModelTheGamesVoiceAndRecentTurns_When_BuildingThePrompt()
+    {
+        IReadOnlyList<ChatMessage>? messages = null;
+        var completion = Returning("{\"narration\":\"No.\",\"tool_calls\":[]}");
+        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
+                It.IsAny<ChatCompletionOptions>()))
+            .Callback<IReadOnlyList<ChatMessage>, ChatCompletionOptions>((m, _) => messages = m)
+            .ReturnsAsync("{\"narration\":\"No.\",\"tool_calls\":[]}");
+        var target = new OpenAIAgenticActionParser(null, completion.Object);
+
+        await target.Resolve(Request);
+
+        messages![0].Content[0].Text.Should().Contain("You narrate Zork.")
+            .And.Contain("Input: look. Output: West of House")
+            .And.Contain("tear up the leaflet");
+    }
+
+    [Test]
+    public async Task Should_NotRetry_When_TheCallFailsForAReasonOtherThanTheResponseFormat()
+    {
+        var completion = new Mock<IChatCompletionClient>();
+        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
+                It.IsAny<ChatCompletionOptions>()))
+            .ThrowsAsync(new TimeoutException("hung"));
+        var target = new OpenAIAgenticActionParser(Mock.Of<ILogger>(), completion.Object);
+
+        var act = () => target.Resolve(Request);
+
+        await act.Should().ThrowAsync<TimeoutException>();
+        completion.Verify(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
+            It.IsAny<ChatCompletionOptions>()), Times.Once);
+    }
+}
+
 [TestFixture]
 public class OpenAiHintOracleBehaviorTests
 {
