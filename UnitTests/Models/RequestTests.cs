@@ -356,6 +356,17 @@ public class RequestTests
     }
 
     [Test]
+    public void CommandHasNoEffectOperationRequest_Should_PointRecallAtThePlayersOwnWords_When_AskedWhatThePlayerDid()
+    {
+        // Live run, five-turn history: "hum Marmalade Sunrise", the game replied "You hum a few off-key
+        // bars...", and "what did I hum earlier?" came back as "a few off-key bars" in 2 of 3 runs - the
+        // game's description of the act, not the tune the player named.
+        var request = new CommandHasNoEffectOperationRequest(Brig, "what did I hum earlier?", Limerick);
+
+        request.UserMessage.Should().Contain("the player's own words");
+    }
+
+    [Test]
     public void CommandHasNoEffectOperationRequest_Should_IncludeTheGamesLastReply_When_ThereIsOne()
     {
         var request = new CommandHasNoEffectOperationRequest(Brig, "no", Limerick);

@@ -153,6 +153,20 @@ public class ChatGPTClientBehaviorTests
     }
 
     [Test]
+    public async Task GenerateNarration_Should_StripMarkdownEmphasis_When_TheModelBoldsOrItalicizesAnAnswer()
+    {
+        // Issue #609's live run: once the narrator answered from the recent turns, about one reply in six
+        // bolded or italicized the answer ("It was **4524**", "the *Feinstein*"). No client renders
+        // markdown, so the player saw the asterisks.
+        var completion = CompletionReturning("It was **4524**. Even the *Feinstein* is impressed, Ensign 7*3.");
+        var target = new ChatGPTClient(null, completion.Object);
+
+        var result = await target.GenerateNarration(new EmptyRequest(), string.Empty);
+
+        result.Should().Be("It was 4524. Even the Feinstein is impressed, Ensign 7*3.");
+    }
+
+    [Test]
     public async Task GenerateCompanionSpeech_WhenCompanionFails_FallsBackAndNormalizesQuotes()
     {
         var narrator = CompletionReturning("“Careful,” Floyd says.");
@@ -186,6 +200,18 @@ public class ChatGPTClientBehaviorTests
     {
         ChatGPTClient.NormalizeQuotes("Floyd’s gears feel creaky.")
             .Should().Be("Floyd's gears feel creaky.");
+    }
+
+    // Replies seen in issue #609's live run, plus asterisks that are not markup.
+    [TestCase("It was **4524**.", "It was 4524.")]
+    [TestCase("Earlier, you hummed **\"marmalade sunrise.\"** A stirring performance.",
+        "Earlier, you hummed \"marmalade sunrise.\" A stirring performance.")]
+    [TestCase("for the corridors of the *Feinstein*, if not", "for the corridors of the Feinstein, if not")]
+    [TestCase("Rank: Ensign 7*3 * 2.", "Rank: Ensign 7*3 * 2.")]
+    [TestCase("No markup here.", "No markup here.")]
+    public void StripMarkdownEmphasis_KeepsTheWordsAndDropsTheMarkers(string input, string expected)
+    {
+        ChatGPTClient.StripMarkdownEmphasis(input).Should().Be(expected);
     }
 
     [Test]

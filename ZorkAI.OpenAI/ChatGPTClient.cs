@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using CloudWatch;
 using CloudWatch.Model;
 using Microsoft.Extensions.Logging;
@@ -86,7 +87,7 @@ public class ChatGPTClient : OpenAIClientBase, IGenerationClient
             return "The narrator is silent. ";
 
         // gpt-5.4 writes typographic quotes now and then; gpt-4o, the narrator before it, did not.
-        responseContent = NormalizeQuotes(responseContent);
+        responseContent = StripMarkdownEmphasis(NormalizeQuotes(responseContent));
 
         OnGenerate?.Invoke();
         Log(request, responseContent, SystemPrompt + systemPromptAddendum);
@@ -182,4 +183,22 @@ public class ChatGPTClient : OpenAIClientBase, IGenerationClient
     /// </summary>
     public static string NormalizeQuotes(string text) =>
         text.Replace('“', '"').Replace('”', '"').Replace('‘', '\'').Replace('’', '\'');
+
+    /// <summary>
+    ///     Removes markdown bold and italic markers (<c>**x**</c>, <c>*x*</c>) and keeps the words. No client
+    ///     renders markdown, so the player would see the asterisks. Answering from the recent turns (issue
+    ///     #609) made the narrator emphasize the answer ("It was **4524**") in about one reply in six. A lone
+    ///     asterisk, as in "7*3", is left alone. Pure function, unit-tested.
+    /// </summary>
+    public static string StripMarkdownEmphasis(string text)
+    {
+        text = BoldMarkup.Replace(text, "$1");
+        return ItalicMarkup.Replace(text, "$1");
+    }
+
+    private static readonly Regex BoldMarkup = new(@"\*\*(\S(?:.*?\S)?)\*\*", RegexOptions.Compiled);
+
+    // An opening "*" not preceded by a word character and a closing "*" not followed by one, with no
+    // space just inside either, so "7*3" and "a * b" survive.
+    private static readonly Regex ItalicMarkup = new(@"(?<![\w*])\*(\S(?:[^*]*?\S)?)\*(?![\w*])", RegexOptions.Compiled);
 }

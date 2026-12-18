@@ -32,8 +32,9 @@ public abstract class Request
         "the game just asked (for example \"yes\" or \"no\", or one of the choices it offered), respond to it " +
         "as that answer, in the context of the question. If it asks about or refers to something from the " +
         "game's recent turns (anything the player typed, the game printed, or you said), answer from those " +
-        "turns, and repeat it exactly when asked to. Never claim that something in the recent turns did not " +
-        "happen or cannot be found. ";
+        "turns, and repeat it exactly when asked to. When it asks what the player did or said, answer with " +
+        "the player's own words from those turns, not only the game's description of it. Never claim that " +
+        "something in the recent turns did not happen or cannot be found. ";
 
     /// <summary>
     /// Low creativity for deflection responses, so they don't embellish with invented detail.
