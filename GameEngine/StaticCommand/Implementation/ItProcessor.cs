@@ -118,6 +118,13 @@ internal class ItProcessor : IStatefulProcessor
         return Resolved(Regex.Replace(input, @"\bit\b", lastNoun, RegexOptions.IgnoreCase));
     }
 
+    /// <summary>
+    ///     Asks which object the command's "it" or "them" means because the pronoun resolver could not tell
+    ///     (issue #612), rather than because there is no last noun: the same question, answered the same way.
+    /// </summary>
+    public (bool, string) AskWhich(string input) =>
+        DidWeUseItOrThem(input) ? AskForClarification(input) : (false, input);
+
     private static List<string> ItemsStillInScope(string input, IContext context)
     {
         // Dropping requires the item in hand, so scope "them" to carried items for a drop. Uses the

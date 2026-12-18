@@ -1,10 +1,12 @@
 using ZorkAI.Jev;
 
-namespace IntegrationTests.Pronouns;
+namespace GameEngine.Pronouns;
 
 /// <summary>
-///     The two-call pronoun design for issue #612, as measured on real player input. It is the reference the corpus
-///     was scored against, not engine code. For each pronoun:
+///     Decides what each pronoun in a command stands for (issue #612), with two Jev questions per pronoun. Measured
+///     on 1,753 real production pronouns before it was built in: it named an object for about 870 of them and was
+///     wrong on 10 to 12, where the free-text GPT resolver it replaces put a wrong object into 12% of all pronouns.
+///     The corpus in <c>IntegrationTests/Pronouns</c> is its regression gate. For each pronoun:
 ///     <list type="number">
 ///         <item>
 ///             Rules first. "this mailbox": a demonstrative before a noun is left alone. Nothing in scope (after
@@ -24,11 +26,19 @@ namespace IntegrationTests.Pronouns;
 ///             the clause names nothing; otherwise the word is left as typed.
 ///         </item>
 ///     </list>
-///     The gate and the choice go to Jev in parallel, so the two calls cost one round trip.
+///     The questions go to Jev in parallel, so the two calls cost one round trip. There is deliberately no
+///     verb-fit step ("close it" can't mean the leaflet): every way of adding one was measured on the corpus and
+///     cost more real answers than it fixed; see the corpus README.
 /// </summary>
-public sealed class JevTwoCallResolver(IJevClient jev, string model = JevTwoCallResolver.Model) : IPronounCorpusResolver
+/// <param name="jev">The shared Jev client.</param>
+/// <param name="feature">Names the caller in Jev failure reports.</param>
+/// <param name="model">The Jev model; the thresholds were tuned on <see cref="Model" />.</param>
+public sealed class JevPronounResolver(IJevClient jev, string feature = JevPronounResolver.Feature,
+    string model = JevPronounResolver.Model)
 {
-    /// <summary>The model the thresholds were tuned on.</summary>
+    public const string Feature = "pronoun-resolver";
+
+    /// <summary>The model the thresholds were tuned on. Move it only after rerunning the pronoun corpus.</summary>
     public const string Model = "jev-1.16.0";
 
     /// <summary>The choice must be at least this sure to name an object (tuned on the dev half of the players).</summary>
@@ -66,10 +76,15 @@ public sealed class JevTwoCallResolver(IJevClient jev, string model = JevTwoCall
 
     public string Name => $"jev-two-call ({model})";
 
-    public async Task<IReadOnlyList<SlotResolution>> ResolveAsync(PronounCase c, CancellationToken cancellationToken)
+    /// <summary>
+    ///     One answer per pronoun in the command, in <see cref="PronounSlots.Find" /> order; empty when there is
+    ///     none. Null when Jev gave no answer (no key, an error, a timeout): the caller falls back.
+    /// </summary>
+    public async Task<IReadOnlyList<SlotResolution>?> ResolveAsync(PronounQuery query,
+        CancellationToken cancellationToken = default)
     {
-        var found = PronounSlots.Find(c.Command);
-        var plans = found.Select(s => Plan(c, s)).ToList();
+        var found = PronounSlots.Find(query.Command);
+        var plans = found.Select(s => Plan(query, s)).ToList();
 
         var choice = new Dictionary<string, JevQuestion>();
         var gate = new Dictionary<string, JevQuestion>();
@@ -80,7 +95,7 @@ public sealed class JevTwoCallResolver(IJevClient jev, string model = JevTwoCall
                 continue;
 
             var s = found[k];
-            var marked = PronounSlots.Marked(c.Command, s);
+            var marked = PronounSlots.Marked(query.Command, s);
             var options = plans[k].Offered.ToDictionary(o => o.Id, o => o.Description);
             options[NotAReference] = NotAReferenceDescription;
             options[Unclear] = UnclearDescription;
@@ -101,43 +116,51 @@ public sealed class JevTwoCallResolver(IJevClient jev, string model = JevTwoCall
                         $"'{s.Word}' does not refer to the {o.Name}, or does not refer to anything");
         }
 
-        var state = State(c);
+        var state = State(query);
         var choiceTask = Ask(choice, state, cancellationToken);
         var gateTask = Ask(gate, state, cancellationToken);
         var setTask = Ask(sets, state, cancellationToken);
         await Task.WhenAll(choiceTask, gateTask, setTask);
 
-        return found.Select((s, k) => plans[k].Rule ?? Decide(c, s, plans[k].Offered,
-            choiceTask.Result?.GetValueOrDefault($"s{k}"),
-            gateTask.Result?.GetValueOrDefault($"s{k}"),
-            setTask.Result is { } a && PronounSlots.Plural.Contains(s.Word)
-                ? plans[k].Offered.ToDictionary(o => o.Id, o => a.GetValueOrDefault($"s{k}__{o.Id}")?.Noul)
+        // Half an answer is no answer: deciding on the choice without the gate would undo the gate.
+        if (choiceTask.Result is not { } choices || gateTask.Result is not { } gates || setTask.Result is not { } yesNo)
+            return null;
+
+        return found.Select((s, k) => plans[k].Rule ?? Decide(query, s, plans[k].Offered,
+            choices.GetValueOrDefault($"s{k}"),
+            gates.GetValueOrDefault($"s{k}"),
+            PronounSlots.Plural.Contains(s.Word)
+                ? plans[k].Offered.ToDictionary(o => o.Id, o => yesNo.GetValueOrDefault($"s{k}__{o.Id}")?.Noul)
                 : null)).ToList();
     }
 
     /// <summary>The candidates Jev is offered for one word, or the rule that settles it without Jev.</summary>
-    private static (SlotResolution? Rule, IReadOnlyList<PronounCandidate> Offered) Plan(PronounCase c, FoundSlot s)
+    private static (SlotResolution? Rule, IReadOnlyList<PronounCandidate> Offered) Plan(PronounQuery query,
+        FoundPronoun s)
     {
         if (PronounSlots.Demonstratives.Contains(s.Word))
         {
-            var next = PronounSlots.WordsAfter(c.Command, s);
-            foreach (var noun in c.Candidates.SelectMany(o => o.Nouns))
+            var next = PronounSlots.WordsAfter(query.Command, s);
+            foreach (var noun in query.Candidates.SelectMany(o => o.Nouns))
             {
                 var nw = noun.ToLowerInvariant().Split(' ');
                 if (next.Take(nw.Length).SequenceEqual(nw) || (nw.Length > 1 && next.Take(1).SequenceEqual(nw.Take(1))))
-                    return (SlotResolution.Leave($"rule: determiner ('{s.Word} {string.Join(' ', next.Take(nw.Length))}')"), []);
+                    return (SlotResolution.Leave(
+                        $"rule: determiner ('{s.Word} {string.Join(' ', next.Take(nw.Length))}')"), []);
             }
         }
 
-        var clause = PronounSlots.ClauseOf(c.Command, s);
-        var offered = c.Candidates
+        var clause = PronounSlots.ClauseOf(query.Command, s);
+        var offered = query.Candidates
             .Where(o => !PronounSlots.Personal.Contains(s.Word) || o.Animate)
             .Where(o => !PronounSlots.Names(clause, o))
             .ToList();
-        return offered.Count == 0 ? (SlotResolution.Leave("rule: nothing in scope to refer to"), offered) : (null, offered);
+        return offered.Count == 0
+            ? (SlotResolution.Leave("rule: nothing in scope to refer to"), offered)
+            : (null, offered);
     }
 
-    private static SlotResolution Decide(PronounCase c, FoundSlot s, IReadOnlyList<PronounCandidate> offered,
+    private static SlotResolution Decide(PronounQuery query, FoundPronoun s, IReadOnlyList<PronounCandidate> offered,
         JevAnswer? choice, JevAnswer? gate, IReadOnlyDictionary<string, double?>? set)
     {
         if (choice?.Choice is null)
@@ -147,14 +170,16 @@ public sealed class JevTwoCallResolver(IJevClient jev, string model = JevTwoCall
         if (answer.Kind == ResolutionKind.Leave)
             return answer;
 
-        var gameThing = gate is null ? (double?)null
+        var gameThing = gate is null
+            ? (double?)null
             : gate.Probabilities?.GetValueOrDefault(GameThing) ?? (gate.Choice == GameThing ? gate.Confidence : 0);
         if (gameThing is null || gameThing < GateThreshold)
             return SlotResolution.Leave($"gate: not a game thing ({gameThing:0.00}); the choice said {answer.Value}");
 
         if (answer.Kind == ResolutionKind.Ask)
         {
-            var clauseNamesObject = c.Candidates.Any(o => PronounSlots.Names(PronounSlots.ClauseOf(c.Command, s), o));
+            var clauseNamesObject =
+                query.Candidates.Any(o => PronounSlots.Names(PronounSlots.ClauseOf(query.Command, s), o));
             if (s.Word is not ("it" or "them") || clauseNamesObject || !leaned)
                 return SlotResolution.Leave($"{answer.Why}; not worth asking");
         }
@@ -163,8 +188,9 @@ public sealed class JevTwoCallResolver(IJevClient jev, string model = JevTwoCall
     }
 
     /// <summary>The object (or set) the choice names, or why it names none; and whether Jev leaned to an object.</summary>
-    private static (SlotResolution Answer, bool Leaned) Choose(FoundSlot s, IReadOnlyList<PronounCandidate> offered,
-        string choice, double confidence, IReadOnlyDictionary<string, double?>? set)
+    private static (SlotResolution Answer, bool Leaned) Choose(FoundPronoun s,
+        IReadOnlyList<PronounCandidate> offered, string choice, double confidence,
+        IReadOnlyDictionary<string, double?>? set)
     {
         var why = $"jev: {choice} {confidence:0.00}";
         var noObject = choice is NotAReference or Unclear;
@@ -180,20 +206,21 @@ public sealed class JevTwoCallResolver(IJevClient jev, string model = JevTwoCall
             return (SlotResolution.Ask("jev yes/no: no object"), true);
         if (chosen.Count == 1 && !offered.Single(o => o.Id == chosen[0]).Plural)
             return (SlotResolution.Leave($"rule: '{s.Word}' needs a plural ({chosen[0]} is singular)"), true);
-        return (SlotResolution.Of(chosen, "jev yes/no: " + string.Join(", ", chosen.Select(o => $"{o} {set[o]:0.00}"))), true);
+        return (SlotResolution.Of(chosen, "jev yes/no: " + string.Join(", ", chosen.Select(o => $"{o} {set[o]:0.00}"))),
+            true);
     }
 
-    private static Dictionary<string, string?> State(PronounCase c) => new()
+    private static Dictionary<string, string?> State(PronounQuery query) => new()
     {
-        ["previous_command"] = string.IsNullOrEmpty(c.PreviousCommand) ? null : c.PreviousCommand,
-        ["game_response"] = string.IsNullOrEmpty(c.PreviousResponse) ? null : c.PreviousResponse,
-        ["command"] = c.Command,
-        ["last_thing_acted_on"] = c.Candidates.FirstOrDefault(o => o.Id == c.LastActedOn)?.Description
+        ["previous_command"] = string.IsNullOrEmpty(query.PreviousCommand) ? null : query.PreviousCommand,
+        ["game_response"] = string.IsNullOrEmpty(query.PreviousResponse) ? null : query.PreviousResponse,
+        ["command"] = query.Command,
+        ["last_thing_acted_on"] = query.Candidates.FirstOrDefault(o => o.Id == query.LastActedOn)?.Description
     };
 
     private async Task<IReadOnlyDictionary<string, JevAnswer>?> Ask(Dictionary<string, JevQuestion> questions,
         object state, CancellationToken cancellationToken) =>
         questions.Count == 0
             ? new Dictionary<string, JevAnswer>()
-            : await jev.AskAsync("pronoun-corpus", state, questions, model, cancellationToken);
+            : await jev.AskAsync(feature, state, questions, model, cancellationToken);
 }

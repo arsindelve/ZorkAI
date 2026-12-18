@@ -14,10 +14,11 @@ command.
 
 - `PronounCorpusIntegrityTests` (runs in CI, no network): every case loads, every pronoun is where
   `PronounSlots.Find` puts it, every answer names a candidate, and the grading rules hold.
-  `JevTwoCallResolverRuleTests` checks the reference design's rules with made-up Jev answers.
-- `PronounCorpusJevTests` (`[Explicit]`, needs `TYPESAFE_API_KEY`): runs every case through
-  `JevTwoCallResolver`, one test per case plus a `Summary` that prints a table by category and writes every
-  answer to `pronoun-corpus.<resolver>.tsv` in the test work directory.
+- `PronounCorpusJevTests` (`[Explicit]`, needs `TYPESAFE_API_KEY`): runs every case through the engine's own
+  resolver, `GameEngine.Pronouns.JevPronounResolver` (via `EngineJevResolver`), one test per case plus a
+  `Summary` that prints a table by category and writes every answer to `pronoun-corpus.<resolver>.tsv` in the
+  test work directory. The resolver's rules are unit-tested with made-up Jev answers in
+  `UnitTests/Pronouns/JevPronounResolverTests`.
 
 ```
 TYPESAFE_API_KEY=... dotnet test IntegrationTests --filter "TestCategory=PronounCorpus"
@@ -45,22 +46,24 @@ will do.
 
 ### Known failures
 
-`Corpus/known-failures.jev-two-call.tsv` lists the slots the reference design gets wrong today, one per line
+`Corpus/known-failures.jev-two-call.tsv` lists the slots the engine's resolver gets wrong today, one per line
 (`case id`, tab, `slot index`, then the answer it gave, for the reader). A listed failure is a warning, not a
 failure (the `dotnet test` console counts warnings as skipped), so the suite is a regression gate: any failure not in the file is red. Delete a line once it passes;
 the summary names them.
 
 Jev's confidences move a little from run to run: across three full runs, 22 of the 2,384 pronouns (0.9%) got a
 different answer at least once, all of them near a threshold. The file is the union of every baseline run and says how
-many runs each slot failed in (eight full runs so far), so a slot that failed only sometimes is listed too. A new red slot is still worth
+many runs each slot failed in (ten full runs so far: eight of the reference design the engine's resolver was
+ported from, two of the engine's resolver itself), so a slot that failed only sometimes is listed too. A new red slot is still worth
 reading: it can be one more borderline slot rather than a regression, and the per-case output shows Jev's
 confidence.
 
 ### Another resolver
 
 Implement `IPronounCorpusResolver` (one `SlotResolution` per pronoun, in `PronounSlots.Find` order) and copy
-`PronounCorpusJevTests` with that resolver and its own known-failures file. The engine's resolver gets an
-adapter like this when it is built.
+`PronounCorpusJevTests` with that resolver and its own known-failures file. `EngineJevResolver` is the
+adapter for the engine's resolver: it hands each case to `JevPronounResolver` as a `PronounQuery`, with the
+case's candidates as the scope.
 
 ## Case format
 
@@ -108,7 +111,7 @@ adapter like this when it is built.
 
 ### Why `verb-fit` fails on purpose
 
-The reference design has no verb-fit step, so it gets no `verb-fit` slot right. Three verb-fit steps were
+The engine's resolver has no verb-fit step, so it gets no `verb-fit` slot right. Three verb-fit steps were
 measured on the whole corpus, and none is worth adding:
 
 | Step | `verb-fit` harms (of 36) | Real harms fixed / added (of 10) | Real right answers lost |
@@ -155,5 +158,11 @@ Keep it that way when adding cases: G or PG only, nothing that points at a perso
   real scope, and carry no object state (open, lit, held). Some in-scope objects are missing and some
   departed ones remain. A resolver that uses the engine's own scope will see a better list than the corpus
   gives it.
+- The engine's own scope (`PronounScope`) is narrower than the corpus's: it offers the items the player can
+  reach, the room's declared scenery, and the last noun the engine handled. Much of Zork I's outdoor scenery
+  (the house, the front door, the boarded windows, the forest, the path, the trees) is not declared, so the
+  engine offers it only when it was the last noun. On the 1,346 real pronouns whose cases have such a
+  candidate, cutting the list to items only gave 549 right and 5 harmful answers, against 637 and 8 with the
+  corpus's list; adding the last noun brought it to 600 and 6.
 - Real cases are lenient, so they measure harm, not how often a resolver finds the object.
 - All real cases are Zork I. Planetfall appears only in the synthetic cases (Floyd, Blather, the robot shop).
