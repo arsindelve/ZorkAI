@@ -1,4 +1,5 @@
 using Lambda.Controllers;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Model.AIGeneration;
 using Model.AIGeneration.Requests;
@@ -441,6 +442,52 @@ public class ZorkOneControllerTests
             _mockEngine.Verify(e => e.GetResponse("look"), Times.Once);
             result.Should().NotBeNull();
             result.Response.Should().Be("You are in a room.");
+        }
+    }
+
+    [TestFixture]
+    public class NarrateMethod : ZorkOneControllerTests
+    {
+        [Test]
+        public async Task Should_ReturnBase64Audio_When_VoiceProducesAudio()
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.Synthesize("You are in a room.", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new NarrationAudio([1, 2, 3], "audio/mpeg"));
+
+            var result = await _controller.Narrate(new NarrationRequest("You are in a room."), tts.Object,
+                CancellationToken.None);
+
+            var ok = result.Should().BeOfType<OkObjectResult>().Subject;
+            var body = ok.Value.Should().BeOfType<NarrationResponse>().Subject;
+            body.Audio.Should().Be(Convert.ToBase64String([1, 2, 3]));
+            body.ContentType.Should().Be("audio/mpeg");
+        }
+
+        [Test]
+        public async Task Should_ReturnNoContent_When_NarrationUnavailable()
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((NarrationAudio?)null);
+
+            var result = await _controller.Narrate(new NarrationRequest("Taken."), tts.Object,
+                CancellationToken.None);
+
+            result.Should().BeOfType<NoContentResult>();
+        }
+
+        [Test]
+        public async Task Should_NotTouchTheEngine_When_Narrating()
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new NarrationAudio([1], "audio/mpeg"));
+
+            await _controller.Narrate(new NarrationRequest("Taken."), tts.Object, CancellationToken.None);
+
+            _mockEngine.Verify(e => e.InitializeEngine(), Times.Never);
+            _mockSessionRepository.VerifyNoOtherCalls();
         }
     }
 }

@@ -44,6 +44,7 @@ import {
     loadTranscriptMarker,
     saveTranscriptMarker,
     animationsPreference,
+    narratorVoicePreference,
 } from '@zork-ai/shared-types';
 import {TRANSCRIPT_BASE_FONT_SIZE_PX} from '../transcriptFontSize';
 
@@ -345,6 +346,26 @@ describe('User preferences', () => {
             localStorage.setItem(offByDefault.key, 'whatever');
 
             expect(offByDefault.load()).toBe(false);
+        });
+    });
+
+    describe('Narrator voice', () => {
+        test('defaults to off, so the game never starts talking unasked', () => {
+            expect(narratorVoicePreference.load()).toBe(false);
+        });
+
+        test('round-trips on and back off', () => {
+            narratorVoicePreference.save(true);
+            expect(narratorVoicePreference.load()).toBe(true);
+
+            narratorVoicePreference.save(false);
+            expect(narratorVoicePreference.load()).toBe(false);
+        });
+
+        test('junk in storage does not switch it on', () => {
+            localStorage.setItem(narratorVoicePreference.key, 'yes');
+
+            expect(narratorVoicePreference.load()).toBe(false);
         });
     });
 

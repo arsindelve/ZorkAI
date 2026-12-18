@@ -19,6 +19,7 @@ export interface GameAppContentProps {
     gameName: string;
     baseFontSizePx: number;
     hasLocationImages?: boolean;
+    hasNarratorVoice?: boolean;
     specimenCommand?: string;
     specimenRoom?: string;
     specimenBody?: string;
@@ -46,6 +47,7 @@ export default function GameAppContent({
     gameName,
     baseFontSizePx,
     hasLocationImages,
+    hasNarratorVoice,
     specimenCommand,
     specimenRoom,
     specimenBody,
@@ -136,6 +138,7 @@ export default function GameAppContent({
                 open={openDialog === DialogType.Preferences}
                 baseFontSizePx={baseFontSizePx}
                 hasLocationImages={hasLocationImages}
+                hasNarratorVoice={hasNarratorVoice}
                 specimenCommand={specimenCommand}
                 specimenRoom={specimenRoom}
                 specimenBody={specimenBody}

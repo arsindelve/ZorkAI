@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using GameEngine.Hints.Oracle;
+using GameEngine.Web;
 using Microsoft.AspNetCore.Mvc;
 using Model.AIGeneration.Requests;
 using Model.Hints;
@@ -22,6 +23,20 @@ public class PlanetfallController(
 {
     private const string SaveGameTableName = "planetfall_savegame";
     private const string SessionTableName = "planetfall_session";
+
+    /// <summary>
+    ///     Speaks a piece of game text in the narrator's voice, for the client's optional narrator-voice
+    ///     preference. See <see cref="Narration" />; 204 when there is nothing to say or narration is
+    ///     unavailable.
+    /// </summary>
+    [HttpPost]
+    [Route("narrate")]
+    public async Task<IActionResult> Narrate([FromBody] NarrationRequest request,
+        [FromServices] ITextToSpeechClient textToSpeech, CancellationToken cancellationToken)
+    {
+        var response = await Narration.Speak(textToSpeech, request, cancellationToken);
+        return response is null ? NoContent() : Ok(response);
+    }
 
     /// <summary>
     ///     Read-only hint endpoint. Loads the session's game state, runs the hint engine, and returns a

@@ -26,3 +26,11 @@ export const showLocationImagesPreference = createBooleanPreference('showLocatio
  * suppresses motion everywhere via a root-level attribute (see GameProvider).
  */
 export const animationsPreference = createBooleanPreference('animations', true);
+
+/**
+ * The narrator reads each response aloud in a game's own voice (ElevenLabs, via the game's
+ * `narrate` endpoint). The one toggle that defaults to OFF, deliberately: sound that starts
+ * unasked is an intrusion, and every spoken line costs voice credits. Only offered by games
+ * that have a narrator voice (see PreferencesModal's `hasNarratorVoice`).
+ */
+export const narratorVoicePreference = createBooleanPreference('narratorVoice', false);

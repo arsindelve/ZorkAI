@@ -86,7 +86,12 @@ export {
     showInventoryButtonPreference,
     showLocationImagesPreference,
     animationsPreference,
+    narratorVoicePreference,
 } from './preferences/toggles';
+export {Narrator, narrationText, openingDescription, withoutRoomName} from './utils/Narrator';
+export type {NarratorDeps, NarratorAudio} from './utils/Narrator';
+export {useNarratorVoice} from './utils/useNarratorVoice';
+export type {Narrate} from './utils/useNarratorVoice';
 export {useBooleanPreference} from './preferences/useBooleanPreference';
 export {createBooleanPreference} from './preferences/booleanPreference';
 export type {BooleanPreference} from './preferences/booleanPreference';

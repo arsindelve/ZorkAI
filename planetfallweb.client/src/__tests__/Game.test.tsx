@@ -1,6 +1,6 @@
 import React from 'react';
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
-import {DialogType, SessionHandler, useGameContext} from '@zork-ai/shared-types';
+import {DialogType, SessionHandler, useGameContext, useNarratorVoice} from '@zork-ai/shared-types';
 import {useMutation} from '@tanstack/react-query';
 import Game from '../Game';
 import Server from '../Server';
@@ -31,12 +31,14 @@ jest.mock('@zork-ai/shared-types', () => {
         ...actual,
         useGameContext: jest.fn(),
         SessionHandler: jest.fn(),
+        useNarratorVoice: jest.fn(),
         Mixpanel: {track: jest.fn()},
     };
 });
 
 describe('Game', () => {
     const mutate = jest.fn();
+    const narrate = jest.fn();
     const session = {
         getSessionId: jest.fn(() => ['session-1', false]),
         getClientId: jest.fn(() => 'client-1'),
@@ -84,8 +86,10 @@ describe('Game', () => {
             saveGameRequest: undefined,
             restoreGameRequest: undefined,
             deleteGameRequest: undefined,
+            narratorVoice: false,
         });
         (SessionHandler as jest.Mock).mockImplementation(() => session);
+        (useNarratorVoice as jest.Mock).mockReturnValue(narrate);
         (Server as jest.MockedClass<typeof Server>).mockImplementation(
             () => server as unknown as Server,
         );
@@ -97,6 +101,48 @@ describe('Game', () => {
         server.gameInit.mockResolvedValue(
             response('Escape Pod (A)\n  Safety webbing fills the pod.'),
         );
+    });
+
+    test('hands the narrator voice preference to the shared narrator', async () => {
+        Object.assign(context, {narratorVoice: true});
+        render(<Game />);
+        await waitFor(() => expect(server.gameInit).toHaveBeenCalled());
+
+        expect(useNarratorVoice).toHaveBeenCalledWith(expect.any(String), true);
+    });
+
+    test('narrates each response as raw text, with its room', async () => {
+        render(<Game />);
+        await waitFor(() => expect(server.gameInit).toHaveBeenCalled());
+
+        act(() => mutationOptions.onSuccess(response('You go north.')));
+
+        expect(narrate).toHaveBeenLastCalledWith('You go north.', 'Escape Pod (A)', {
+            opening: false,
+        });
+    });
+
+    test('narrates the game opening as an opening', async () => {
+        server.gameInit.mockResolvedValue(
+            response('Escape Pod (A)\n  Safety webbing fills the pod.'),
+        );
+        render(<Game />);
+
+        await waitFor(() =>
+            expect(narrate).toHaveBeenCalledWith(
+                'Escape Pod (A)\n  Safety webbing fills the pod.',
+                'Escape Pod (A)',
+                {opening: true},
+            ),
+        );
+    });
+
+    test('does not narrate the save/restore/restart markers', async () => {
+        server.gameInit.mockResolvedValue(response('<Save>'));
+        render(<Game />);
+
+        await waitFor(() => expect(context.setDialogToOpen).toHaveBeenCalledWith(DialogType.Save));
+        expect(narrate).not.toHaveBeenCalled();
     });
 
     test('loads and formats the initial game state', async () => {
