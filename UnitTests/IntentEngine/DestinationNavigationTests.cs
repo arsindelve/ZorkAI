@@ -124,4 +124,171 @@ public class DestinationNavigationTests
 
         DestinationNavigation.ResolveAllAdjacent("elevator", context).Should().HaveCount(2);
     }
+
+    // A door to declare as an exit's GatingItem.
+    private sealed class FakeDoor(params string[] nouns) : GameEngine.Item.ItemBase
+    {
+        public override string[] NounsForMatching => nouns;
+    }
+
+    private static IContext StandingIn(Dictionary<Direction, MovementParameters> exits) =>
+        Mock.Of<IContext>(c => c.CurrentLocation == new HubRoom(exits));
+
+    [TestFixture]
+    public class ExactNamesOutrankWordsInLongerNames
+    {
+        [Test]
+        public void ARoomNamedExactly_BeatsARoomWhoseNameMerelyContainsTheWord()
+        {
+            // "office" IS the Office and is only a word in "Brig Office": that's one room, not "which one?".
+            var office = new FakeRoom("Office", []);
+            var brigOffice = new FakeRoom("Brig Office", []);
+            var context = StandingIn(new()
+            {
+                { Direction.N, new MovementParameters { Location = office } },
+                { Direction.S, new MovementParameters { Location = brigOffice } }
+            });
+
+            var matches = DestinationNavigation.ResolveAllAdjacent("the office", context);
+
+            matches.Should().ContainSingle().Which.Room.Should().BeSameAs(office);
+        }
+
+        [Test]
+        public void AnExactSynonym_CountsAsExact()
+        {
+            var galley = new FakeRoom("Galley", ["kitchen"]);
+            var kitchenGarden = new FakeRoom("Kitchen Garden", []);
+            var context = StandingIn(new()
+            {
+                { Direction.N, new MovementParameters { Location = galley } },
+                { Direction.S, new MovementParameters { Location = kitchenGarden } }
+            });
+
+            DestinationNavigation.ResolveAllAdjacent("kitchen", context)
+                .Should().ContainSingle().Which.Room.Should().BeSameAs(galley);
+        }
+
+        [Test]
+        public void TwoRoomsThatOnlyContainTheWord_StillAsksWhichOne()
+        {
+            // With no exact match the ranking changes nothing: both partial matches survive.
+            var brigOffice = new FakeRoom("Brig Office", []);
+            var brigCell = new FakeRoom("Brig Cell", []);
+            var context = StandingIn(new()
+            {
+                { Direction.N, new MovementParameters { Location = brigOffice } },
+                { Direction.S, new MovementParameters { Location = brigCell } }
+            });
+
+            DestinationNavigation.ResolveAllAdjacent("brig", context).Should().HaveCount(2);
+        }
+
+        [Test]
+        public void TwoExactMatches_StillAsksWhichOne()
+        {
+            var upper = new FakeRoom("Upper Lift", ["lift"]);
+            var lower = new FakeRoom("Lower Lift", ["lift"]);
+            var context = StandingIn(new()
+            {
+                { Direction.N, new MovementParameters { Location = upper } },
+                { Direction.S, new MovementParameters { Location = lower } }
+            });
+
+            DestinationNavigation.ResolveAllAdjacent("lift", context).Should().HaveCount(2);
+        }
+
+        [Test]
+        public void AnExactMatchBehindAClosedDoor_StillBeatsAnOpenPartialMatch()
+        {
+            // The ranking runs before the "prefer what's passable" step, so a shut door answers for
+            // itself ("The door is closed.") instead of the player being walked somewhere they didn't name.
+            var office = new FakeRoom("Office", []);
+            var brigOffice = new FakeRoom("Brig Office", []);
+            var context = StandingIn(new()
+            {
+                { Direction.N, new MovementParameters { Location = office, CanGo = _ => false } },
+                { Direction.S, new MovementParameters { Location = brigOffice } }
+            });
+
+            DestinationNavigation.ResolveAllAdjacent("office", context)
+                .Should().ContainSingle().Which.Room.Should().BeSameAs(office);
+        }
+    }
+
+    [TestFixture]
+    public class ExitAliasesAndDoors
+    {
+        [Test]
+        public void TheExitsGatingItem_NamesWhereItLeads()
+        {
+            var cellar = new FakeRoom("Cellar", []);
+            var context = StandingIn(new()
+            {
+                { Direction.Down, new MovementParameters { Location = cellar, GatingItem = new FakeDoor("trap door", "door") } },
+                { Direction.N, new MovementParameters { Location = new FakeRoom("Hallway", []) } }
+            });
+
+            DestinationNavigation.ResolveAllAdjacent("trap door", context)
+                .Should().ContainSingle().Which.Room.Should().BeSameAs(cellar);
+            DestinationNavigation.ResolveAllAdjacent("door", context)
+                .Should().ContainSingle().Which.Room.Should().BeSameAs(cellar);
+        }
+
+        [Test]
+        public void ADestinationAlias_NamesThatExitsRoom()
+        {
+            var kitchen = new FakeRoom("Kitchen", []);
+            var context = StandingIn(new()
+            {
+                { Direction.W, new MovementParameters { Location = kitchen, DestinationAliases = ["house"] } },
+                { Direction.N, new MovementParameters { Location = new FakeRoom("North of House", []) } },
+                { Direction.S, new MovementParameters { Location = new FakeRoom("South of House", []) } }
+            });
+
+            DestinationNavigation.ResolveAllAdjacent("house", context)
+                .Should().ContainSingle().Which.Room.Should().BeSameAs(kitchen);
+        }
+
+        [Test]
+        public void AnAlias_IsOnlyOnTheExitThatDeclaresIt_NotOnTheRoom()
+        {
+            // The same Kitchen reached by an exit WITHOUT the alias is not called "house".
+            var kitchen = new FakeRoom("Kitchen", []);
+            var context = StandingIn(new()
+            {
+                { Direction.E, new MovementParameters { Location = kitchen } }
+            });
+
+            DestinationNavigation.ResolveAllAdjacent("house", context).Should().BeEmpty();
+        }
+
+        [Test]
+        public void TheSameDoorNounOnTwoExits_AsksWhichRoom()
+        {
+            var upper = new FakeRoom("Upper Lift", []);
+            var lower = new FakeRoom("Lower Lift", []);
+            var context = StandingIn(new()
+            {
+                { Direction.N, new MovementParameters { Location = upper, GatingItem = new FakeDoor("blue door", "door") } },
+                { Direction.S, new MovementParameters { Location = lower, GatingItem = new FakeDoor("red door", "door") } }
+            });
+
+            DestinationNavigation.ResolveAllAdjacent("door", context).Should().HaveCount(2);
+            DestinationNavigation.ResolveAllAdjacent("red door", context)
+                .Should().ContainSingle().Which.Room.Should().BeSameAs(lower);
+        }
+
+        [Test]
+        public void AnUngatedExit_GetsNothingFromSomeoneElsesDoor()
+        {
+            var cellar = new FakeRoom("Cellar", []);
+            var context = StandingIn(new()
+            {
+                { Direction.Down, new MovementParameters { Location = cellar } }
+            });
+
+            DestinationNavigation.ResolveAllAdjacent("door", context).Should().BeEmpty();
+        }
+    }
 }

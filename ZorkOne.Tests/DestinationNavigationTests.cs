@@ -165,6 +165,90 @@ public class DestinationNavigationTests : EngineTestsBase
         }
     }
 
+    /// <summary>
+    /// A door declared as an exit's GatingItem also names where that exit leads ("go to the trap door",
+    /// parsed as goto), the same as "enter trap door" via DoorReroute (#262). Pinned on Zork's other
+    /// gated exits, including one the player hasn't discovered yet.
+    /// </summary>
+    [TestFixture]
+    public class DoorsAsDestinations : EngineTestsBase
+    {
+        [Test]
+        public async Task GoToTheTrapDoor_BeforeTheRugIsMoved_DoesNotGiveAwayTheTrapDoor()
+        {
+            // The trap door's exit is on the Living Room's map from the start, so "trap door" resolves
+            // to it - but the exit's own failure message for an undiscovered door is the plain refusal,
+            // which must stay free of any hint that a trap door exists.
+            var target = GetTarget();
+            target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
+
+            var response = await target.GetResponse("go to the trap door");
+
+            target.Context.CurrentLocation.Should().BeOfType<LivingRoom>();
+            response.Should().NotContainEquivalentOf("trap door");
+        }
+
+        [Test]
+        public async Task GoToTheTrapDoor_OnceItIsOpen_GoesDownToTheCellar()
+        {
+            var target = GetTarget();
+            target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
+            await target.GetResponse("move rug");
+            await target.GetResponse("open trap door");
+
+            await target.GetResponse("go to the trap door");
+
+            target.Context.CurrentLocation.Should().BeOfType<Cellar>();
+        }
+
+        [Test]
+        public async Task GoToTheTrapDoor_FromTheCellar_WhenClosed_SaysSo()
+        {
+            var target = GetTarget();
+            target.Context.CurrentLocation = Repository.GetLocation<Cellar>();
+            Repository.GetItem<TrapDoor>().IsOpen = false;
+
+            var response = await target.GetResponse("go to the trap door");
+
+            target.Context.CurrentLocation.Should().BeOfType<Cellar>();
+            response.Should().Contain("The trap door is closed.");
+        }
+
+        [Test]
+        public void TheGrating_NamesTheWayUpToTheClearing()
+        {
+            var target = GetTarget();
+            target.Context.CurrentLocation = Repository.GetLocation<GratingRoom>();
+
+            DestinationNavigation.ResolveAllAdjacent("grate", target.Context)
+                .Should().ContainSingle().Which.Room.Should().BeOfType<Clearing>();
+        }
+
+        [Test]
+        public async Task GoToTheGrating_WhenClosed_SaysSo_AndStaysPut()
+        {
+            var target = GetTarget();
+            target.Context.CurrentLocation = Repository.GetLocation<GratingRoom>();
+
+            var response = await target.GetResponse("go to the grating");
+
+            target.Context.CurrentLocation.Should().BeOfType<GratingRoom>();
+            response.Should().Contain("The grating is closed.");
+        }
+
+        [Test]
+        public void TheWindow_FromInsideTheKitchen_NamesTheWayOut()
+        {
+            // The window gates the Kitchen's exit too, so from inside it names Behind House.
+            var target = GetTarget();
+            target.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
+            Repository.GetItem<KitchenWindow>().IsOpen = true;
+
+            DestinationNavigation.ResolveAllAdjacent("window", target.Context)
+                .Should().ContainSingle().Which.Room.Should().BeOfType<BehindHouse>();
+        }
+    }
+
     [TestFixture]
     public class GoToNamedRoom : EngineTestsBase
     {
