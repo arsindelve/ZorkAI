@@ -518,7 +518,14 @@ function Game() {
                 />
             )}
 
-            <div className="relative flex-1 min-h-0 max-h-[55vh] flex flex-row gap-3">
+            {/* flex-1/min-h-0 makes this row take every pixel between the header and the input.
+                Never give it a max-h-[NNvh] cap: it stops the transcript partway down a tall
+                window and strands empty space below the input (issue #614). The app root
+                already locks the page to h-screen, so the input stays pinned without one. */}
+            <div
+                className="relative flex-1 min-h-0 flex flex-row gap-3"
+                data-testid="transcript-row"
+            >
                 {/* Transcript column — keeps the jump pill scoped to the transcript rather
                     than spanning the hint panel too. */}
                 <div ref={transcriptColumn} className="relative flex-1 min-w-0 h-full">
