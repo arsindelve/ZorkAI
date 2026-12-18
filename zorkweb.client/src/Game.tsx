@@ -18,6 +18,7 @@ import {
     formatTranscriptMarker,
     compassScale,
     LocationImage,
+    useCompassFit,
     useNarratorVoice,
 } from '@zork-ai/shared-types';
 import config from '../config.json';
@@ -146,6 +147,8 @@ function Game() {
 
     const gameContentElement = React.useRef<HTMLDivElement & ClickableTextHandle>(null);
     const playerInputElement = React.useRef<HTMLInputElement>(null);
+    // The box the compass floats over, which is what it has to fit inside.
+    const transcriptColumn = React.useRef<HTMLDivElement>(null);
 
     const {
         setDialogToOpen,
@@ -174,6 +177,11 @@ function Game() {
     } = useGameContext();
 
     const narrate = useNarratorVoice(config.base_url, narratorVoice);
+
+    // On a short window the transcript is shorter than the compass, which would then hang
+    // out of it and over the command line. This shrinks it to fit - never past the size the
+    // player chose - and hides it when even the smallest size won't fit.
+    const compassFit = useCompassFit(transcriptColumn, compassScale(compassSize));
 
     function focusOnPlayerInput() {
         if (playerInputElement.current)
@@ -478,9 +486,11 @@ function Game() {
 
             {showCompass && !hintsOpen && (
                 <Compass
+                    ref={compassFit.compassRef}
                     onCompassClick={handleCommandClick}
                     exits={exits}
                     pingMove={pingMove}
+                    data-testid="compass"
                     className="
             hidden
             md:block
@@ -502,15 +512,20 @@ function Game() {
                             '0 4px 20px rgba(196, 154, 76, 0.18), 0 2px 10px rgba(0, 0, 0, 0.5)',
                         // Scale the whole container so the rose, its up/down controls and
                         // its padding resize together. Anchored top-right because that is
-                        // the corner it is positioned from, so it grows inward.
-                        transform: `scale(${compassScale(compassSize)})`,
+                        // the corner it is positioned from, so it grows inward. The scale is
+                        // the player's size, shrunk if the transcript is too short for it
+                        // (see compassFit above).
+                        transform: `scale(${compassFit.scale})`,
                         transformOrigin: 'top right',
+                        // Hidden this way, not unmounted, so it is still measured and comes
+                        // back when the window grows.
+                        visibility: compassFit.hidden ? 'hidden' : undefined,
                     }}
                 />
             )}
 
             <div className="relative flex-1 min-h-0 mt-2 flex flex-row gap-3">
-                <div className="relative flex-1 min-w-0 h-full">
+                <div ref={transcriptColumn} className="relative flex-1 min-w-0 h-full">
                     <ClickableText
                         ref={gameContentElement}
                         exits={exits}
