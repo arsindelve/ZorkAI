@@ -413,4 +413,57 @@ public class PronounResolutionTests : EngineTestsBase
             target.Context.HasItem<NastyKnife>().Should().BeFalse();
         }
     }
+
+    [TestFixture]
+    public class ItAfterAMoveThatIsNotACompassDirection : PronounResolutionTests
+    {
+        /// <summary>A resolver that never rewrites, so "it" is decided by the engine's own antecedent.</summary>
+        private sealed class DefersToTheEngineParser() : TestParser(new ZorkOneGlobalCommandFactory())
+        {
+            public override Task<string?> ResolvePronounsAsync(string input, string? lastInput, string? lastResponse)
+                => Task.FromResult<string?>(null);
+        }
+
+        [Test]
+        public async Task CloseIt_AfterGoingThroughTheWindow_ClosesTheWindow_NotTheCarriedLantern()
+        {
+            // A move made through an object makes that object "it", as in the original (IT is the last
+            // direct object). Before, the carried lantern stayed the antecedent and "close it" closed it.
+            var target = GetTarget(new DefersToTheEngineParser());
+            var lantern = GetItem<Lantern>();
+            target.Context.ItemPlacedHere(lantern);
+            target.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
+            var window = GetItem<KitchenWindow>();
+            window.IsOpen = true;
+
+            await target.GetResponse("examine lantern");
+            await target.GetResponse("go to the window");
+            target.Context.CurrentLocation.Should().BeOfType<Kitchen>();
+
+            target.Context.LastNoun.Should().Be("window");
+
+            await target.GetResponse("close it");
+
+            window.IsOpen.Should().BeFalse("'it' is the window the player just went through");
+        }
+
+        [Test]
+        public async Task TakeIt_AfterPrayingAtTheAltar_ForgetsTheObjectLeftInTheTemple()
+        {
+            // A room-scripted move (praying at the altar sends you to the forest) must forget antecedents
+            // left behind, exactly as a compass move does (issue #248), instead of rewriting "take it"
+            // into "take book" for a book that is still in the temple.
+            var target = GetTarget();
+            target.Context.CurrentLocation = Repository.GetLocation<Altar>();
+
+            await target.GetResponse("examine book");
+            target.Context.LastNoun.Should().Be("book");
+            await target.GetResponse("pray");
+            target.Context.CurrentLocation.Should().NotBeOfType<Altar>();
+
+            var response = await target.GetResponse("take it");
+
+            response.Should().Contain("What item are you referring to");
+        }
+    }
 }

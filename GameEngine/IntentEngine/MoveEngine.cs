@@ -47,7 +47,18 @@ public class MoveEngine : IIntentEngine
         context.LastNouns = context.LastNouns
             .Where(n => context.HasMatchingNoun(n).HasItem).ToList();
 
-        return (null, await Go(context, generationClient, movement));
+        // A move made through a named object ("go through the window") makes that object "it", as in the
+        // original, where IT is the last direct object. Resolved before moving, while it is in scope.
+        var throughObject = string.IsNullOrWhiteSpace(moveTo.Noun)
+            ? null
+            : Repository.GetItemInScope(moveTo.Noun, context);
+
+        var result = await Go(context, generationClient, movement);
+
+        if (throughObject is not null)
+            context.LastNoun = moveTo.Noun!;
+
+        return (null, result);
     }
 
     /// <summary>

@@ -269,7 +269,7 @@ All ZorkAI AWS infrastructure lives in a **dedicated AWS account (`576431164672`
 - `ZorkStack-AspNetCoreFunction-*` (Zork One Lambda)
 - `PlanetfallStack-AspNetCoreFunction-*` (Planetfall Lambda)
 - `Floyd-LangGraphFunction-...-MySimpleLambda-*` (the Floyd/companion LangGraph lambda invoked by `ChatLambda/`)
-- `planetfall-hints-*`, `ZorkReleaseNotes`
+- `ZorkReleaseNotes`
 
 **The machine's default `~/.aws` credentials point at a DIFFERENT account and do not contain these resources.** The Lambda invocation code (`ChatLambda/ChatWithCompanion.cs`, `ChatLambda/ParseConversation.cs`) calls Floyd by its bare function name, which resolves to whatever account the active credentials belong to. Running under the wrong (default) account therefore fails with:
 `Function not found: arn:aws:lambda:us-east-1:<wrong-account>:function:Floyd-...`

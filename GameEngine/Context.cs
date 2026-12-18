@@ -149,6 +149,13 @@ public abstract class Context<T> : IContext where T : IInfocomGame, new()
     /// </summary>
     public string? PendingClarificationCommand { get; set; }
 
+    // Both of these must round-trip through the saved session (not [JsonIgnore]): the web game builds a
+    // NEW engine for every request, so anything kept on the engine instead is lost between turns. A blob
+    // saved before they existed simply keeps these defaults, and the next save writes them.
+    public List<(string Input, string Output, bool WasGenerated)> RecentTurns { get; set; } = [];
+
+    public string TurnLogSessionId { get; set; } = Guid.NewGuid().ToString();
+
     public List<TItem> GetItems<TItem>()
     {
         return Items.OfType<TItem>().ToList();
@@ -160,6 +167,8 @@ public abstract class Context<T> : IContext where T : IInfocomGame, new()
     public int Score { get; set; }
 
     public string? LastInput { get; set; }
+
+    public string? LastInputLocationKey { get; set; }
     
     public string? LastResponse { get; set; }
 

@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using Model.AIGeneration;
 using Model.AIGeneration.Requests;
 using Model.Interface;
+using Model.Location;
 using Model.Movement;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
@@ -39,12 +40,11 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 {
     private readonly IItemProcessorFactory _itemProcessorFactory;
     private readonly AgainProcessor _againProcessor = new();
-    private readonly LimitedStack<(string, string, bool)> _inputOutputs = new();
     private readonly ItProcessor _itProcessor = new();
+    private const int MaxRecentTurns = 5;
     private readonly ILogger<GameEngine<TInfocomGame, TContext>>? _logger;
     private readonly IIntentParser _parser;
     private readonly ISecretsManager _secretsManager;
-    private readonly string _sessionId = Guid.NewGuid().ToString();
     private readonly Guid _turnCorrelationId = Guid.NewGuid();
     private readonly OpenAITakeAndDropListParser _openAITakeAndDropListParser;
     private readonly ConversationHandler _conversationHandler;
@@ -232,6 +232,12 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
             // or whether any of them turn out to be "free" commands (issue #354) - see TurnSequence.
             Context.RequestSequence++;
 
+            // Hand the narrator this game's recent turns BEFORE anything can generate. The history lives
+            // on the saved Context, not on this engine: the web game builds a new engine per request, so
+            // an engine-held history (the old _inputOutputs field) was always empty there, and the
+            // narrator answered e.g. a "no" with no idea what question it was answering.
+            GenerationClient.LastFiveInputOutputs = Context.RecentTurns.ToList();
+
             _currentInput = playerInput;
 
             // Check for multi-sentence input
@@ -297,7 +303,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         {
             _turnLogger?.WriteLogEvents(new TurnLog
             {
-                SessionId = _sessionId,
+                SessionId = Context.TurnLogSessionId,
                 Location = Context.CurrentLocation.Name,
                 Score = Context.Score,
                 Moves = Context.Moves,
@@ -563,6 +569,11 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // in the NEW room and lose the carried-item antecedent that MoveEngine deliberately preserved
         // across the move (issues #248 / #275). In that case we defer to the deterministic ItProcessor
         // below, which resolves the pronoun from the preserved LastNoun/LastNouns.
+        // A move that did not go through MoveEngine (a room's own script, e.g. praying at the altar) has
+        // not forgotten what was left behind, so do it here for every move (issue #248).
+        if (LastCommandChangedRoom(Context))
+            ForgetAntecedentsLeftBehind(Context);
+
         if (!MoveJustClobberedPronounContext(_currentInput!, Context)
             && (!string.IsNullOrEmpty(Context.LastInput) || !string.IsNullOrEmpty(Context.LastResponse)))
         {
@@ -576,8 +587,16 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         // Track player input for pronoun resolution (AFTER resolution, so next command can use this as context)
         // Store the RESOLVED input so subsequent pronoun resolution has the actual noun, not the pronoun
+        // Record where this command started, so later turns can tell whether the player has moved since
+        // (see MoveJustClobberedPronounContext). System commands return before this, and free commands
+        // (look, inventory, score) skip it, so neither makes the engine forget a move: after "look" the
+        // resolver's context is just as clobbered as right after the move itself.
         if (!string.IsNullOrWhiteSpace(_currentInput))
+        {
             Context.LastInput = _currentInput;
+            if (!isFreeCommand)
+                Context.LastInputLocationKey = LocationKey(Context.CurrentLocation);
+        }
 
         // 4. ------- Location specific raw commands
         // Check if the location has an interaction with the raw, unparsed input.
@@ -673,7 +692,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         var parsedResult = await _parser.DetermineComplexIntentType(
             _currentInput,
             Context.CurrentLocation.GetDescription(Context),
-            _sessionId
+            Context.TurnLogSessionId
         );
 
         var complexIntentResult = await ProcessComplexIntent(parsedResult);
@@ -712,7 +731,11 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // "the move is the trigger": only defer to the preserved antecedent when the previous command
         // (now sitting in LastInput) was itself a movement. Any non-move command refreshes LastInput
         // with a real noun phrase, which is exactly what the AI resolver needs to work correctly.
-        if (!DirectionParser.IsDirection(context.LastInput, out _))
+        // Decide from state, not phrasing: a move by name or through something ("go to the kitchen",
+        // "climb through the window") is not a compass direction, but it clobbers the resolver's
+        // context just the same. The direction check stays for a refused compass move, which leaves
+        // the player in place but still hands the resolver nothing but "north".
+        if (!LastCommandChangedRoom(context) && !DirectionParser.IsDirection(context.LastInput, out _))
             return false;
 
         // Only "it"/"them" are resolved deterministically from LastNoun/LastNouns; for any other
@@ -725,6 +748,31 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
             return context.LastNouns.Any(noun => context.HasMatchingNoun(noun).HasItem);
 
         return false;
+    }
+
+    /// <summary>
+    ///     A room's identity for <see cref="IContext.LastInputLocationKey" />. The type, not the display
+    ///     name: different rooms can share a name (Zork's three "Frigid River" rooms, two "Mirror Room"s).
+    /// </summary>
+    private static string LocationKey(ILocation location) => location.GetType().FullName ?? location.Name;
+
+    /// <summary>True when the player is in a different room from where the last real command started.</summary>
+    private static bool LastCommandChangedRoom(IContext context) =>
+        context.LastInputLocationKey is not null
+        && context.LastInputLocationKey != LocationKey(context.CurrentLocation);
+
+    /// <summary>
+    ///     After a move, "it"/"them" may only point at things the player still carries or can reach here.
+    ///     MoveEngine does this for the moves it makes; this covers the rest (room scripts, sub-locations).
+    /// </summary>
+    private static void ForgetAntecedentsLeftBehind(IContext context)
+    {
+        bool StillReachable(string? noun) =>
+            context.HasMatchingNoun(noun).HasItem || Repository.GetItemInScope(noun, context) is not null;
+
+        if (!string.IsNullOrEmpty(context.LastNoun) && !StillReachable(context.LastNoun))
+            context.LastNoun = "";
+        context.LastNouns = context.LastNouns.Where(StillReachable).ToList();
     }
 
     /// <summary>
@@ -762,6 +810,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         Context = deserializeObject.Context ?? throw new ArgumentException();
         Context.Engine = this;
         Context.Game = new TInfocomGame();
+        GenerationClient.LastFiveInputOutputs = Context.RecentTurns.ToList();
 
         // Let the game repair a blob written by an older build, before anything reads the restored
         // state. Init() does not run again on restore, so a room whose starting items changed since the
@@ -797,6 +846,11 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     {
         _logger?.LogInformation($"Restarting game after death #{deathCount}");
 
+        // The turn history and log id belong to the play session, not to one life: keep them, as the
+        // engine-held fields they replaced were kept.
+        var recentTurns = Context.RecentTurns;
+        var turnLogSessionId = Context.TurnLogSessionId;
+
         // Reset repository (clears all items/locations)
         Repository.Reset();
 
@@ -816,6 +870,8 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         // Restore cross-death state via virtual method (game-agnostic)
         Context.SetDeathCount(deathCount);
+        Context.RecentTurns = recentTurns;
+        Context.TurnLogSessionId = turnLogSessionId;
     }
 
     /// <summary>
@@ -1063,7 +1119,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         if (!string.IsNullOrEmpty(_currentInput))
             _turnLogger?.WriteLogEvents(new TurnLog
             {
-                SessionId = _sessionId,
+                SessionId = Context.TurnLogSessionId,
                 Location = Context.CurrentLocation.Name,
                 Score = Context.Score,
                 Moves = Context.Moves,
@@ -1075,8 +1131,11 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         if (!string.IsNullOrEmpty(finalResult))
         {
-            _inputOutputs.Push((_currentInput!, finalResult, _lastResponseWasGenerated));
-            GenerationClient.LastFiveInputOutputs = _inputOutputs.GetAll();
+            Context.RecentTurns.Add((_currentInput!, finalResult, _lastResponseWasGenerated));
+            // Five turns, like the narrator prompt says; this list is saved with every web session.
+            if (Context.RecentTurns.Count > MaxRecentTurns)
+                Context.RecentTurns.RemoveRange(0, Context.RecentTurns.Count - MaxRecentTurns);
+            GenerationClient.LastFiveInputOutputs = Context.RecentTurns.ToList();
         }
 
         _lastResponseWasGenerated = false;
