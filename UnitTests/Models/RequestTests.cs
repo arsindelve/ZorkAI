@@ -319,6 +319,104 @@ public class RequestTests
         request.Temperature.Should().BeLessThan(0.8f);
     }
 
+    // Issue #609. In the Brig, "read the graffiti" ends "It's not a very good limerick, is it?" and the
+    // player answers "no", which parses to nothing and lands here. The prompt used to open with "if the
+    // player references any object of any kind not described in their location, say no such object can
+    // be found here", treat every input as an action, and never mention the recent turns. So the narrator
+    // narrated "no" as a word hanging in the air, and denied a number the game had printed two turns
+    // earlier ("no such number can be found here"). The reply-or-recall rule has to come first, and the
+    // "no such object" rule has to be about physical things only.
+
+    private const string Brig = "Brig. You are in the brig of the starship Feinstein. Graffiti covers the walls.";
+    private const string Limerick = "It's not a very good limerick, is it?";
+
+    [Test]
+    public void CommandHasNoEffectOperationRequest_Should_PutTheReplyAndRecallRuleFirst_When_Built()
+    {
+        var request = new CommandHasNoEffectOperationRequest(Brig, "no", Limerick);
+
+        var message = request.UserMessage!;
+        var noSuchObject = message.IndexOf("no such object can be found here", StringComparison.Ordinal);
+        noSuchObject.Should().BePositive("the guard against invented objects stays");
+        message.IndexOf("answers a question", StringComparison.Ordinal).Should()
+            .BeInRange(0, noSuchObject - 1, "an answer to the game's own question must be recognized before the input is treated as an action");
+        message.IndexOf("recent turns", StringComparison.Ordinal).Should()
+            .BeInRange(0, noSuchObject - 1, "a question about the recent turns must be recognized before the 'no such object' rule");
+    }
+
+    [Test]
+    public void CommandHasNoEffectOperationRequest_Should_LimitTheNoSuchObjectRuleToPhysicalObjects_When_Built()
+    {
+        var request = new CommandHasNoEffectOperationRequest(Brig, "what number did the chronometer show?", Limerick);
+
+        // A number, a tune or an earlier remark is not "described in their location" either, which is
+        // why the old blanket wording denied them.
+        request.UserMessage.Should().NotContain("references any object of any kind");
+        request.UserMessage.Should().Contain("physical object");
+    }
+
+    [Test]
+    public void CommandHasNoEffectOperationRequest_Should_PointRecallAtThePlayersOwnWords_When_AskedWhatThePlayerDid()
+    {
+        // Live run, five-turn history: "hum Marmalade Sunrise", the game replied "You hum a few off-key
+        // bars...", and "what did I hum earlier?" came back as "a few off-key bars" in 2 of 3 runs - the
+        // game's description of the act, not the tune the player named.
+        var request = new CommandHasNoEffectOperationRequest(Brig, "what did I hum earlier?", Limerick);
+
+        request.UserMessage.Should().Contain("the player's own words");
+    }
+
+    [Test]
+    public void CommandHasNoEffectOperationRequest_Should_IncludeTheGamesLastReply_When_ThereIsOne()
+    {
+        var request = new CommandHasNoEffectOperationRequest(Brig, "no", Limerick);
+
+        request.UserMessage.Should().Contain($"The game's last reply, just before this input, was: \"{Limerick}\"");
+    }
+
+    [Test]
+    public void CommandHasNoEffectOperationRequest_Should_NotMentionALastReply_When_ThereIsNone()
+    {
+        var request = new CommandHasNoEffectOperationRequest(Brig, "sing a sea shanty");
+
+        request.UserMessage.Should().NotContain("The game's last reply");
+    }
+
+    [Test]
+    public void VerbHasNoEffectOperationRequest_Should_GiveThePlayersWordsAndTheLastReply_When_TheyAreKnown()
+    {
+        // "no, it's terrible" was parsed into a verb on the graffiti, and the narrator - told only that
+        // the player wrote "<verb> the graffiti" - had the player decide not to bother mouthing graffiti.
+        var request = new VerbHasNoEffectOperationRequest(Brig, "graffiti", "say", "no, it's terrible", Limerick);
+
+        var message = request.UserMessage!;
+        message.Should().Contain("They wrote \"no, it's terrible\"");
+        message.Should().Contain($"The game's last reply, just before this input, was: \"{Limerick}\"");
+        message.IndexOf("answers a question", StringComparison.Ordinal).Should()
+            .BeInRange(0, message.IndexOf("silly or pointless", StringComparison.Ordinal) - 1,
+                "an answer to the game's question must be recognized before the action is waved off");
+    }
+
+    [Test]
+    public void VerbHasNoEffectOperationRequest_Should_KeepItsOldWording_When_NeitherIsKnown()
+    {
+        var request = new VerbHasNoEffectOperationRequest("Studio. A zork owner's manual is here.", "manual", "rub");
+
+        request.UserMessage.Should().Contain("They wrote \"rub the manual\"");
+        request.UserMessage.Should().NotContain("The game's last reply");
+    }
+
+    [Test]
+    public void NoInventionGuard_Should_LetTheNarratorRepeatTheRecentTurns_ButNotPutThemHere()
+    {
+        // The guard ends every deflection prompt. "Do not ... add new information" read as forbidding the
+        // narrator from repeating a number or a line the game had just printed.
+        var request = new NounNotPresentOperationRequest(Brig, "chronometer");
+
+        request.UserMessage.Should().Contain("is not new information");
+        request.UserMessage.Should().Contain("never makes something from an earlier turn present here now");
+    }
+
     [Test]
     public void MultipleCommandsRequest_AsksToSeparateWithPeriods_AndIsLowTemperature()
     {

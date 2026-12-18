@@ -31,7 +31,7 @@ public class LocalCompanionChat : IChatWithFloyd, IChatWithBlather, IChatWithAmb
 {
     // Local servers usually ignore the model id and use whatever is loaded; OPENAI_MODEL overrides
     // this via OpenAIEndpointSettings when set.
-    private const string DefaultModel = "gpt-4o-mini";
+    private const string DefaultModel = ZorkAI.OpenAI.AiModels.SelfHostedDefault;
 
     // Keep the last N exchanges so the character remembers the conversation without growing the
     // prompt without bound. See the class remarks for the scope of that memory: it is per instance,

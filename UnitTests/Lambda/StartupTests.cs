@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Model.Interface;
 
 namespace UnitTests.Lambda;
 
@@ -100,5 +101,17 @@ public class StartupTests
         configureServicesMethod.Should().NotBeNull();
         configureServicesMethod!.GetParameters().Length.Should().Be(1);
         configureServicesMethod.GetParameters()[0].ParameterType.Should().Be(typeof(IServiceCollection));
+    }
+
+    [Test]
+    public void ConfigureServices_Should_RegisterNarratorVoiceAsSingleton()
+    {
+        var serviceCollection = new ServiceCollection();
+
+        _startup.ConfigureServices(serviceCollection);
+
+        // Singleton so the HttpClient, the resolved key and the audio cache survive across requests.
+        serviceCollection.Should().ContainSingle(s => s.ServiceType == typeof(ITextToSpeechClient))
+            .Which.Lifetime.Should().Be(ServiceLifetime.Singleton);
     }
 }

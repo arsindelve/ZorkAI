@@ -16,7 +16,7 @@ public class OpenAIParser : OpenAIClientBase, IAIParser
     {
     }
 
-    protected override string ModelName => "gpt-4o";
+    protected override string ModelName => AiModels.CommandParser;
 
     // Fixed seed so identical input yields the same parse across runs as far as the model allows
     // (best-effort reproducibility on top of temperature 0).

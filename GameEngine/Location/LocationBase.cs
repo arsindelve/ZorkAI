@@ -181,6 +181,9 @@ public abstract class LocationBase : ILocation, ICanContainItems
     /// </summary>
     public virtual string[] NounsForMatching => [];
 
+    /// <inheritdoc cref="ILocation.InsideOf" />
+    public virtual string[] InsideOf => [];
+
     /// <summary>
     /// Determines if there is an item within the location that matches the specified noun.
     /// </summary>

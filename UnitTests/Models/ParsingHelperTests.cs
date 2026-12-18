@@ -487,6 +487,8 @@ public class ParsingHelperTests
     [TestCase("place")]
     [TestCase("vicinity")]
     [TestCase("scene")]
+    // gpt-5.4 tags "tell me about my location" as intent=look with the noun "location".
+    [TestCase("location")]
     public void GetIntent_LookIntentWithWholeSceneNoun_StaysBareLookIntent(string noun)
     {
         // #423 hardening: the common bare-look phrasings ("look", "look around", ...) are exact-match
@@ -922,6 +924,28 @@ public class ParsingHelperTests
 
         result.Should().BeOfType<GoToDestinationIntent>();
         (result as GoToDestinationIntent)?.Destination.Should().Be("maintenance room");
+    }
+
+    [Test]
+    public void GetIntent_WithGoToResponse_AndADirectionTag_KeepsTheDirectionAsAFallback()
+    {
+        // gpt-5.4 adds the direction the player meant to a goto ("go into the house"); the engine
+        // moves that way when the destination picks out no single room.
+        var response = "<intent>goto</intent>\n<verb>go</verb>\n<noun>house</noun>\n<direction>in</direction>";
+
+        var result = ParsingHelper.GetIntent("go into the house", response, _loggerMock?.Object);
+
+        result.Should().BeOfType<GoToDestinationIntent>();
+        ((GoToDestinationIntent)result).FallbackDirection.Should().Be(Direction.In);
+    }
+
+    [Test]
+    public void GetIntent_WithGoToResponse_AndNoDirectionTag_HasNoFallback()
+    {
+        var result = ParsingHelper.GetIntent("go to the kitchen", "<intent>goto</intent>\n<noun>kitchen</noun>",
+            _loggerMock?.Object);
+
+        ((GoToDestinationIntent)result).FallbackDirection.Should().Be(Direction.Unknown);
     }
 
     [Test]

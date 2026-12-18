@@ -16,6 +16,8 @@ public class LivingRoom : LocationBase
 
     public override string[] NounsForMatching => ["parlor", "lounge"];
 
+    public override string[] InsideOf => ["house", "white house"];
+
     // The gothic lettering is matched from a local list in this room's handler (below), not on any item.
     // Declare the adjective forms (issue #317) so the deterministic parser resolves "read the gothic
     // lettering". Plural "engravings" and "door" are already covered elsewhere.

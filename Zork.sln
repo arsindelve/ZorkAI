@@ -83,6 +83,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Stationfall-Lambda", "Stati
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StellarPatrol", "StellarPatrol\StellarPatrol.csproj", "{28DF1463-0F37-4384-A6EB-09875D6263F2}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZorkAI.Jev", "ZorkAI.Jev\ZorkAI.Jev.csproj", "{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -421,6 +423,18 @@ Global
 		{28DF1463-0F37-4384-A6EB-09875D6263F2}.Release|x64.Build.0 = Release|Any CPU
 		{28DF1463-0F37-4384-A6EB-09875D6263F2}.Release|x86.ActiveCfg = Release|Any CPU
 		{28DF1463-0F37-4384-A6EB-09875D6263F2}.Release|x86.Build.0 = Release|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Debug|x64.Build.0 = Debug|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Debug|x86.Build.0 = Debug|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Release|x64.ActiveCfg = Release|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Release|x64.Build.0 = Release|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Release|x86.ActiveCfg = Release|Any CPU
+		{B06A5AA8-E12E-4AC8-8FD4-2A7289E22BE8}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

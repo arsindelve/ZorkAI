@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using GameEngine.Hints.Oracle;
+using GameEngine.Web;
 using Microsoft.AspNetCore.Mvc;
 using Model.AIGeneration.Requests;
 using Model.Hints;
@@ -16,12 +17,32 @@ public class PlanetfallController(
     IGameEngine engine,
     ISessionRepository sessionRepository,
     ISavedGameRepository savedGameRepository,
-    IHintOracle hintOracle
+    IHintOracle hintOracle,
+    // Optional so a game host without a narrator voice still constructs; every GameResponse is
+    // signed through it so the narrate endpoint only ever speaks text this server produced.
+    ITextToSpeechClient? narrator = null
 )
     : ControllerBase
 {
     private const string SaveGameTableName = "planetfall_savegame";
     private const string SessionTableName = "planetfall_session";
+
+    /// <summary>
+    ///     Speaks a game response in the narrator's voice, for the client's optional narrator-voice
+    ///     preference. See <see cref="Narration" />. Only a response this server signed is spoken (403
+    ///     otherwise); 204 when there is nothing to say or narration is unavailable.
+    /// </summary>
+    [HttpPost]
+    [Route("narrate")]
+    public async Task<IActionResult> Narrate([FromBody] NarrationRequest request,
+        [FromServices] ITextToSpeechClient textToSpeech, CancellationToken cancellationToken)
+    {
+        var result = await Narration.Speak(textToSpeech, request, cancellationToken);
+        if (!result.Authorized)
+            return StatusCode(StatusCodes.Status403Forbidden);
+
+        return result.Audio is null ? NoContent() : Ok(result.Audio);
+    }
 
     /// <summary>
     ///     Read-only hint endpoint. Loads the session's game state, runs the hint engine, and returns a
@@ -33,9 +54,10 @@ public class PlanetfallController(
     {
         await engine.InitializeEngine();
 
-        // Sessions are only persisted after the FIRST PLAYED TURN, so "no saved session" is ambiguous:
-        // it's either a brand-new player at turn zero (the game intro is on their screen right now) or a
-        // genuinely stale/lost session mid-game. The client-supplied hint history disambiguates:
+        // The intro GET saves the opening (issue #608), but a hint can still arrive with no saved session,
+        // so "no saved session" is ambiguous: it's either a brand-new player at turn zero (the game intro
+        // is on their screen right now) or a genuinely stale/lost session mid-game. The client-supplied
+        // hint history disambiguates:
         //  - no session + no hint conversation  -> new player; persist the initialized opening state
         //    before hinting it, so their next hint is not mistaken for a stale session.
         //  - no session + an existing conversation -> stale (they were clearly mid-game); refuse honestly
@@ -76,7 +98,7 @@ public class PlanetfallController(
         logger.LogInformation($"Response: {response}");
 
         await WriteSession(request.SessionId);
-        return new GameResponse(response!, engine);
+        return await Narration.Sign(narrator, new GameResponse(response!, engine));
     }
 
     [HttpPost]
@@ -98,7 +120,7 @@ public class PlanetfallController(
         sb.AppendLine(await engine.GetResponse("look"));
 
         await WriteSession(request.SessionId);
-        return new GameResponse(sb.ToString(), engine);
+        return await Narration.Sign(narrator, new GameResponse(sb.ToString(), engine));
     }
 
     [HttpPost]
@@ -142,14 +164,28 @@ public class PlanetfallController(
     {
         await engine.InitializeEngine();
         var savedSession = await GetSavedSession(sessionId);
-        if (!string.IsNullOrEmpty(savedSession))
+        if (string.IsNullOrEmpty(savedSession))
         {
-            RestoreSession(savedSession);
-            var response = await engine.GetResponse("look");
-            return new GameResponse(response!, engine);
+            // Issue #608: every request builds a new engine, and every build rolls the chronometer's
+            // start time. Save this one, so the time the intro shows is the time the first move
+            // continues from. Unsaved, the first move rolled again and the clock could run backwards.
+            // Saving advances nothing: /hint saves a turn-zero player's opening the same way.
+            await WriteSession(sessionId);
+            return await Narration.Sign(narrator, new GameResponse(engine.IntroText, engine));
         }
 
-        return new GameResponse(engine.IntroText, engine);
+        RestoreSession(savedSession);
+
+        // A reload before the first move restores the opening saved above. Show the intro again, as
+        // the first load did, not a "look".
+        // TurnSequence, not Moves: Moves skips free commands (look, inventory, score, time; issue
+        // #354), and the other characters still act on those turns. A player who has typed only free
+        // commands is at Moves == 0 but is past the opening, so the reload must show a "look".
+        if (engine.TurnSequence == 0)
+            return await Narration.Sign(narrator, new GameResponse(engine.IntroText, engine));
+
+        var response = await engine.GetResponse("look");
+        return await Narration.Sign(narrator, new GameResponse(response!, engine));
     }
 
     private async Task WriteSession(string sessionId)

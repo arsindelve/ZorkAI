@@ -79,7 +79,8 @@ internal class SimpleInteractionEngine(IItemProcessorFactory itemProcessorFactor
         {
             TerminalPath = TurnTerminalPath.NoMatchingVerbForNounInLocation;
             return (locationInteraction,
-                await GetGeneratedNoMatchingVerbResponse(noVerb.Noun, noVerb.Verb, generationClient, context));
+                await GetGeneratedNoMatchingVerbResponse(noVerb.Noun, noVerb.Verb, simpleInteraction.OriginalInput,
+                    generationClient, context));
         }
 
         // The noun was present in INVENTORY but the verb applied to
@@ -88,6 +89,7 @@ internal class SimpleInteractionEngine(IItemProcessorFactory itemProcessorFactor
         {
             TerminalPath = TurnTerminalPath.NoMatchingVerbForNounInInventory;
             return (contextInteraction, await GetGeneratedNoMatchingVerbResponse(noVerbContext.Noun, noVerbContext.Verb,
+                simpleInteraction.OriginalInput,
                 generationClient,
                 context));
         }
@@ -112,9 +114,14 @@ internal class SimpleInteractionEngine(IItemProcessorFactory itemProcessorFactor
     }
 
     private static async Task<string> GetGeneratedNoMatchingVerbResponse(string? noun, string verb,
-        IGenerationClient generationClient, IContext context)
+        string? playerInput, IGenerationClient generationClient, IContext context)
     {
         var location = context.CurrentLocation.GetDescriptionForGeneration(context);
+
+        // Issue #609: the narrator gets the player's own words and the game's last reply, not just the
+        // parsed verb. An answer like "no, it's terrible" to a question in that reply can be parsed into
+        // a verb on something here; told only "<verb> the <noun>", the narrator could not hear the answer.
+        var previousReply = context.LastResponse;
 
         // We only get here because a verb landed on something present but no processor handled it, so
         // we MUST narrate a no-effect interaction rather than returning a blank line. Two ways the
@@ -131,14 +138,15 @@ internal class SimpleInteractionEngine(IItemProcessorFactory itemProcessorFactor
         Request request;
         if (string.IsNullOrEmpty(noun))
         {
-            request = new CommandHasNoEffectOperationRequest(location, verb);
+            request = new CommandHasNoEffectOperationRequest(location,
+                string.IsNullOrWhiteSpace(playerInput) ? verb : playerInput, previousReply);
         }
         else
         {
             IItem? item = Repository.GetItemInScope(noun, context);
             request = item is IAmANamedPerson
                 ? new VerbHasNoEffectOnAPersonOperationRequest(location, noun, verb, item.GenericDescription(context.CurrentLocation))
-                : new VerbHasNoEffectOperationRequest(location, noun, verb);
+                : new VerbHasNoEffectOperationRequest(location, noun, verb, playerInput, previousReply);
         }
 
         return await generationClient.GenerateNarration(request, context.SystemPromptAddendum) + Environment.NewLine;
@@ -155,8 +163,8 @@ internal class SimpleInteractionEngine(IItemProcessorFactory itemProcessorFactor
     private static async Task<string> GetGeneratedNoOpResponse(string input, IGenerationClient generationClient,
         IContext context)
     {
-        var request =
-            new CommandHasNoEffectOperationRequest(context.CurrentLocation.GetDescriptionForGeneration(context), input);
+        var request = new CommandHasNoEffectOperationRequest(
+            context.CurrentLocation.GetDescriptionForGeneration(context), input, context.LastResponse);
         var result = await generationClient.GenerateNarration(request, context.SystemPromptAddendum) + Environment.NewLine;
         return result;
     }

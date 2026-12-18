@@ -31,6 +31,7 @@ import {
     showInventoryButtonPreference,
     showLocationImagesPreference,
     animationsPreference,
+    narratorVoicePreference,
 } from '../preferences/toggles';
 import {useBooleanPreference} from '../preferences/useBooleanPreference';
 
@@ -89,6 +90,9 @@ interface GameContextType {
 
     animations: boolean;
     setAnimations: (enabled: boolean) => void;
+
+    narratorVoice: boolean;
+    setNarratorVoice: (enabled: boolean) => void;
 }
 
 // Create the context
@@ -179,6 +183,8 @@ export const GameProvider: React.FC<{children: React.ReactNode}> = ({children}) 
         showLocationImagesPreference,
     );
 
+    const [narratorVoice, setNarratorVoice] = useBooleanPreference(narratorVoicePreference);
+
     const [compassSize, setCompassSizeState] = useState<CompassSize>(loadCompassSize);
 
     const setCompassSize = (size: CompassSize) => {
@@ -225,6 +231,8 @@ export const GameProvider: React.FC<{children: React.ReactNode}> = ({children}) 
                 setShowLocationImages,
                 animations,
                 setAnimations,
+                narratorVoice,
+                setNarratorVoice,
             }}
         >
             {children}

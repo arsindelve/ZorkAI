@@ -1,4 +1,5 @@
 using Lambda.Controllers;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Model.AIGeneration;
 using Model.AIGeneration.Requests;
@@ -23,6 +24,7 @@ public class PlanetfallControllerTests
         _mockEngine.Setup(e => e.LocationDescription).Returns("Test Location");
         _mockEngine.Setup(e => e.IntroText).Returns("Welcome to Planetfall!");
         _mockEngine.Setup(e => e.Moves).Returns(1);
+        _mockEngine.Setup(e => e.TurnSequence).Returns(1);
         _mockEngine.Setup(e => e.SaveGame()).Returns("serialized game state");
 
         _controller = new PlanetfallController(
@@ -388,6 +390,93 @@ public class PlanetfallControllerTests
             result.Should().NotBeNull();
             result.Response.Should().Be("You are in the shuttle bay.");
         }
+
+        [Test]
+        public async Task Should_ContinueTheFirstMoveFromTheIntrosClock_When_ANewSessionPlaysItsFirstTurn()
+        {
+            // Issue #608: the intro's engine rolls 4694 and the first move's engine would roll 4555.
+            SessionsAreKeptInMemory();
+            EachRequestBuildsAnEngineThatRolls(4694, 4555);
+
+            var intro = await _controller.Index("new-session");
+            var firstMove = await _controller.Index(new GameRequest("wait", "new-session"));
+
+            intro.Time.Should().Be(4694);
+            // Unsaved, the intro's roll was thrown away and the first move read 4609: the clock went
+            // backwards. The first move must continue from the time the player was shown.
+            firstMove.Time.Should().Be(4694 + TicksPerTurn);
+        }
+
+        [Test]
+        public async Task Should_ShowTheSameOpeningAgain_When_TheIntroIsReloadedBeforeTheFirstMove()
+        {
+            SessionsAreKeptInMemory();
+            EachRequestBuildsAnEngineThatRolls(4694, 4555);
+            _mockEngine.Setup(e => e.Moves).Returns(0);
+            _mockEngine.Setup(e => e.TurnSequence).Returns(0);
+
+            var intro = await _controller.Index("new-session");
+            var reload = await _controller.Index("new-session");
+
+            // Same clock as the first load, and still the intro rather than a "look": nothing has
+            // happened yet.
+            reload.Time.Should().Be(intro.Time);
+            reload.Response.Should().Be("Welcome to Planetfall!");
+        }
+
+        [Test]
+        public async Task Should_ReturnLookNotTheIntro_When_ReloadedAfterOnlyFreeCommands()
+        {
+            // Moves does not count free commands (look, inventory, score, time; issue #354), and the
+            // other characters still act on those turns. So a player who has only typed free commands
+            // is at Moves == 0 but is no longer at the opening. A reload must show where they are now.
+            var sessionId = "existing-session";
+            var savedData = "dGVzdCBzYXZlZCBkYXRh"; // Base64 encoded data
+            _mockSessionRepository.Setup(r => r.GetSessionState(sessionId, "planetfall_session"))
+                .ReturnsAsync(savedData);
+            _mockEngine.Setup(e => e.Moves).Returns(0);
+            _mockEngine.Setup(e => e.TurnSequence).Returns(2);
+            _mockEngine.Setup(e => e.GetResponse("look")).ReturnsAsync("You are in the shuttle bay.");
+
+            var result = await _controller.Index(sessionId);
+
+            _mockEngine.Verify(e => e.GetResponse("look"), Times.Once);
+            result.Response.Should().Be("You are in the shuttle bay.");
+        }
+
+        private const int TicksPerTurn = 54;
+
+        /// <summary>
+        ///     The Lambda builds a new engine for every request (it is registered scoped), and every build
+        ///     rolls the chronometer's start time. This scripts that: each request takes the next roll,
+        ///     a saved game carries the clock, and a turn advances it.
+        /// </summary>
+        private void EachRequestBuildsAnEngineThatRolls(params int[] clockRolls)
+        {
+            var clock = 0;
+            var builds = 0;
+            _mockEngine.Setup(e => e.InitializeEngine())
+                .Callback(() => clock = clockRolls[builds++])
+                .Returns(Task.CompletedTask);
+            _mockEngine.Setup(e => e.CurrentTime).Returns(() => clock);
+            _mockEngine.Setup(e => e.SaveGame()).Returns(() => $"clock={clock}");
+            _mockEngine.Setup(e => e.RestoreGame(It.IsAny<string>()))
+                .Callback((string state) => clock = int.Parse(state["clock=".Length..]));
+            _mockEngine.Setup(e => e.GetResponse("wait"))
+                .Callback(() => clock += TicksPerTurn)
+                .ReturnsAsync("Time passes.");
+        }
+
+        private void SessionsAreKeptInMemory()
+        {
+            var sessions = new Dictionary<string, string>();
+            _mockSessionRepository.Setup(r => r.GetSessionState(It.IsAny<string>(), "planetfall_session"))
+                .ReturnsAsync((string id, string _) => sessions.GetValueOrDefault(id));
+            _mockSessionRepository
+                .Setup(r => r.WriteSessionState(It.IsAny<string>(), It.IsAny<string>(), "planetfall_session"))
+                .Callback((string id, string state, string _) => sessions[id] = state)
+                .Returns(Task.CompletedTask);
+        }
     }
 
     [TestFixture]
@@ -450,6 +539,69 @@ public class PlanetfallControllerTests
             // The endpoint's headline guarantee: asking for a hint consumes no turn and persists nothing.
             _mockSessionRepository.Verify(
                 r => r.WriteSessionState(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        }
+    }
+
+    [TestFixture]
+    public class NarrateMethod : PlanetfallControllerTests
+    {
+        private static Mock<ITextToSpeechClient> Narrator(NarrationAudio? audio)
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.IsNarrationTokenValid(It.IsAny<string>(), It.IsAny<string?>(), "good"))
+                .ReturnsAsync(true);
+            tts.Setup(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(audio);
+            return tts;
+        }
+
+        [Test]
+        public async Task Should_ReturnBase64Audio_When_VoiceProducesAudio()
+        {
+            var tts = Narrator(new NarrationAudio([4, 5, 6], "audio/mpeg"));
+
+            var result = await _controller.Narrate(new NarrationRequest("You are on Deck Nine.", null, "good"),
+                tts.Object, CancellationToken.None);
+
+            var body = result.Should().BeOfType<OkObjectResult>().Subject.Value
+                .Should().BeOfType<NarrationResponse>().Subject;
+            body.Audio.Should().Be(Convert.ToBase64String([4, 5, 6]));
+            body.ContentType.Should().Be("audio/mpeg");
+            _mockEngine.Verify(e => e.InitializeEngine(), Times.Never);
+        }
+
+        [Test]
+        public async Task Should_ReturnNoContent_When_NarrationUnavailable()
+        {
+            var result = await _controller.Narrate(new NarrationRequest("Taken.", null, "good"),
+                Narrator(null).Object, CancellationToken.None);
+
+            result.Should().BeOfType<NoContentResult>();
+        }
+
+        [Test]
+        public async Task Should_ReturnForbidden_When_TheTextWasNotIssuedByTheServer()
+        {
+            var tts = Narrator(new NarrationAudio([1], "audio/mpeg"));
+
+            var result = await _controller.Narrate(new NarrationRequest("Anything at all.", null, null),
+                tts.Object, CancellationToken.None);
+
+            result.Should().BeOfType<StatusCodeResult>().Which.StatusCode.Should().Be(403);
+            tts.Verify(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Test]
+        public async Task Should_SignTheOpeningResponse_When_ANarratorIsRegistered()
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.CreateNarrationToken(It.IsAny<string>(), It.IsAny<string?>())).ReturnsAsync("tok");
+            var controller = new PlanetfallController(_mockLogger.Object, _mockEngine.Object,
+                _mockSessionRepository.Object, _mockSavedGameRepository.Object,
+                new Mock<Model.Hints.IHintOracle>().Object, tts.Object);
+
+            var result = await controller.Index("new-session");
+
+            result.NarrationToken.Should().Be("tok");
         }
     }
 }

@@ -147,4 +147,15 @@ public class StartupTests
         configureServicesMethod!.GetParameters().Length.Should().Be(1);
         configureServicesMethod.GetParameters()[0].ParameterType.Should().Be(typeof(IServiceCollection));
     }
+
+    [Test]
+    public void ConfigureServices_Should_RegisterNarratorVoiceAsSingleton()
+    {
+        var serviceCollection = new ServiceCollection();
+
+        _startup.ConfigureServices(serviceCollection);
+
+        serviceCollection.Should().ContainSingle(s => s.ServiceType == typeof(ITextToSpeechClient))
+            .Which.Lifetime.Should().Be(ServiceLifetime.Singleton);
+    }
 }

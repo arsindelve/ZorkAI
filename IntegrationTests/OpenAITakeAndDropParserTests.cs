@@ -32,7 +32,9 @@ public class OpenAITakeAndDropParserTests
         {
             var resolvedPath = Path.Combine(directory.FullName, ".env");
             Console.WriteLine($"Loading .env from: {resolvedPath}");
-            Env.Load(resolvedPath, new LoadOptions());
+            // NoClobber: the assembly-wide IntegrationTestSetup has already loaded the current keys;
+            // a stale key in a repo-root .env must not overwrite them.
+            Env.NoClobber().Load(resolvedPath);
         }
         else
         {

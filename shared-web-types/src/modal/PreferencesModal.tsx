@@ -295,6 +295,11 @@ interface PreferencesModalProps {
      * pictures that do not exist would be a control that does nothing.
      */
     hasLocationImages?: boolean;
+    /**
+     * Whether this game has a narrator voice to read responses aloud. Off by default for the
+     * same reason as `hasLocationImages`: a voice toggle in a silent game would do nothing.
+     */
+    hasNarratorVoice?: boolean;
     /** A few lines of this game's own prose for the specimen to render. */
     specimenCommand?: string;
     specimenRoom?: string;
@@ -377,6 +382,7 @@ const PreferencesModal: React.FC<PreferencesModalProps> = ({
     handleClose,
     baseFontSizePx,
     hasLocationImages = false,
+    hasNarratorVoice = false,
     specimenCommand = 'open the mailbox',
     specimenRoom = 'West of House',
     specimenBody = 'Opening the small mailbox reveals a leaflet.',
@@ -406,6 +412,8 @@ const PreferencesModal: React.FC<PreferencesModalProps> = ({
         setShowLocationImages,
         animations,
         setAnimations,
+        narratorVoice,
+        setNarratorVoice,
     } = useGameContext();
 
     // Every control applies immediately. The specimen is the preview, so a Save button
@@ -598,6 +606,21 @@ const PreferencesModal: React.FC<PreferencesModalProps> = ({
                             ariaLabel="Compass size"
                         />
                     </div>
+
+                    {hasNarratorVoice && (
+                        <>
+                            <div className="prefs__group">Sound</div>
+                            <div className="prefs__chips">
+                                <Chip
+                                    id="pref-narrator-voice"
+                                    label="Narrator voice"
+                                    checked={narratorVoice}
+                                    onChange={setNarratorVoice}
+                                    testIdName="toggle-narrator-voice"
+                                />
+                            </div>
+                        </>
+                    )}
                 </div>
 
                 <div className="prefs__foot">

@@ -1,0 +1,29 @@
+name: Model retirement
+
+# Fails from 30 days before OpenAI shuts down a model the game uses, or when a model id is written
+# outside ZorkAI.OpenAI/AiModels.cs. See AiModels.cs for how to record a newly announced retirement.
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  # Daily, so a date coming into range is reported even when nobody is changing the code. GitHub
+  # emails a failed scheduled run to whoever last edited this schedule.
+  schedule:
+    - cron: '0 14 * * *'
+  workflow_dispatch:
+
+jobs:
+  model-retirement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v5
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Check model retirement dates
+      run: dotnet run scripts/check-model-retirement.cs

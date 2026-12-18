@@ -85,7 +85,7 @@ public abstract class OpenAIClientBase
             // modelOverride lets a subclass whose model is constructor-selectable build the base Client
             // with the right model directly, avoiding a virtual ModelName call before the subclass's
             // fields are initialized (and avoiding a second, unused client).
-            Client = new OpenAIChatCompletionClient(_settings.CreateClient(modelOverride ?? ModelName));
+            Client = CreateReportingClient(modelOverride ?? ModelName);
         }
     }
 
@@ -100,7 +100,16 @@ public abstract class OpenAIClientBase
     protected IChatCompletionClient? CreateAdditionalClient(string modelName)
     {
         return _canCreateAdditionalClient && _settings is not null
-            ? new OpenAIChatCompletionClient(_settings.CreateClient(modelName))
+            ? CreateReportingClient(modelName)
             : null;
+    }
+
+    // Every real client reports its failures (see AiFailure) before the caller's fallback hides them.
+    // The logger is read at call time, not captured, so it is the one in effect when the call fails.
+    private IChatCompletionClient CreateReportingClient(string modelName)
+    {
+        return new ReportingChatCompletionClient(
+            new OpenAIChatCompletionClient(_settings!.CreateClient(modelName)), GetType().Name, modelName,
+            () => Logger);
     }
 }

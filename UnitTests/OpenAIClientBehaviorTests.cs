@@ -51,9 +51,81 @@ public class ChatGPTClientBehaviorTests
         generated.Should().BeTrue();
         messages.Should().HaveCount(3);
         MessageText(messages![0]).Should().Contain("Narrate. Stay terse.");
-        MessageText(messages[1]).Should().Contain("Input: north. Output: You move.")
-            .And.Contain("Input: look. Output: A room.");
+        MessageText(messages[1]).Should().Contain("Turn 1 - player: look")
+            .And.Contain("Turn 1 - game: A room.")
+            .And.Contain("Turn 2 - player: north")
+            .And.Contain("Turn 2 - game: You move.");
         options!.Temperature.Should().Be(0.4f);
+    }
+
+    // Issue #609: the history went out newest first, unnumbered, as "the player's last five interactions
+    // with the narrator" - so "two turns ago" and "the previous reply" were ambiguous, engine text was
+    // passed off as the narrator's, and nothing said the turns could be used to answer the player.
+    [Test]
+    public async Task GenerateNarration_Should_ListTheRecentTurnsOldestFirstAndNumbered()
+    {
+        IReadOnlyList<ChatMessage>? messages = null;
+        var completion = CompletionCapturing(m => messages = m);
+        var target = new ChatGPTClient(null, completion.Object)
+        {
+            SystemPrompt = "Narrate.",
+            LastFiveInputOutputs =
+            [
+                ("read the graffiti", "It's not a very good limerick, is it?", false),
+                ("examine chronometer", "It is a standard wrist chronometer. The time is 4524.", false),
+                ("dance a jig", "You dance a jig, to no applause.", true)
+            ]
+        };
+
+        await target.GenerateNarration(new CommandHasNoEffectOperationRequest("Brig", "no"), string.Empty);
+
+        var history = MessageText(messages![1]);
+        history.Should().Contain("oldest first");
+        history.Should().Contain("Turn 3 is the most recent");
+        history.Should().ContainAll(
+            "Turn 1 - player: read the graffiti",
+            "Turn 1 - game: It's not a very good limerick, is it?",
+            "Turn 2 - player: examine chronometer",
+            "Turn 2 - game: It is a standard wrist chronometer. The time is 4524.",
+            "Turn 3 - player: dance a jig",
+            "Turn 3 - game: You dance a jig, to no applause.");
+        history.IndexOf("Turn 1 - player", StringComparison.Ordinal).Should()
+            .BeLessThan(history.IndexOf("Turn 2 - player", StringComparison.Ordinal));
+        history.IndexOf("Turn 2 - player", StringComparison.Ordinal).Should()
+            .BeLessThan(history.IndexOf("Turn 3 - player", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task GenerateNarration_Should_SayTheRecentTurnsArePartOfTheGame_When_ThePlayerAsksAboutThem()
+    {
+        // The prod system prompts tell the narrator to remind a player who mentions "contemporary ideas"
+        // that this is a fantasy / science-fiction game. A recall question ("repeat what you told me")
+        // was caught by it: "you get memory, not transcripts". The history message is the place to say
+        // these turns are in the game, whatever the system prompt says.
+        IReadOnlyList<ChatMessage>? messages = null;
+        var completion = CompletionCapturing(m => messages = m);
+        var target = new ChatGPTClient(null, completion.Object)
+        {
+            LastFiveInputOutputs = [("look", "A room.", false)]
+        };
+
+        await target.GenerateNarration(new CommandHasNoEffectOperationRequest("Brig", "what did I just do?"),
+            string.Empty);
+
+        MessageText(messages![1]).Should().Contain("not an out-of-game question");
+    }
+
+    [Test]
+    public async Task GenerateNarration_Should_SendNoHistoryMessage_When_ThereAreNoTurnsYet()
+    {
+        IReadOnlyList<ChatMessage>? messages = null;
+        var completion = CompletionCapturing(m => messages = m);
+        var target = new ChatGPTClient(null, completion.Object) { SystemPrompt = "Narrate." };
+
+        await target.GenerateNarration(new CommandHasNoEffectOperationRequest("Brig", "no"), string.Empty);
+
+        messages.Should().HaveCount(2, "an empty 'recent turns' list would only tell the model the game just began");
+        messages![1].Should().BeOfType<UserChatMessage>();
     }
 
     [Test]
@@ -65,6 +137,33 @@ public class ChatGPTClientBehaviorTests
         var result = await target.GenerateNarration(new EmptyRequest(), string.Empty);
 
         result.Should().Be("The narrator is silent. ");
+    }
+
+    [Test]
+    public async Task GenerateNarration_NormalizesQuotes()
+    {
+        // gpt-5.4 (the narrator since gpt-4o retired) writes typographic apostrophes in about one reply
+        // in five; gpt-4o wrote plain ASCII, which is what the rest of the game's text is.
+        var completion = CompletionReturning("You can’t go that way. “Up” is not an option.");
+        var target = new ChatGPTClient(null, completion.Object);
+
+        var result = await target.GenerateNarration(new EmptyRequest(), string.Empty);
+
+        result.Should().Be("You can't go that way. \"Up\" is not an option.");
+    }
+
+    [Test]
+    public async Task GenerateNarration_Should_StripMarkdownEmphasis_When_TheModelBoldsOrItalicizesAnAnswer()
+    {
+        // Issue #609's live run: once the narrator answered from the recent turns, about one reply in six
+        // bolded or italicized the answer ("It was **4524**", "the *Feinstein*"). No client renders
+        // markdown, so the player saw the asterisks.
+        var completion = CompletionReturning("It was **4524**. Even the *Feinstein* is impressed, Ensign 7*3.");
+        var target = new ChatGPTClient(null, completion.Object);
+
+        var result = await target.GenerateNarration(new EmptyRequest(), string.Empty);
+
+        result.Should().Be("It was 4524. Even the Feinstein is impressed, Ensign 7*3.");
     }
 
     [Test]
@@ -103,11 +202,33 @@ public class ChatGPTClientBehaviorTests
             .Should().Be("Floyd's gears feel creaky.");
     }
 
+    // Replies seen in issue #609's live run, plus asterisks that are not markup.
+    [TestCase("It was **4524**.", "It was 4524.")]
+    [TestCase("Earlier, you hummed **\"marmalade sunrise.\"** A stirring performance.",
+        "Earlier, you hummed \"marmalade sunrise.\" A stirring performance.")]
+    [TestCase("for the corridors of the *Feinstein*, if not", "for the corridors of the Feinstein, if not")]
+    [TestCase("Rank: Ensign 7*3 * 2.", "Rank: Ensign 7*3 * 2.")]
+    [TestCase("No markup here.", "No markup here.")]
+    public void StripMarkdownEmphasis_KeepsTheWordsAndDropsTheMarkers(string input, string expected)
+    {
+        ChatGPTClient.StripMarkdownEmphasis(input).Should().Be(expected);
+    }
+
     [Test]
     public void NormalizeQuotes_LeavesStraightQuotesUntouched()
     {
         const string already = "Floyd asks, \"What's that?\"";
         ChatGPTClient.NormalizeQuotes(already).Should().Be(already);
+    }
+
+    private static Mock<IChatCompletionClient> CompletionCapturing(Action<IReadOnlyList<ChatMessage>> capture)
+    {
+        var completion = new Mock<IChatCompletionClient>();
+        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
+                It.IsAny<ChatCompletionOptions>()))
+            .Callback<IReadOnlyList<ChatMessage>, ChatCompletionOptions>((m, _) => capture(m))
+            .ReturnsAsync("A dry narrator response.");
+        return completion;
     }
 
     private static Mock<IChatCompletionClient> CompletionReturning(string response)
@@ -274,6 +395,16 @@ public class OpenAIParsingBehaviorTests
         result.Should().BeEmpty();
     }
 
+    private static Mock<IChatCompletionClient> CompletionCapturing(Action<IReadOnlyList<ChatMessage>> capture)
+    {
+        var completion = new Mock<IChatCompletionClient>();
+        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
+                It.IsAny<ChatCompletionOptions>()))
+            .Callback<IReadOnlyList<ChatMessage>, ChatCompletionOptions>((m, _) => capture(m))
+            .ReturnsAsync("A dry narrator response.");
+        return completion;
+    }
+
     private static Mock<IChatCompletionClient> CompletionReturning(string response)
     {
         var completion = new Mock<IChatCompletionClient>();
@@ -355,5 +486,69 @@ public class OpenAiHintOracleBehaviorTests
         empty.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
             .ReturnsAsync("   ");
         (await new OpenAiHintOracle(null, empty.Object).Answer("B", Persona, "S", [], "q")).Should().BeNull();
+    }
+}
+
+[TestFixture]
+public class AiFailureReportingTests
+{
+    /// <summary>Keeps every log entry, so a test can read what was reported.</summary>
+    public sealed class ListLogger : ILogger
+    {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception), exception));
+    }
+
+    [Test]
+    public void Report_Should_LogOneErrorLine_WithTheMarkerFeatureAndModel()
+    {
+        var logger = new ListLogger();
+        var failure = new InvalidOperationException("The model `gpt-4` does not exist (model_not_found)");
+
+        AiFailure.Report(logger, "narrator", "gpt-4", failure);
+
+        var entry = logger.Entries.Should().ContainSingle().Subject;
+        entry.Level.Should().Be(LogLevel.Error);
+        entry.Message.Should().StartWith("AI_FAILURE feature=narrator model=gpt-4 status=none");
+        entry.Message.Should().Contain("model_not_found");
+        entry.Exception.Should().BeSameAs(failure);
+    }
+
+    [Test]
+    public async Task ReportingClient_Should_ReportAFailedCall_AndRethrowIt()
+    {
+        var logger = new ListLogger();
+        var inner = new Mock<IChatCompletionClient>();
+        var failure = new HttpRequestException("model_not_found");
+        inner.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
+            .ThrowsAsync(failure);
+        var target = new ReportingChatCompletionClient(inner.Object, "OpenAIParser", "gpt-4o", () => logger);
+
+        var act = () => target.CompleteChatAsync([new UserChatMessage("go north")], new ChatCompletionOptions());
+
+        (await act.Should().ThrowAsync<HttpRequestException>()).Which.Should().BeSameAs(failure);
+        logger.Entries.Should().ContainSingle()
+            .Which.Message.Should().StartWith("AI_FAILURE feature=OpenAIParser model=gpt-4o");
+    }
+
+    [Test]
+    public async Task ReportingClient_Should_ReportNothing_When_TheCallSucceeds()
+    {
+        var logger = new ListLogger();
+        var inner = new Mock<IChatCompletionClient>();
+        inner.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
+            .ReturnsAsync("North of House");
+        var target = new ReportingChatCompletionClient(inner.Object, "OpenAIParser", "gpt-4o", () => logger);
+
+        (await target.CompleteChatAsync([new UserChatMessage("go north")], new ChatCompletionOptions()))
+            .Should().Be("North of House");
+        logger.Entries.Should().BeEmpty();
     }
 }

@@ -23,6 +23,7 @@ public class StationfallControllerTests
         _mockEngine.Setup(e => e.LocationDescription).Returns("Test Location");
         _mockEngine.Setup(e => e.IntroText).Returns("Welcome to Stationfall!");
         _mockEngine.Setup(e => e.Moves).Returns(1);
+        _mockEngine.Setup(e => e.TurnSequence).Returns(1);
         _mockEngine.Setup(e => e.SaveGame()).Returns("serialized game state");
 
         _controller = new StationfallController(
@@ -386,6 +387,94 @@ public class StationfallControllerTests
             _mockEngine.Verify(e => e.GetResponse("look"), Times.Once);
             result.Should().NotBeNull();
             result.Response.Should().Be("You are on Deck Twelve.");
+        }
+
+        [Test]
+        public async Task Should_ContinueTheFirstMoveFromTheIntrosClock_When_ANewSessionPlaysItsFirstTurn()
+        {
+            // Issue #608 (found in Planetfall; Stationfall's controller and chronometer share the
+            // pattern): the intro's engine rolls 5200 and the first move's engine would roll 4500.
+            SessionsAreKeptInMemory();
+            EachRequestBuildsAnEngineThatRolls(5200, 4500);
+
+            var intro = await _controller.Index("new-session");
+            var firstMove = await _controller.Index(new GameRequest("wait", "new-session"));
+
+            intro.Time.Should().Be(5200);
+            // Unsaved, the intro's roll was thrown away and the first move continued from 4500: the
+            // clock went backwards. The first move must continue from the time the player was shown.
+            firstMove.Time.Should().Be(5200 + TicksPerTurn);
+        }
+
+        [Test]
+        public async Task Should_ShowTheSameOpeningAgain_When_TheIntroIsReloadedBeforeTheFirstMove()
+        {
+            SessionsAreKeptInMemory();
+            EachRequestBuildsAnEngineThatRolls(5200, 4500);
+            _mockEngine.Setup(e => e.Moves).Returns(0);
+            _mockEngine.Setup(e => e.TurnSequence).Returns(0);
+
+            var intro = await _controller.Index("new-session");
+            var reload = await _controller.Index("new-session");
+
+            // Same clock as the first load, and still the intro rather than a "look": nothing has
+            // happened yet.
+            reload.Time.Should().Be(intro.Time);
+            reload.Response.Should().Be("Welcome to Stationfall!");
+        }
+
+        [Test]
+        public async Task Should_ReturnLookNotTheIntro_When_ReloadedAfterOnlyFreeCommands()
+        {
+            // Moves does not count free commands (look, inventory, score, time; issue #354), and the
+            // other characters still act on those turns. So a player who has only typed free commands
+            // is at Moves == 0 but is no longer at the opening. A reload must show where they are now.
+            var sessionId = "existing-session";
+            var savedData = "dGVzdCBzYXZlZCBkYXRh"; // Base64 encoded data
+            _mockSessionRepository.Setup(r => r.GetSessionState(sessionId, "stationfall_session"))
+                .ReturnsAsync(savedData);
+            _mockEngine.Setup(e => e.Moves).Returns(0);
+            _mockEngine.Setup(e => e.TurnSequence).Returns(2);
+            _mockEngine.Setup(e => e.GetResponse("look")).ReturnsAsync("You are on Deck Twelve.");
+
+            var result = await _controller.Index(sessionId);
+
+            _mockEngine.Verify(e => e.GetResponse("look"), Times.Once);
+            result.Response.Should().Be("You are on Deck Twelve.");
+        }
+
+        private const int TicksPerTurn = 54;
+
+        /// <summary>
+        ///     The Lambda builds a new engine for every request (it is registered scoped), and every build
+        ///     rolls the chronometer's start time. This scripts that: each request takes the next roll,
+        ///     a saved game carries the clock, and a turn advances it.
+        /// </summary>
+        private void EachRequestBuildsAnEngineThatRolls(params int[] clockRolls)
+        {
+            var clock = 0;
+            var builds = 0;
+            _mockEngine.Setup(e => e.InitializeEngine())
+                .Callback(() => clock = clockRolls[builds++])
+                .Returns(Task.CompletedTask);
+            _mockEngine.Setup(e => e.CurrentTime).Returns(() => clock);
+            _mockEngine.Setup(e => e.SaveGame()).Returns(() => $"clock={clock}");
+            _mockEngine.Setup(e => e.RestoreGame(It.IsAny<string>()))
+                .Callback((string state) => clock = int.Parse(state["clock=".Length..]));
+            _mockEngine.Setup(e => e.GetResponse("wait"))
+                .Callback(() => clock += TicksPerTurn)
+                .ReturnsAsync("Time passes.");
+        }
+
+        private void SessionsAreKeptInMemory()
+        {
+            var sessions = new Dictionary<string, string>();
+            _mockSessionRepository.Setup(r => r.GetSessionState(It.IsAny<string>(), "stationfall_session"))
+                .ReturnsAsync((string id, string _) => sessions.GetValueOrDefault(id));
+            _mockSessionRepository
+                .Setup(r => r.WriteSessionState(It.IsAny<string>(), It.IsAny<string>(), "stationfall_session"))
+                .Callback((string id, string state, string _) => sessions[id] = state)
+                .Returns(Task.CompletedTask);
         }
     }
 

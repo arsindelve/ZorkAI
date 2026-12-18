@@ -21,7 +21,7 @@ public class PronounResolver : OpenAIClientBase, IPronounResolver
     {
     }
 
-    protected override string ModelName => "gpt-4o-mini"; // Cheaper model for pronoun resolution
+    protected override string ModelName => AiModels.PronounResolver;
 
     // Pronouns we want to resolve
     private static readonly string[] Pronouns =

@@ -78,13 +78,12 @@ interface CompassProps extends React.HTMLAttributes<HTMLDivElement> {
     pingMove?: {id: string; nonce: number}; // Direction the player just moved (flashes that control)
 }
 
-const Compass: React.FC<CompassProps> = ({
-    onCompassClick,
-    exits = [],
-    className,
-    pingMove,
-    ...rest
-}) => {
+// Forwards its ref to the outer box, so a client can measure the compass it positions
+// (see useCompassFit).
+const Compass = React.forwardRef<HTMLDivElement, CompassProps>(function Compass(
+    {onCompassClick, exits = [], className, pingMove, ...rest},
+    ref,
+) {
     // Briefly flash the control for the direction just moved.
     const [pinging, setPinging] = useState<string | null>(null);
     useEffect(() => {
@@ -230,7 +229,7 @@ const Compass: React.FC<CompassProps> = ({
     });
 
     return (
-        <div className={className} {...rest}>
+        <div ref={ref} className={className} {...rest}>
             {/* Body-level <style> (see COMPASS_STYLES) so its rules reach elements
                 outside the SVG — the pulse driver and the up/down buttons. */}
             <style>{COMPASS_STYLES}</style>
@@ -358,6 +357,6 @@ const Compass: React.FC<CompassProps> = ({
             </div>
         </div>
     );
-};
+});
 
 export default Compass;

@@ -31,7 +31,9 @@ public class OpenAIParserTests
         else
         {
             Console.WriteLine($"File exists at path: {resolvedPath}");
-            Env.Load(resolvedPath, new LoadOptions());
+            // NoClobber: the assembly-wide IntegrationTestSetup has already loaded the current keys;
+            // a stale key in a repo-root .env must not overwrite them.
+            Env.NoClobber().Load(resolvedPath);
         }
     }
 
@@ -298,6 +300,10 @@ public class OpenAIParserTests
         {
             "<intent>disembark</intent>", "<noun>magic boat</noun>"
         })]
+    // A legitimate named-room goto must stay a goto (issue #268).
+    [TestCase(typeof(BehindHouse), "go to the kitchen", new[] { "<intent>goto</intent>", "<noun>kitchen</noun>" })]
+    [TestCase(typeof(LivingRoom), "head to the kitchen", new[] { "<intent>goto</intent>", "<noun>kitchen</noun>" })]
+    [TestCase(typeof(Kitchen), "walk into the living room", new[] { "<intent>goto</intent>", "<noun>living room</noun>" })]
     [TestCase(typeof(DamBase), "set dial to 4775",
         new[]
         {
@@ -516,6 +522,7 @@ public class OpenAIParserTests
 
         var target = new OpenAIParser(null);
         var intent = await target.AskTheAIParser(input, locationObjectDescription, string.Empty);
+        Console.WriteLine(intent.Message);
 
         intent.Should().BeOfType<LookIntent>();
     }

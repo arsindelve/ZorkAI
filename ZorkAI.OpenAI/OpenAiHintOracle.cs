@@ -13,7 +13,7 @@ namespace ZorkAI.OpenAI;
 /// </summary>
 public class OpenAiHintOracle : OpenAIClientBase, IHintOracle
 {
-    public const string DefaultModel = "gpt-5.6-terra";
+    public const string DefaultModel = AiModels.HintOracle;
 
     private const int MaxAttempts = 2;
 

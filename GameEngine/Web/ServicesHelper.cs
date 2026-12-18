@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Model.AIGeneration;
 using Model.Interface;
 using SecretsManager;
+using ZorkAI.Jev;
 using ZorkAI.OpenAI;
 
 namespace GameEngine.Web;
@@ -68,6 +69,62 @@ public static class ServicesHelper
         // ASPNETCORE_ENVIRONMENT=Development, validates every descriptor and killed host startup.
         services.AddScoped<IGenerationClient>(sp =>
             new ChatGPTClient(sp.GetService<ILogger<ChatGPTClient>>()));
+
+        ConfigureJev(services);
+    }
+
+    /// <summary>
+    ///     Registers the shared <see cref="IJevClient" /> every Jev-backed feature uses. A singleton, so its
+    ///     <see cref="HttpClient" /> and resolved key last across requests. The key comes from
+    ///     <see cref="JevApiKey.EnvironmentVariable" /> and, in cloud mode only, the
+    ///     <see cref="JevApiKey.SecretName" /> secret: self-hosted mode must not reach for AWS, and its
+    ///     <see cref="LocalSecretsManager" /> answers with a prompt for any secret name, which would be sent
+    ///     to TypeSafe as the key. With no key every Jev feature falls back to its non-Jev path.
+    /// </summary>
+    /// <param name="services">The container to register in.</param>
+    /// <param name="getSecret">
+    ///     Reads a secret by name; null for <see cref="AmazonSecretsManager" />. Tests pass a fake to prove
+    ///     which mode reads the secret, without touching AWS.
+    /// </param>
+    public static void ConfigureJev(IServiceCollection services, Func<string, Task<string>>? getSecret = null)
+    {
+        var selfHosted = SelfHostedMode.IsEnabled;
+        getSecret ??= name => new AmazonSecretsManager().GetSecret(name);
+
+        services.AddSingleton<IJevClient>(sp => new JevClient(
+            // Short: a player's turn is waiting. A caller that needs less passes its own cancellation.
+            new HttpClient { Timeout = TimeSpan.FromSeconds(5) },
+            JevApiKey.Provider(getSecret, selfHosted),
+            sp.GetService<ILogger<JevClient>>()));
+    }
+
+    /// <summary>
+    ///     Registers the narrator voice (ElevenLabs text-to-speech) for a game whose web client offers it.
+    ///     <para>
+    ///     The key comes from <c>ELEVENLABS_API_KEY</c> first, then, in cloud mode only, from the
+    ///     <see cref="ElevenLabsTextToSpeechClient.ApiKeySecretName" /> secret. Self-hosted mode must not
+    ///     fall through to its <see cref="LocalSecretsManager" />: that returns the narrator's system prompt
+    ///     for any secret name, which would be sent to ElevenLabs as the API key. Without a key the
+    ///     endpoint simply reports narration as unavailable and the game stays silent.
+    ///     </para>
+    /// </summary>
+    public static void ConfigureNarratorVoice(IServiceCollection services, string voiceId)
+    {
+        var selfHosted = SelfHostedMode.IsEnabled;
+
+        services.AddSingleton<ITextToSpeechClient>(sp => new ElevenLabsTextToSpeechClient(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(15) },
+            async () =>
+            {
+                var fromEnvironment =
+                    Environment.GetEnvironmentVariable(ElevenLabsTextToSpeechClient.ApiKeyEnvironmentVariable);
+                if (!string.IsNullOrWhiteSpace(fromEnvironment) || selfHosted)
+                    return fromEnvironment;
+
+                return await new AmazonSecretsManager().GetSecret(ElevenLabsTextToSpeechClient.ApiKeySecretName);
+            },
+            voiceId,
+            sp.GetService<ILogger<ElevenLabsTextToSpeechClient>>()));
     }
 
     /// <summary>

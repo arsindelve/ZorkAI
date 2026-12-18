@@ -86,4 +86,11 @@ public record GameResponse(
     [UsedImplicitly] public required List<Direction> Exits { get; init; } = Exits;
 
     [UsedImplicitly] public required bool ItIsDarkHere { get; init; } = ItIsDarkHere;
+
+    /// <summary>
+    ///     Proof that this server produced <see cref="Response" /> in <see cref="LocationName" />, for the web
+    ///     client to send back with a narrate request. Null when the game has no narrator voice or it is
+    ///     unavailable; the client then never asks to narrate.
+    /// </summary>
+    [UsedImplicitly] public string? NarrationToken { get; init; }
 }
