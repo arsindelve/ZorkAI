@@ -80,6 +80,14 @@ public class Egg
     public override async Task<InteractionResult?> RespondToSimpleInteraction(SimpleIntent action,
         IContext context, IGenerationClient client, IItemProcessorFactory itemProcessorFactory)
     {
+        // Breaking the egg with no tool named (zork1/1actions.zil:2920-2925, EGG-OBJECT's MUNG with no
+        // PRSI) refuses and leaves the egg intact. Unhandled, "smash the egg" would fall through to the
+        // agentic narrator (issue #136), which can DESTROY a fragile held egg - losing both treasures.
+        if (action.Match(Verbs.BreakVerbs, NounsForMatching))
+            return new PositiveInteractionResult(IsOpen
+                ? "The egg is already open. "
+                : "You have neither the tools nor the expertise. ");
+
         // Throwing the egg opens it — but clumsily. It lands on the floor of the room, damaged
         // (zork1/1actions.zil:2950: <VERB? THROW> -> <MOVE ,PRSO ,HERE> then BAD-EGG).
         if (!action.Match(Verbs.ThrowVerbs, NounsForMatching))

@@ -4,6 +4,8 @@ using Amazon;
 using Amazon.Lambda;
 using Amazon.Lambda.Model;
 using JetBrains.Annotations;
+using Microsoft.Extensions.Logging;
+using ZorkAI.OpenAI;
 
 namespace ChatLambda;
 
@@ -21,6 +23,12 @@ public abstract class ChatWithCompanion
     /// The assistant name to send to the Lambda function. Must be implemented by inheriting classes.
     /// </summary>
     protected abstract string AssistantName { get; }
+
+    /// <summary>
+    ///     Where failures are reported (see <see cref="AiFailure" />). Characters build their chat client
+    ///     without one, so by default the report goes to stderr, which Lambda captures in CloudWatch.
+    /// </summary>
+    public ILogger? Logger { get; set; }
 
     private IAmazonLambda CreateDefaultLambdaClient()
     {
@@ -120,6 +128,9 @@ public abstract class ChatWithCompanion
         }
         catch (Exception ex)
         {
+            // Reported here because every caller (Floyd, Blather, the Ambassador) swallows this into a
+            // canned in-character line, which is how a retired model once went unnoticed.
+            AiFailure.Report(Logger, $"{AssistantName} chat", FunctionName, ex);
             throw new Exception($"Error communicating with {AssistantName} Lambda: {ex.Message}", ex);
         }
     }

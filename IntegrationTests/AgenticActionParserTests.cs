@@ -40,7 +40,7 @@ public class AgenticActionParserTests
     {
         var target = new OpenAIAgenticActionParser(null);
 
-        var result = await target.Resolve("throw the sword into the river", Inventory, RoomWithRiver);
+        var result = await target.Resolve(new AgenticActionRequest("throw the sword into the river", Inventory, RoomWithRiver, string.Empty, []));
 
         Console.WriteLine($"Narration: {result.Narration}");
         Console.WriteLine($"Tools: {string.Join(", ", result.ToolCalls.Select(t => $"{t.Tool}({t.TargetNoun})"))}");
@@ -56,7 +56,7 @@ public class AgenticActionParserTests
     {
         var target = new OpenAIAgenticActionParser(null);
 
-        var result = await target.Resolve("throw the sword into the river", Inventory, RoomWithoutRiver);
+        var result = await target.Resolve(new AgenticActionRequest("throw the sword into the river", Inventory, RoomWithoutRiver, string.Empty, []));
 
         Console.WriteLine($"Narration: {result.Narration}");
 
@@ -69,7 +69,7 @@ public class AgenticActionParserTests
     {
         var target = new OpenAIAgenticActionParser(null);
 
-        var result = await target.Resolve("tear up the leaflet", Inventory, RoomWithoutRiver);
+        var result = await target.Resolve(new AgenticActionRequest("tear up the leaflet", Inventory, RoomWithoutRiver, string.Empty, []));
 
         Console.WriteLine($"Narration: {result.Narration}");
         Console.WriteLine($"Tools: {string.Join(", ", result.ToolCalls.Select(t => $"{t.Tool}({t.TargetNoun})"))}");
@@ -84,7 +84,7 @@ public class AgenticActionParserTests
     {
         var target = new OpenAIAgenticActionParser(null);
 
-        var result = await target.Resolve("tear up the sword", Inventory, RoomWithoutRiver);
+        var result = await target.Resolve(new AgenticActionRequest("tear up the sword", Inventory, RoomWithoutRiver, string.Empty, []));
 
         Console.WriteLine($"Narration: {result.Narration}");
 
@@ -97,7 +97,7 @@ public class AgenticActionParserTests
     {
         var target = new OpenAIAgenticActionParser(null);
 
-        var result = await target.Resolve("throw the leaflet in the air", Inventory, RoomWithoutRiver);
+        var result = await target.Resolve(new AgenticActionRequest("throw the leaflet in the air", Inventory, RoomWithoutRiver, string.Empty, []));
 
         Console.WriteLine($"Narration: {result.Narration}");
         Console.WriteLine($"Tools: {string.Join(", ", result.ToolCalls.Select(t => $"{t.Tool}({t.TargetNoun})"))}");

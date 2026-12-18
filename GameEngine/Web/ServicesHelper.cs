@@ -71,6 +71,35 @@ public static class ServicesHelper
     }
 
     /// <summary>
+    ///     Registers the narrator voice (ElevenLabs text-to-speech) for a game whose web client offers it.
+    ///     <para>
+    ///     The key comes from <c>ELEVENLABS_API_KEY</c> first, then, in cloud mode only, from the
+    ///     <see cref="ElevenLabsTextToSpeechClient.ApiKeySecretName" /> secret. Self-hosted mode must not
+    ///     fall through to its <see cref="LocalSecretsManager" />: that returns the narrator's system prompt
+    ///     for any secret name, which would be sent to ElevenLabs as the API key. Without a key the
+    ///     endpoint simply reports narration as unavailable and the game stays silent.
+    ///     </para>
+    /// </summary>
+    public static void ConfigureNarratorVoice(IServiceCollection services, string voiceId)
+    {
+        var selfHosted = SelfHostedMode.IsEnabled;
+
+        services.AddSingleton<ITextToSpeechClient>(sp => new ElevenLabsTextToSpeechClient(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(15) },
+            async () =>
+            {
+                var fromEnvironment =
+                    Environment.GetEnvironmentVariable(ElevenLabsTextToSpeechClient.ApiKeyEnvironmentVariable);
+                if (!string.IsNullOrWhiteSpace(fromEnvironment) || selfHosted)
+                    return fromEnvironment;
+
+                return await new AmazonSecretsManager().GetSecret(ElevenLabsTextToSpeechClient.ApiKeySecretName);
+            },
+            voiceId,
+            sp.GetService<ILogger<ElevenLabsTextToSpeechClient>>()));
+    }
+
+    /// <summary>
     ///     Registers a game's engine, wiring <c>CloudLoggingEnabled</c> from the self-hosted setting.
     ///     <para>
     ///     Each Startup used to register the engine by type — <c>AddScoped&lt;IGameEngine,

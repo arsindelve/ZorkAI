@@ -51,6 +51,37 @@ jobs:
     - name: Prettier formatting check
       run: npm run format:check
 
+  # The production build of both web clients, exactly as deploy.yml makes it:
+  # config.json rewritten by the same script the release uses, then `tsc && vite
+  # build`. Nothing else in PR CI runs `tsc` on the clients, so before this job a
+  # config/type mismatch surfaced only when a release tried to deploy (3.1.0 and
+  # 3.2.0 both failed that way). The URL and version are placeholders; only the
+  # shape of the rewritten config matters here.
+  web-production-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v5
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v5
+      with:
+        node-version: '24'
+
+    - name: Install workspace dependencies
+      run: npm ci --legacy-peer-deps
+
+    - name: Rewrite web client configs as the deploy does
+      run: |
+        .github/scripts/set-web-client-config.sh zorkweb.client/config.json "https://example.invalid/ZorkOne" "0.0.0-ci"
+        .github/scripts/set-web-client-config.sh planetfallweb.client/config.json "https://example.invalid/Planetfall" "0.0.0-ci"
+
+    - name: Build Zork web client
+      run: npm run build -w zorkweb.client
+
+    - name: Build Planetfall web client
+      run: npm run build -w planetfall.client
+
   # Web jobs run inside the official Playwright image: browsers + all OS deps are
   # preinstalled (at /ms-playwright), so there is no `playwright install` download
   # step that can hang. The image tag MUST match the @playwright/test version in

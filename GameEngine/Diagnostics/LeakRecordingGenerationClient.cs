@@ -76,6 +76,13 @@ public class LeakRecordingGenerationClient(IGenerationClient inner, Func<(string
         return inner.GenerateCompanionSpeech(request);
     }
 
+    // The agentic narrator (issue #136) improvises on the narrator's behalf without going through
+    // GenerateNarration; it is still a fall-through, so it is still a leak.
+    public void RecordExternalNarration(Request request)
+    {
+        Record(request);
+    }
+
     private void Record(Request request)
     {
         var (input, location) = stamp();

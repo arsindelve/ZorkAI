@@ -43,4 +43,13 @@ public interface IGenerationClient
     /// <param name="request"></param>
     /// <returns></returns>
     Task<string> GenerateCompanionSpeech(CompanionRequest request);
+
+    /// <summary>
+    /// Notes narration that another AI seam produced on the narrator's behalf (the issue #136 agentic
+    /// narrator), so wrappers that account for every fall-through - <c>LeakRecordingGenerationClient</c> -
+    /// still see it. No-op by default: the real client has nothing to do for text it did not write.
+    /// </summary>
+    void RecordExternalNarration(Request request)
+    {
+    }
 }

@@ -2,7 +2,13 @@
   "AWSTemplateFormatVersion": "2010-09-09",
   "Transform": "AWS::Serverless-2016-10-31",
   "Description": "An AWS Serverless Application that uses the ASP.NET Core framework running in Amazon Lambda.",
-  "Parameters": {},
+  "Parameters": {
+    "AlertTopicArn": {
+      "Type": "String",
+      "Default": "arn:aws:sns:us-east-1:576431164672:zorkai-ai-failures",
+      "Description": "SNS topic the AI-failure alarm notifies. Shared by the Zork, Planetfall and Floyd stacks and created outside them, so its confirmed email subscription survives any stack being rebuilt."
+    }
+  },
   "Conditions": {},
   "Resources": {
     "AspNetCoreFunction": {
@@ -15,7 +21,10 @@
         "Timeout": 30,
         "Role": null,
         "Policies": [
-          "AWSLambda_FullAccess"
+          "AWSLambda_FullAccess",
+          "AmazonDynamoDBFullAccess",
+          "SecretsManagerReadWrite",
+          "AmazonBedrockFullAccess"
         ],
         "Events": {
           "ProxyResource": {
@@ -33,6 +42,57 @@
             }
           }
         }
+      }
+    },
+    "AiFailureMetricFilter": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AspNetCoreFunction}"
+        },
+        "FilterPattern": "\"AI_FAILURE\"",
+        "MetricTransformations": [
+          {
+            "MetricName": {
+              "Fn::Sub": "AiFailureLogLines-${AWS::StackName}"
+            },
+            "MetricNamespace": "ZorkAI",
+            "MetricValue": "1",
+            "Unit": "Count"
+          }
+        ]
+      }
+    },
+    "AiFailureAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "DependsOn": "AiFailureMetricFilter",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName} AI failures"
+        },
+        "AlarmDescription": {
+          "Fn::Sub": "An AI call failed in the Planetfall Lambda: an AI_FAILURE log line (see ZorkAI.OpenAI/AiFailure.cs). Search the log group /aws/lambda/${AspNetCoreFunction} for AI_FAILURE to see the feature, model and error; model_not_found means OpenAI retired the model (see ZorkAI.OpenAI/AiModels.cs)."
+        },
+        "Namespace": "ZorkAI",
+        "MetricName": {
+          "Fn::Sub": "AiFailureLogLines-${AWS::StackName}"
+        },
+        "Statistic": "Sum",
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "AlertTopicArn"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "AlertTopicArn"
+          }
+        ]
       }
     }
   },

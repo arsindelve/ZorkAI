@@ -102,7 +102,7 @@ public class EngineTestsBase
             });
 
         AgenticActionParser = new Mock<IAgenticActionParser>();
-        AgenticActionParser.Setup(s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+        AgenticActionParser.Setup(s => s.Resolve(It.IsAny<AgenticActionRequest>()))
             .ReturnsAsync(new AgenticActionResult(string.Empty, []));
 
         // Create a simple mock ParseConversation that returns "no conversation" for all inputs

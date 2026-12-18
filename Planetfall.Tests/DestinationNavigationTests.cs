@@ -149,6 +149,105 @@ public class DestinationNavigationTests : EngineTestsBase
     }
 
     /// <summary>
+    /// A door declared as an exit's GatingItem also names where that exit leads, so "go to the door" /
+    /// "go through the red door" (parsed as goto) behave like "enter door" does via DoorReroute (#262).
+    /// These pin that rule on real rooms, including the Elevator Lobby, where two exits share "door".
+    /// </summary>
+    [TestFixture]
+    public class DoorsAsDestinations : EngineTestsBase
+    {
+        [Test]
+        public void InTheLobby_TheSharedWordDoor_MatchesBothElevators()
+        {
+            var target = GetTarget();
+            StartHere<ElevatorLobby>();
+
+            DestinationNavigation.ResolveAllAdjacent("door", target.Context)
+                .Select(m => m.Room.GetType())
+                .Should().BeEquivalentTo([typeof(UpperElevator), typeof(LowerElevator)]);
+        }
+
+        [TestCase("blue door", typeof(UpperElevator))]
+        [TestCase("upper elevator door", typeof(UpperElevator))]
+        [TestCase("red door", typeof(LowerElevator))]
+        [TestCase("lower elevator door", typeof(LowerElevator))]
+        public void InTheLobby_ADoorsOwnName_PicksItsElevator(string destination, Type expected)
+        {
+            var target = GetTarget();
+            StartHere<ElevatorLobby>();
+
+            DestinationNavigation.ResolveAllAdjacent(destination, target.Context)
+                .Should().ContainSingle().Which.Room.Should().BeOfType(expected);
+        }
+
+        [Test]
+        public async Task GoToTheDoor_InTheLobby_AsksWhichOne_AndDoesNotMove()
+        {
+            var target = GetTarget();
+            StartHere<ElevatorLobby>();
+            // Both doors shut, so neither car is preferred for being reachable: "door" names both exits
+            // equally. (With only one car reachable the resolver goes straight there instead - see
+            // PrefersThePresentNeighbour_WhenOnlyOneElevatorIsOpen.)
+
+            var response = await target.GetResponse("go to the door");
+
+            response.Should().Contain("Which do you mean");
+            response.Should().Contain("Upper Elevator");
+            response.Should().Contain("Lower Elevator");
+            target.Context.CurrentLocation.Should().BeOfType<ElevatorLobby>();
+        }
+
+        [Test]
+        public async Task GoToTheRedDoor_WhenItIsClosed_SaysSo_AndDoesNotMove()
+        {
+            var target = GetTarget();
+            StartHere<ElevatorLobby>();
+
+            var response = await target.GetResponse("go to the red door");
+
+            response.Should().Contain("The door is closed.");
+            target.Context.CurrentLocation.Should().BeOfType<ElevatorLobby>();
+        }
+
+        [Test]
+        public async Task GoToTheKitchenDoor_FromTheMessHall_WalksIntoTheKitchen_WhenOpen()
+        {
+            var target = GetTarget();
+            StartHere<MessHall>();
+            GetItem<KitchenDoor>().IsOpen = true;
+
+            await target.GetResponse("go to the kitchen door");
+
+            target.Context.CurrentLocation.Should().BeOfType<Kitchen>();
+        }
+
+        [Test]
+        public async Task GoToTheDoor_FromTheMessHall_WhenClosed_GivesTheDoorsMessage()
+        {
+            var target = GetTarget();
+            StartHere<MessHall>();
+            GetItem<KitchenDoor>().IsOpen = false;
+
+            var response = await target.GetResponse("go to the door");
+
+            response.Should().Contain("The door is closed.");
+            target.Context.CurrentLocation.Should().BeOfType<MessHall>();
+        }
+
+        [Test]
+        public void OnlyTheGatedExit_AnswersToDoor()
+        {
+            // Mess Corridor has four exits but only the north one, to Storage West, is gated by a door
+            // (the padlocked mess door): "door" must name that exit and none of the open ones.
+            var target = GetTarget();
+            StartHere<MessCorridor>();
+
+            DestinationNavigation.ResolveAllAdjacent("door", target.Context)
+                .Should().ContainSingle().Which.Room.Should().BeOfType<StorageWest>();
+        }
+    }
+
+    /// <summary>
     /// The headline acceptance: a player can name a room by a natural short form that is a word of its
     /// title — "enter the mess", "go to the kitchen", "walk into the shuttle" — and travel there. These
     /// resolve deterministically via word-matching; colloquial aliases not in the title (galley, train)

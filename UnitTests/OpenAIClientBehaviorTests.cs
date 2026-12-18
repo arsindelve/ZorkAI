@@ -68,6 +68,19 @@ public class ChatGPTClientBehaviorTests
     }
 
     [Test]
+    public async Task GenerateNarration_NormalizesQuotes()
+    {
+        // gpt-5.4 (the narrator since gpt-4o retired) writes typographic apostrophes in about one reply
+        // in five; gpt-4o wrote plain ASCII, which is what the rest of the game's text is.
+        var completion = CompletionReturning("You can’t go that way. “Up” is not an option.");
+        var target = new ChatGPTClient(null, completion.Object);
+
+        var result = await target.GenerateNarration(new EmptyRequest(), string.Empty);
+
+        result.Should().Be("You can't go that way. \"Up\" is not an option.");
+    }
+
+    [Test]
     public async Task GenerateCompanionSpeech_WhenCompanionFails_FallsBackAndNormalizesQuotes()
     {
         var narrator = CompletionReturning("“Careful,” Floyd says.");
@@ -244,84 +257,223 @@ public class OpenAIParsingBehaviorTests
     }
 }
 
+/// <summary>
+///     Issue #136's agentic narrator parser, driven through a stub client: the safety filtering of
+///     the model's tool calls must hold without credentials or network.
+/// </summary>
 [TestFixture]
-public class OpenAiHintLanguageModelBehaviorTests
+public class OpenAIAgenticActionParserBehaviorTests
 {
-    [Test]
-    public async Task Solve_IncludesKnowledgeContextHistoryAndQuestion()
+    private static readonly Model.AIParsing.AgenticActionRequest Request =
+        new("tear up the leaflet", "You are carrying:\n  A leaflet", "West of House", "You narrate Zork.",
+            [("look", "West of House", false)]);
+
+    private static Mock<IChatCompletionClient> Returning(string? response)
     {
-        IReadOnlyList<ChatMessage>? messages = null;
         var completion = new Mock<IChatCompletionClient>();
         completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
                 It.IsAny<ChatCompletionOptions>()))
-            .Callback<IReadOnlyList<ChatMessage>, ChatCompletionOptions>((m, _) => messages = m)
-            .ReturnsAsync("Use the ladder.");
-        var target = new OpenAiHintLanguageModel(null, completion.Object);
-
-        var result = await target.Solve("ladder docs", "at the rift",
-            [new HintExchange("Where next?", "Look around.")], "How do I cross?", new HintPersona("Be dry."));
-
-        result.Should().Be("Use the ladder.");
-        messages![1].Content[0].Text.Should().Contain("ladder docs").And.Contain("at the rift")
-            .And.Contain("Where next?").And.Contain("How do I cross?");
+            .ReturnsAsync(response!);
+        return completion;
     }
 
     [Test]
-    public async Task Solve_SystemPrompt_NamesThePersonasGame_NotAHardcodedOne()
+    public async Task Should_KeepOnlyKnownToolsWithTargets_When_TheModelReturnsJunkCalls()
     {
-        // ZorkAI.OpenAI is shared by every game. The solver prompt must take the game's identity and its
-        // state-grounding language from the persona, or every non-Planetfall game gets a system prompt
-        // asserting it IS Planetfall and talking about Floyd (issue #484).
+        var target = new OpenAIAgenticActionParser(null, Returning(
+            "{\"narration\":\"Confetti.\",\"tool_calls\":[null,{\"tool\":\"burn\",\"target\":\"leaflet\"}," +
+            "{\"tool\":\"destroy\",\"target\":\" \"},{\"tool\":\"Destroy\",\"target\":\"leaflet\"}]}").Object);
+
+        var result = await target.Resolve(Request);
+
+        result.Narration.Should().Be("Confetti.");
+        result.ToolCalls.Should().ContainSingle()
+            .Which.Should().Be(new Model.AIParsing.AgenticToolCall(Model.AIParsing.AgenticTool.Destroy, "leaflet"));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("not json at all")]
+    [TestCase("{\"tool_calls\": \"nope\"}")]
+    public async Task Should_ReturnNoNarrationAndNoTools_When_TheReplyIsUnusable(string? reply)
+    {
+        var target = new OpenAIAgenticActionParser(null, Returning(reply).Object);
+
+        var result = await target.Resolve(Request);
+
+        result.Narration.Should().BeEmpty();
+        result.ToolCalls.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task Should_GiveTheModelTheGamesVoiceAndRecentTurns_When_BuildingThePrompt()
+    {
+        IReadOnlyList<ChatMessage>? messages = null;
+        var completion = Returning("{\"narration\":\"No.\",\"tool_calls\":[]}");
+        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
+                It.IsAny<ChatCompletionOptions>()))
+            .Callback<IReadOnlyList<ChatMessage>, ChatCompletionOptions>((m, _) => messages = m)
+            .ReturnsAsync("{\"narration\":\"No.\",\"tool_calls\":[]}");
+        var target = new OpenAIAgenticActionParser(null, completion.Object);
+
+        await target.Resolve(Request);
+
+        messages![0].Content[0].Text.Should().Contain("You narrate Zork.")
+            .And.Contain("Input: look. Output: West of House")
+            .And.Contain("tear up the leaflet");
+    }
+
+    [Test]
+    public async Task Should_NotRetry_When_TheCallFailsForAReasonOtherThanTheResponseFormat()
+    {
+        var completion = new Mock<IChatCompletionClient>();
+        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
+                It.IsAny<ChatCompletionOptions>()))
+            .ThrowsAsync(new TimeoutException("hung"));
+        var target = new OpenAIAgenticActionParser(Mock.Of<ILogger>(), completion.Object);
+
+        var act = () => target.Resolve(Request);
+
+        await act.Should().ThrowAsync<TimeoutException>();
+        completion.Verify(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
+            It.IsAny<ChatCompletionOptions>()), Times.Once);
+    }
+}
+
+[TestFixture]
+public class OpenAiHintOracleBehaviorTests
+{
+    private static readonly HintPersona Persona = new("Be dry.", "Testfall");
+
+    [Test]
+    public async Task Answer_PutsTheStaticKnowledgeFirst_AndThePlayerLast()
+    {
         IReadOnlyList<ChatMessage>? messages = null;
         var completion = new Mock<IChatCompletionClient>();
         completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
                 It.IsAny<ChatCompletionOptions>()))
             .Callback<IReadOnlyList<ChatMessage>, ChatCompletionOptions>((m, _) => messages = m)
-            .ReturnsAsync("Open it with the key.");
-        var target = new OpenAiHintLanguageModel(null, completion.Object);
+            .ReturnsAsync("  Look at the ladder.  ");
+        var target = new OpenAiHintOracle(null, completion.Object);
 
-        await target.Solve("zork docs", "west of house", [], "How do I open the door?",
-            new HintPersona("Be dry.", "Zork I", "which treasures are in the trophy case, whether the thief lives"));
+        var result = await target.Answer("THE BIBLE", Persona, "Location: the rift",
+            [new HintExchange("Where next?", "Look around.")], "How do I cross?");
 
+        result.Should().Be("Look at the ladder.");
         var system = messages![0].Content[0].Text;
-        system.Should().Contain("Zork I");
-        system.Should().Contain("trophy case");
-        system.Should().NotContain("Planetfall");
-        system.Should().NotContain("Floyd");
+        system.Should().StartWith("Be dry.");
+        system.Should().Contain(OpenAiHintOracle.Brief);
+        system.Should().Contain("GAME KNOWLEDGE: Testfall");
+        system.Should().EndWith("THE BIBLE"); // the cacheable prefix holds nothing about this player
+        system.Should().NotContain("the rift");
+
+        var user = messages[1].Content[0].Text;
+        user.Should().Contain("Location: the rift");
+        user.Should().Contain("PLAYER: Where next?").And.Contain("YOU: Look around.");
+        user.Should().Contain("How do I cross?");
+        user.IndexOf("SITUATION", StringComparison.Ordinal).Should().BeLessThan(user.IndexOf("How do I cross?", StringComparison.Ordinal));
     }
 
     [Test]
-    public async Task Solve_SystemPrompt_WithDefaultPersona_NamesNoGameAtAll()
+    public async Task Answer_AnEmptyQuestion_IsTheHintButton()
     {
         IReadOnlyList<ChatMessage>? messages = null;
         var completion = new Mock<IChatCompletionClient>();
-        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
-                It.IsAny<ChatCompletionOptions>()))
+        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
             .Callback<IReadOnlyList<ChatMessage>, ChatCompletionOptions>((m, _) => messages = m)
-            .ReturnsAsync("Something.");
-        var target = new OpenAiHintLanguageModel(null, completion.Object);
+            .ReturnsAsync("A nudge.");
 
-        await target.Solve("docs", "somewhere", [], "What now?", new HintPersona("Be dry."));
+        await new OpenAiHintOracle(null, completion.Object).Answer("B", Persona, "S", [], "");
 
-        var system = messages![0].Content[0].Text;
-        system.Should().NotContain("Planetfall");
-        system.Should().NotContain("Floyd");
-        // ...and the sentence must still read as English: no game identity means the naming clause is
-        // dropped entirely, not filled with a placeholder ("the text-adventure game this text adventure").
-        system.Should().StartWith("You are the SOLVER stage of a hint system for a text adventure.");
+        messages![1].Content[0].Text.Should().Contain("pressed the hint button");
+        messages[1].Content[0].Text.Should().Contain("first thing they have asked");
     }
 
     [Test]
-    public async Task Reveal_WhenProviderFails_ReturnsCompleteSolution()
+    public async Task Answer_FailsClosed()
     {
-        var completion = new Mock<IChatCompletionClient>();
-        completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
-                It.IsAny<ChatCompletionOptions>()))
-            .ThrowsAsync(new InvalidOperationException("offline"));
-        var target = new OpenAiHintLanguageModel(Mock.Of<ILogger>(), completion.Object);
+        var failing = new Mock<IChatCompletionClient>();
+        failing.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
+            .ThrowsAsync(new InvalidOperationException("boom"));
+        (await new OpenAiHintOracle(Mock.Of<ILogger>(), failing.Object) { RetryDelay = TimeSpan.Zero }
+            .Answer("B", Persona, "S", [], "q")).Should().BeNull();
+        failing.Verify(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()),
+            Times.Exactly(2)); // one retry, then decline
 
-        var result = await target.Reveal("at the rift", "Use the ladder", [], "More?", new HintPersona("Be dry."));
+        var flaky = new Mock<IChatCompletionClient>();
+        flaky.SetupSequence(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
+            .ThrowsAsync(new InvalidOperationException("429"))
+            .ReturnsAsync("A nudge.");
+        (await new OpenAiHintOracle(Mock.Of<ILogger>(), flaky.Object) { RetryDelay = TimeSpan.Zero }
+            .Answer("B", Persona, "S", [], "q")).Should().Be("A nudge."); // the retry can succeed
 
-        result.Should().Be("Use the ladder");
+        var empty = new Mock<IChatCompletionClient>();
+        empty.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
+            .ReturnsAsync("   ");
+        (await new OpenAiHintOracle(null, empty.Object).Answer("B", Persona, "S", [], "q")).Should().BeNull();
+    }
+}
+
+[TestFixture]
+public class AiFailureReportingTests
+{
+    /// <summary>Keeps every log entry, so a test can read what was reported.</summary>
+    public sealed class ListLogger : ILogger
+    {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception), exception));
+    }
+
+    [Test]
+    public void Report_Should_LogOneErrorLine_WithTheMarkerFeatureAndModel()
+    {
+        var logger = new ListLogger();
+        var failure = new InvalidOperationException("The model `gpt-4` does not exist (model_not_found)");
+
+        AiFailure.Report(logger, "narrator", "gpt-4", failure);
+
+        var entry = logger.Entries.Should().ContainSingle().Subject;
+        entry.Level.Should().Be(LogLevel.Error);
+        entry.Message.Should().StartWith("AI_FAILURE feature=narrator model=gpt-4 status=none");
+        entry.Message.Should().Contain("model_not_found");
+        entry.Exception.Should().BeSameAs(failure);
+    }
+
+    [Test]
+    public async Task ReportingClient_Should_ReportAFailedCall_AndRethrowIt()
+    {
+        var logger = new ListLogger();
+        var inner = new Mock<IChatCompletionClient>();
+        var failure = new HttpRequestException("model_not_found");
+        inner.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
+            .ThrowsAsync(failure);
+        var target = new ReportingChatCompletionClient(inner.Object, "OpenAIParser", "gpt-4o", () => logger);
+
+        var act = () => target.CompleteChatAsync([new UserChatMessage("go north")], new ChatCompletionOptions());
+
+        (await act.Should().ThrowAsync<HttpRequestException>()).Which.Should().BeSameAs(failure);
+        logger.Entries.Should().ContainSingle()
+            .Which.Message.Should().StartWith("AI_FAILURE feature=OpenAIParser model=gpt-4o");
+    }
+
+    [Test]
+    public async Task ReportingClient_Should_ReportNothing_When_TheCallSucceeds()
+    {
+        var logger = new ListLogger();
+        var inner = new Mock<IChatCompletionClient>();
+        inner.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
+            .ReturnsAsync("North of House");
+        var target = new ReportingChatCompletionClient(inner.Object, "OpenAIParser", "gpt-4o", () => logger);
+
+        (await target.CompleteChatAsync([new UserChatMessage("go north")], new ChatCompletionOptions()))
+            .Should().Be("North of House");
+        logger.Entries.Should().BeEmpty();
     }
 }

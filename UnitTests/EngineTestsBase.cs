@@ -41,7 +41,7 @@ public class EngineTestsBase : EngineTestsBaseCommon<ZorkIContext>
         // Inert agentic-narrator default (issue #136): no narration, no tool calls, so the engines
         // keep the plain fall-through behavior unless a test stubs a real decision.
         AgenticActionParser = new Mock<IAgenticActionParser>();
-        AgenticActionParser.Setup(s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+        AgenticActionParser.Setup(s => s.Resolve(It.IsAny<AgenticActionRequest>()))
             .ReturnsAsync(new AgenticActionResult(string.Empty, []));
 
         // Create a mock ParseConversation that mimics the old pattern behavior

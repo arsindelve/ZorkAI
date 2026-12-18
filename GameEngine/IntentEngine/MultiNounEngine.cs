@@ -120,7 +120,8 @@ public class MultiNounEngine(IItemProcessorFactory? itemProcessorFactory = null)
             // before the generic fall-through ever runs. When the acted-upon first noun is a HELD
             // item, consult the agentic narrator first; the destination is context for its decision,
             // never a target.
-            var agentic = await TryAgenticAction(interaction, context);
+            var agentic = await TryAgenticAction(interaction, context, generationClient,
+                TurnTerminalPath.MultiNounSecondNounMissing);
             if (agentic is not null)
                 return agentic.Value;
 
@@ -153,10 +154,11 @@ public class MultiNounEngine(IItemProcessorFactory? itemProcessorFactory = null)
         if (itemOne is null || itemTwo is null)
         {
             // Issue #136 Hook B: same seam when the destination is scenery from the room description
-            // ("throw the sword into the river" with a river actually described here). A resolved
-            // agentic action keeps the default Handled path; only the narration fall-through below is
-            // the MultiNounNounIsSceneryOnly deflection (issue #578).
-            var agentic = await TryAgenticAction(interaction, context);
+            // ("throw the sword into the river" with a river actually described here). Only a real
+            // state change keeps the default Handled path; a narration-only reply is still the
+            // MultiNounNounIsSceneryOnly deflection (issue #578).
+            var agentic = await TryAgenticAction(interaction, context, generationClient,
+                TurnTerminalPath.MultiNounNounIsSceneryOnly);
             if (agentic is not null)
                 return agentic.Value;
 
@@ -177,7 +179,8 @@ public class MultiNounEngine(IItemProcessorFactory? itemProcessorFactory = null)
 
         // Issue #136 Hook B: both nouns are real items but nothing modelled the action
         // ("throw the sword at the mailbox") - last chance before the generic no-effect narration.
-        var agenticFallThrough = await TryAgenticAction(interaction, context);
+        var agenticFallThrough = await TryAgenticAction(interaction, context, generationClient,
+            TurnTerminalPath.MultiNounNoProcessorMatched);
         if (agenticFallThrough is not null)
             return agenticFallThrough.Value;
 
@@ -191,13 +194,22 @@ public class MultiNounEngine(IItemProcessorFactory? itemProcessorFactory = null)
     ///     Issue #136: consult the agentic fall-through narrator for an unhandled multi-noun action.
     ///     Gated (inside the handler) on NounOne resolving to an item in the player's inventory; a
     ///     null return means "keep the existing narration-only path". The no-tools result object is
-    ///     null to match this engine's other fall-through returns.
+    ///     null to match this engine's other fall-through returns. A reply that changed nothing is
+    ///     still the caller's deflection, so it records <paramref name="deflectionPath" /> (issue #578).
     /// </summary>
     private async Task<(InteractionResult? resultObject, string ResultMessage)?> TryAgenticAction(
-        MultiNounIntent interaction, IContext context)
+        MultiNounIntent interaction, IContext context, IGenerationClient generationClient,
+        TurnTerminalPath deflectionPath)
     {
-        return await AgenticActionHandler.TryResolveAgenticAction(interaction.OriginalInput, interaction.NounOne,
-            context, itemProcessorFactory, null);
+        var outcome = await AgenticActionHandler.TryResolveAgenticAction(interaction.OriginalInput,
+            interaction.NounOne, context, itemProcessorFactory, generationClient, null);
+        if (outcome is null)
+            return null;
+
+        if (!outcome.StateChanged)
+            TerminalPath = deflectionPath;
+
+        return (outcome.ResultObject, outcome.ResultMessage);
     }
 
     private static (bool IsHere, IItem? item) IsItemHere(IContext context, string item)

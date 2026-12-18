@@ -15,7 +15,9 @@ public static class ParsingHelper
     private static readonly HashSet<string> WholeSceneNouns = new(StringComparer.OrdinalIgnoreCase)
     {
         "room", "area", "surroundings", "surrounding", "here", "everything", "around", "place", "vicinity",
-        "scene"
+        "scene",
+        // gpt-5.4 (the parser model since gpt-4o retired) tags "tell me about my location" this way.
+        "location"
     };
 
     public static readonly string TakeUserPrompt = """
@@ -40,7 +42,8 @@ public static class ParsingHelper
 
     /// <summary>
     /// Issue #136: the agentic fall-through narrator ("narrator with hands"). {0} = live location
-    /// description, {1} = inventory listing, {2} = the player's raw input. Conservative by design:
+    /// description, {1} = inventory listing, {2} = the player's raw input, {3} = the game's narrator
+    /// addendum (its setting and voice), {4} = the recent turns. Conservative by design:
     /// a tool call is emitted only when the action is physically plausible for the item AND grounded
     /// in what is actually present; anything uncertain must come back as an empty tool list plus a
     /// snarky deflection (mirroring the NoInventionGuard discipline of the deflection prompts).
@@ -50,6 +53,12 @@ public static class ParsingHelper
         You are the narrator for a classic Infocom-style text adventure game. The player typed a command that
         matched none of the game's real mechanics. Decide whether it is a plausible, grounded way to get rid of
         an item they are carrying, and never invent anything to make it work.
+
+        About this game and its narrator's voice:
+        {3}
+
+        The player's most recent turns, for context:
+        {4}
 
         The player is in this location:
         -------------------------
@@ -68,9 +77,10 @@ public static class ParsingHelper
         Follow these rules strictly:
         1. Only act on an item the player is actually carrying - confirm it appears in the inventory above before any tool call.
         2. "destroy" via a destination (a river, chasm, lava, an abyss...) is allowed ONLY if that destination explicitly appears in the location description above. If it does not, emit NO tool.
-        3. "destroy" via violence (tear, rip, shred, smash, burn...) is allowed ONLY if it is physically plausible for the item's material: paper tears, glass shatters, a steel sword does not tear. If implausible, emit NO tool.
-        4. "drop" is the safe choice when the action simply gets the item out of their hands and it would land in this room (throw it in the air, toss it down). It needs no destination in the room description.
-        5. When in ANY doubt, emit an empty "tool_calls" array and reply with a short, dry, snarky deflection instead. Do not invent, name, substitute, or describe any object, item, scenery, exit, or character that is not already explicitly present in the location description or inventory above. A missed opportunity is fine; a tool call justified by something that is not really here is never acceptable.
+        3. "destroy" via violence (tear, rip, shred, smash...) is allowed ONLY if it is physically plausible for the item's material: paper tears, glass shatters, a steel sword does not tear. If implausible, emit NO tool.
+        4. NEVER use a tool for burning, lighting, igniting or setting fire to anything. Fire is not yours to invent: emit NO tool and deflect.
+        5. "drop" is the safe choice when the action simply gets the item out of their hands and it would land in this room (throw it in the air, toss it down). It needs no destination in the room description.
+        6. When in ANY doubt, emit an empty "tool_calls" array and reply with a short, dry, snarky deflection instead. Do not invent, name, substitute, or describe any object, item, scenery, exit, or character that is not already explicitly present in the location description or inventory above. A missed opportunity is fine; a tool call justified by something that is not really here is never acceptable.
 
         Reply with a JSON object containing "narration" (one or two second-person sentences in the wry voice of a classic text adventure: the outcome if you used a tool, the deflection if you did not) and "tool_calls" (an array of {{"tool": "drop" or "destroy", "target": "<item noun>"}}; empty unless you are certain).
         Examples: {{"narration": "It flutters back down to the ground at your feet.", "tool_calls": [{{"tool": "drop", "target": "leaflet"}}]}} or {{"narration": "What river? You flail dramatically at empty air.", "tool_calls": []}}
@@ -337,7 +347,14 @@ public static class ParsingHelper
         if (!nouns.Any())
             return null;
 
-        return new GoToDestinationIntent { Destination = nouns.First(), Message = response };
+        // gpt-5.4 often adds the direction the player meant ("go into the house" -> goto house + in).
+        // The engine tries the named room first and only falls back to this direction when no exit
+        // matches it.
+        var fallback = DirectionParser.ParseDirection(
+            ExtractElementsByTag(response, "direction").FirstOrDefault() ?? string.Empty);
+
+        return new GoToDestinationIntent
+            { Destination = nouns.First(), FallbackDirection = fallback, Message = response };
     }
 
     private static IntentBase? DetermineMoveIntent(string? response, string originalInput)

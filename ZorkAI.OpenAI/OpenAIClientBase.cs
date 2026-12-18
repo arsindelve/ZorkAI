@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using System.ClientModel;
 using Newtonsoft.Json;
 using OpenAI.Chat;
 
@@ -86,7 +87,7 @@ public abstract class OpenAIClientBase
             // modelOverride lets a subclass whose model is constructor-selectable build the base Client
             // with the right model directly, avoiding a virtual ModelName call before the subclass's
             // fields are initialized (and avoiding a second, unused client).
-            Client = new OpenAIChatCompletionClient(_settings.CreateClient(modelOverride ?? ModelName));
+            Client = CreateReportingClient(modelOverride ?? ModelName);
         }
     }
 
@@ -101,8 +102,17 @@ public abstract class OpenAIClientBase
     protected IChatCompletionClient? CreateAdditionalClient(string modelName)
     {
         return _canCreateAdditionalClient && _settings is not null
-            ? new OpenAIChatCompletionClient(_settings.CreateClient(modelName))
+            ? CreateReportingClient(modelName)
             : null;
+    }
+
+    // Every real client reports its failures (see AiFailure) before the caller's fallback hides them.
+    // The logger is read at call time, not captured, so it is the one in effect when the call fails.
+    private IChatCompletionClient CreateReportingClient(string modelName)
+    {
+        return new ReportingChatCompletionClient(
+            new OpenAIChatCompletionClient(_settings!.CreateClient(modelName)), GetType().Name, modelName,
+            () => Logger);
     }
 
     /// <summary>
@@ -113,8 +123,15 @@ public abstract class OpenAIClientBase
     ///     reply is run through <see cref="LlmJson.ExtractJsonObject" /> to strip code fences/chatter
     ///     before parsing. Returns null when there is no usable object - callers treat that as "no
     ///     answer" and fall back.
+    ///     <para>
+    ///     Only a request the endpoint REJECTED (HTTP 400/422) is retried. A timeout, an outage or a
+    ///     5xx is not a format problem; retrying it would only double the wait before the caller's
+    ///     fallback. <paramref name="timeout" /> caps each call for callers that sit in front of
+    ///     another AI call and must fail fast (the agentic narrator, issue #136).
+    ///     </para>
     /// </summary>
-    protected async Task<T?> CompleteJsonChatAsync<T>(string prompt, float temperature = 0f) where T : class
+    protected async Task<T?> CompleteJsonChatAsync<T>(string prompt, float temperature = 0f,
+        TimeSpan? timeout = null) where T : class
     {
         var messages = new List<ChatMessage>
         {
@@ -127,18 +144,24 @@ public abstract class OpenAIClientBase
             ResponseFormat = ChatResponseFormat.CreateJsonObjectFormat()
         };
 
-        string response;
+        string? response;
         try
         {
-            response = await Client!.CompleteChatAsync(messages, options);
+            response = await WithTimeout(Client!.CompleteChatAsync(messages, options), timeout);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (IsResponseFormatRejection(ex))
         {
             // Some self-hosted OpenAI-compatible servers (issue #383) reject the JSON response
             // format. Retry once without it; ExtractJsonObject below tolerates the free-form output.
             Logger?.LogDebug(ex, "JSON response format rejected; retrying without it.");
-            response = await Client!.CompleteChatAsync(messages, new ChatCompletionOptions { Temperature = temperature });
+            response = await WithTimeout(
+                Client!.CompleteChatAsync(messages, new ChatCompletionOptions { Temperature = temperature }),
+                timeout);
         }
+
+        // An empty reply is "no answer", never a crash.
+        if (string.IsNullOrWhiteSpace(response))
+            return null;
 
         var json = LlmJson.ExtractJsonObject(response);
         if (json is null)
@@ -153,4 +176,14 @@ public abstract class OpenAIClientBase
             return null;
         }
     }
+
+    /// <summary>
+    ///     True only for an endpoint that refused the request itself (the JSON response format, on some
+    ///     self-hosted servers). Timeouts, outages and server errors are not retried.
+    /// </summary>
+    private static bool IsResponseFormatRejection(Exception ex) =>
+        ex is ClientResultException { Status: 400 or 422 };
+
+    private static Task<string> WithTimeout(Task<string> call, TimeSpan? timeout) =>
+        timeout is { } limit ? call.WaitAsync(limit) : call;
 }

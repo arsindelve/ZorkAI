@@ -1,4 +1,5 @@
 using Lambda.Controllers;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Model.AIGeneration;
 using Model.AIGeneration.Requests;
@@ -441,6 +442,112 @@ public class ZorkOneControllerTests
             _mockEngine.Verify(e => e.GetResponse("look"), Times.Once);
             result.Should().NotBeNull();
             result.Response.Should().Be("You are in a room.");
+        }
+    }
+
+    [TestFixture]
+    public class NarrateMethod : ZorkOneControllerTests
+    {
+        private static Mock<ITextToSpeechClient> Narrator(NarrationAudio? audio)
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.IsNarrationTokenValid(It.IsAny<string>(), It.IsAny<string?>(), "good"))
+                .ReturnsAsync(true);
+            tts.Setup(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(audio);
+            return tts;
+        }
+
+        [Test]
+        public async Task Should_ReturnBase64Audio_When_VoiceProducesAudio()
+        {
+            var tts = Narrator(new NarrationAudio([1, 2, 3], "audio/mpeg"));
+
+            var result = await _controller.Narrate(new NarrationRequest("You are in a room.", null, "good"),
+                tts.Object, CancellationToken.None);
+
+            var ok = result.Should().BeOfType<OkObjectResult>().Subject;
+            var body = ok.Value.Should().BeOfType<NarrationResponse>().Subject;
+            body.Audio.Should().Be(Convert.ToBase64String([1, 2, 3]));
+            body.ContentType.Should().Be("audio/mpeg");
+        }
+
+        [Test]
+        public async Task Should_ReturnNoContent_When_NarrationUnavailable()
+        {
+            var tts = Narrator(null);
+
+            var result = await _controller.Narrate(new NarrationRequest("Taken.", null, "good"), tts.Object,
+                CancellationToken.None);
+
+            result.Should().BeOfType<NoContentResult>();
+        }
+
+        [Test]
+        public async Task Should_ReturnForbidden_AndSpeakNothing_When_TheTextWasNotIssuedByTheServer()
+        {
+            var tts = Narrator(new NarrationAudio([1], "audio/mpeg"));
+
+            var result = await _controller.Narrate(new NarrationRequest("Anything at all.", null, "forged"),
+                tts.Object, CancellationToken.None);
+
+            result.Should().BeOfType<StatusCodeResult>().Which.StatusCode.Should().Be(403);
+            tts.Verify(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Test]
+        public async Task Should_NotTouchTheEngine_When_Narrating()
+        {
+            var tts = Narrator(new NarrationAudio([1], "audio/mpeg"));
+
+            await _controller.Narrate(new NarrationRequest("Taken.", null, "good"), tts.Object,
+                CancellationToken.None);
+
+            _mockEngine.Verify(e => e.InitializeEngine(), Times.Never);
+            _mockSessionRepository.VerifyNoOtherCalls();
+        }
+    }
+
+    [TestFixture]
+    public class NarrationTokenSigning : ZorkOneControllerTests
+    {
+        [Test]
+        public async Task Should_SignTheOpeningResponse_When_ANarratorIsRegistered()
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.CreateNarrationToken("Welcome to Zork!", It.IsAny<string?>())).ReturnsAsync("tok");
+            var controller = new ZorkOneController(_mockLogger.Object, _mockEngine.Object,
+                _mockSessionRepository.Object, _mockSavedGameRepository.Object, tts.Object);
+            _mockSessionRepository.Setup(r => r.GetSessionState("s", "zork1_session")).ReturnsAsync((string?)null);
+            _mockSessionRepository.Setup(r => r.GetSessionStepsAsText("s", "zork1_session_steps")).ReturnsAsync("");
+
+            var result = await controller.Index("s");
+
+            result.NarrationToken.Should().Be("tok");
+        }
+
+        [Test]
+        public async Task Should_SignEachTurnsResponse_When_ANarratorIsRegistered()
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.CreateNarrationToken("You go north.", It.IsAny<string?>())).ReturnsAsync("tok");
+            var controller = new ZorkOneController(_mockLogger.Object, _mockEngine.Object,
+                _mockSessionRepository.Object, _mockSavedGameRepository.Object, tts.Object);
+            _mockEngine.Setup(e => e.GetResponse("north")).ReturnsAsync("You go north.");
+
+            var result = await controller.Index(new GameRequest("north", "s"));
+
+            result.NarrationToken.Should().Be("tok");
+        }
+
+        [Test]
+        public async Task Should_LeaveResponsesUnsigned_When_ThereIsNoNarrator()
+        {
+            _mockSessionRepository.Setup(r => r.GetSessionState("s", "zork1_session")).ReturnsAsync((string?)null);
+            _mockSessionRepository.Setup(r => r.GetSessionStepsAsText("s", "zork1_session_steps")).ReturnsAsync("");
+
+            var result = await _controller.Index("s");
+
+            result.NarrationToken.Should().BeNull();
         }
     }
 }

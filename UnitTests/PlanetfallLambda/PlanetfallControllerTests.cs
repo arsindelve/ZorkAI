@@ -1,4 +1,5 @@
 using Lambda.Controllers;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Model.AIGeneration;
 using Model.AIGeneration.Requests;
@@ -30,7 +31,7 @@ public class PlanetfallControllerTests
             _mockEngine.Object,
             _mockSessionRepository.Object,
             _mockSavedGameRepository.Object,
-            new Mock<Model.Hints.IHintLanguageModel>().Object);
+            new Mock<Model.Hints.IHintOracle>().Object);
     }
 
     private Mock<ILogger<PlanetfallController>> _mockLogger;
@@ -394,19 +395,48 @@ public class PlanetfallControllerTests
     public class HintPostMethod : PlanetfallControllerTests
     {
         [Test]
-        public async Task Should_ReturnNoGameMessage_When_SessionMissing()
+        public async Task Should_ReturnNoGameMessage_When_SessionMissing_ButHintConversationExists()
         {
-            // A stale/typo/never-played session id has no saved state.
+            // No saved session, yet the client replays a hint conversation — the player was clearly
+            // mid-game, so the session is stale/lost. Refuse honestly instead of giving opening hints.
             _mockSessionRepository.Setup(r => r.GetSessionState("ghost-session", "planetfall_session"))
                 .ReturnsAsync((string?)null);
 
-            var result = await _controller.Hint(new HintApiRequest("ghost-session", "what do I do?"));
+            var result = await _controller.Hint(new HintApiRequest("ghost-session", "what do I do?",
+                new List<Model.Hints.HintExchange> {new("earlier q", "earlier a")}));
 
-            // Not an opening-scene hint and not a 500 — a clear "no game yet" message...
+            // Not an opening-scene hint and not a 500 — a clear "no game yet" message, flagged as a
+            // non-hint so the client shows it without recording it into the conversation...
             result.Text.Should().Contain("can't find a game");
+            result.IsHint.Should().BeFalse();
             // ...and nothing was persisted.
             _mockSessionRepository.Verify(
                 r => r.WriteSessionState(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        }
+
+        [Test]
+        public async Task Should_InitializeSessionAndHintFreshOpening_When_SessionMissing_AndNoHintConversation()
+        {
+            // Sessions persist only after the first PLAYED turn — a brand-new player at turn zero has
+            // no saved session but IS looking at the game intro. With no prior hint conversation this is
+            // unambiguous: proceed against the fresh engine state rather than saying "start a game".
+            _mockSessionRepository.Setup(r => r.GetSessionState("new-session", "planetfall_session"))
+                .ReturnsAsync((string?)null);
+            _mockEngine.Setup(e => e.Context).Returns(new Mock<IContext>().Object);
+            _mockEngine.Setup(e => e.SaveGame()).Returns("fresh opening state");
+
+            var result = await _controller.Hint(new HintApiRequest("new-session", "what should I do first?"));
+
+            // It went into the hint flow (the unconfigured mock LLM degrades to the "unavailable"
+            // fallback) — the point is it did NOT refuse with the no-game message...
+            result.Text.Should().NotContain("can't find a game");
+            // ...never tried to restore a nonexistent session. It does persist the initialized
+            // turn-zero state, though, so a follow-up hint with conversation history is not mistaken
+            // for a stale session.
+            _mockEngine.Verify(e => e.RestoreGame(It.IsAny<string>()), Times.Never);
+            _mockSessionRepository.Verify(
+                r => r.WriteSessionState("new-session", "ZnJlc2ggb3BlbmluZyBzdGF0ZQ==",
+                    "planetfall_session"), Times.Once);
         }
 
         [Test]
@@ -421,6 +451,69 @@ public class PlanetfallControllerTests
             // The endpoint's headline guarantee: asking for a hint consumes no turn and persists nothing.
             _mockSessionRepository.Verify(
                 r => r.WriteSessionState(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        }
+    }
+
+    [TestFixture]
+    public class NarrateMethod : PlanetfallControllerTests
+    {
+        private static Mock<ITextToSpeechClient> Narrator(NarrationAudio? audio)
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.IsNarrationTokenValid(It.IsAny<string>(), It.IsAny<string?>(), "good"))
+                .ReturnsAsync(true);
+            tts.Setup(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(audio);
+            return tts;
+        }
+
+        [Test]
+        public async Task Should_ReturnBase64Audio_When_VoiceProducesAudio()
+        {
+            var tts = Narrator(new NarrationAudio([4, 5, 6], "audio/mpeg"));
+
+            var result = await _controller.Narrate(new NarrationRequest("You are on Deck Nine.", null, "good"),
+                tts.Object, CancellationToken.None);
+
+            var body = result.Should().BeOfType<OkObjectResult>().Subject.Value
+                .Should().BeOfType<NarrationResponse>().Subject;
+            body.Audio.Should().Be(Convert.ToBase64String([4, 5, 6]));
+            body.ContentType.Should().Be("audio/mpeg");
+            _mockEngine.Verify(e => e.InitializeEngine(), Times.Never);
+        }
+
+        [Test]
+        public async Task Should_ReturnNoContent_When_NarrationUnavailable()
+        {
+            var result = await _controller.Narrate(new NarrationRequest("Taken.", null, "good"),
+                Narrator(null).Object, CancellationToken.None);
+
+            result.Should().BeOfType<NoContentResult>();
+        }
+
+        [Test]
+        public async Task Should_ReturnForbidden_When_TheTextWasNotIssuedByTheServer()
+        {
+            var tts = Narrator(new NarrationAudio([1], "audio/mpeg"));
+
+            var result = await _controller.Narrate(new NarrationRequest("Anything at all.", null, null),
+                tts.Object, CancellationToken.None);
+
+            result.Should().BeOfType<StatusCodeResult>().Which.StatusCode.Should().Be(403);
+            tts.Verify(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Test]
+        public async Task Should_SignTheOpeningResponse_When_ANarratorIsRegistered()
+        {
+            var tts = new Mock<ITextToSpeechClient>();
+            tts.Setup(t => t.CreateNarrationToken(It.IsAny<string>(), It.IsAny<string?>())).ReturnsAsync("tok");
+            var controller = new PlanetfallController(_mockLogger.Object, _mockEngine.Object,
+                _mockSessionRepository.Object, _mockSavedGameRepository.Object,
+                new Mock<Model.Hints.IHintOracle>().Object, tts.Object);
+
+            var result = await controller.Index("new-session");
+
+            result.NarrationToken.Should().Be("tok");
         }
     }
 }

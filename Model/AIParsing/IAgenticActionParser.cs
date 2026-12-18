@@ -29,6 +29,24 @@ public record AgenticToolCall(AgenticTool Tool, string TargetNoun);
 public record AgenticActionResult(string Narration, IReadOnlyList<AgenticToolCall> ToolCalls);
 
 /// <summary>
+/// Everything the agentic narrator is given for one decision. The game's own narrator voice
+/// (<paramref name="SystemPromptAddendum"/>) and the recent turns travel with it so its replies sound
+/// like the rest of the game's narration and know what was just said (the same inputs the regular
+/// narrator gets through IGenerationClient).
+/// </summary>
+/// <param name="PlayerInput">The player's raw input, e.g. "throw the sword into the chasm".</param>
+/// <param name="InventoryDescription">The player's current inventory listing, so the narrator can confirm the target is held.</param>
+/// <param name="LocationDescription">The live room description, REQUIRED so destinations (river/chasm/lava) can be grounded - a destination not present here must never justify a tool.</param>
+/// <param name="SystemPromptAddendum">The game's narrator addendum (its setting and voice).</param>
+/// <param name="RecentTurns">The last few (input, output, generated) turns, oldest first.</param>
+public record AgenticActionRequest(
+    string PlayerInput,
+    string InventoryDescription,
+    string LocationDescription,
+    string SystemPromptAddendum,
+    IReadOnlyList<(string Input, string Output, bool Generated)> RecentTurns);
+
+/// <summary>
 /// The "narrator with hands" seam (issue #136). When a command matched no game mechanic and the
 /// acted-upon noun is an item the player is carrying, the engines consult this parser instead of the
 /// plain flavor-text generator. It decides whether the action plausibly disposes of the item -
@@ -41,8 +59,5 @@ public interface IAgenticActionParser
     /// <summary>
     /// Resolves an unhandled player action against the live game state.
     /// </summary>
-    /// <param name="playerInput">The player's raw input, e.g. "throw the sword into the chasm".</param>
-    /// <param name="inventoryDescription">The player's current inventory listing, so the narrator can confirm the target is held.</param>
-    /// <param name="locationDescription">The live room description, REQUIRED so destinations (river/chasm/lava) can be grounded - a destination not present here must never justify a tool.</param>
-    Task<AgenticActionResult> Resolve(string playerInput, string inventoryDescription, string locationDescription);
+    Task<AgenticActionResult> Resolve(AgenticActionRequest request);
 }

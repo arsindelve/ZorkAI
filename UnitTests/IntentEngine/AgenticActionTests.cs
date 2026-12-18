@@ -1,4 +1,8 @@
+using CloudWatch.Model;
 using GameEngine;
+using GameEngine.Diagnostics;
+using GameEngine.IntentEngine;
+using GameEngine.Item;
 using Model.AIGeneration.Requests;
 using Model.AIParsing;
 using Model.Intent;
@@ -13,344 +17,443 @@ namespace UnitTests.IntentEngine;
 /// models. The narrator's own judgment (grounding, plausibility) is proven separately by the
 /// [Explicit] prompt-correctness tests in IntegrationTests.
 /// </summary>
-[TestFixture]
-public class AgenticActionTests : EngineTestsBase
+public class AgenticActionTests
 {
-    /// <summary>
-    /// Hook A (single-noun creative verb): a DROP tool call moves the item out of inventory and
-    /// onto the ground of the current room, and the seam's narration is what the player sees.
-    /// </summary>
-    [Test]
-    public async Task HookA_DropTool_RemovesFromInventory_LandsInCurrentRoom()
+    private static void SeamReturns(EngineTestsBaseAccess test, string narration, params AgenticToolCall[] tools)
     {
-        var target = GetTarget(Mock.Of<IIntentParser>());
-        var leaflet = Repository.GetItem<Leaflet>();
-        target.Context.Take(leaflet);
-
-        Mock.Get(Parser)
-            .Setup(s => s.DetermineComplexIntentType("throw the leaflet in the air", It.IsAny<string>(),
-                It.IsAny<string>()))
-            .ReturnsAsync(new SimpleIntent
-                { Verb = "throw", Noun = "leaflet", OriginalInput = "throw the leaflet in the air" });
-
-        AgenticActionParser
-            .Setup(s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(new AgenticActionResult("It flutters back down to the ground.",
-                [new AgenticToolCall(AgenticTool.Drop, "leaflet")]));
-
-        var response = await target.GetResponse("throw the leaflet in the air");
-
-        response.Should().Contain("It flutters back down to the ground.");
-        target.Context.Items.Should().NotContain(leaflet);
-        Repository.GetLocation<WestOfHouse>().Items.Should().Contain(leaflet);
+        test.Seam
+            .Setup(s => s.Resolve(It.IsAny<AgenticActionRequest>()))
+            .ReturnsAsync(new AgenticActionResult(narration, tools));
     }
 
-    /// <summary>
-    /// Hook A: a DESTROY tool call removes the item from the game entirely (no holder, no location).
-    /// </summary>
-    [Test]
-    public async Task HookA_DestroyTool_RemovesItemFromTheWorld()
+    /// <summary>Lets the static helper reach the protected seam mock of each nested fixture.</summary>
+    public abstract class EngineTestsBaseAccess : EngineTestsBase
     {
-        var target = GetTarget(Mock.Of<IIntentParser>());
-        var leaflet = Repository.GetItem<Leaflet>();
-        target.Context.Take(leaflet);
+        internal Mock<IAgenticActionParser> Seam => AgenticActionParser;
 
-        Mock.Get(Parser)
-            .Setup(s => s.DetermineComplexIntentType("tear up the leaflet", It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(new SimpleIntent { Verb = "tear", Noun = "leaflet", OriginalInput = "tear up the leaflet" });
+        internal void ParserReturns(string input, IntentBase intent)
+        {
+            Mock.Get(Parser)
+                .Setup(s => s.DetermineComplexIntentType(input, It.IsAny<string>(), It.IsAny<string>()))
+                .ReturnsAsync(intent);
+        }
 
-        AgenticActionParser
-            .Setup(s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(new AgenticActionResult("You shred it to confetti.",
-                [new AgenticToolCall(AgenticTool.Destroy, "leaflet")]));
+        internal static SimpleIntent Simple(string verb, string noun, string input) =>
+            new() { Verb = verb, Noun = noun, OriginalInput = input };
 
-        var response = await target.GetResponse("tear up the leaflet");
-
-        response.Should().Contain("You shred it to confetti.");
-        target.Context.Items.Should().NotContain(leaflet);
-        Repository.GetItem<Leaflet>().CurrentLocation.Should().BeNull();
-    }
-
-    /// <summary>
-    /// Hook B (object + destination), the canonical example: "throw the sword into the chasm". The
-    /// destination is not a real item anywhere, so today this dies in MultiNounEngine's
-    /// missing-second-noun branch ("there's no chasm here") and the sword is untouched. With the
-    /// seam, the narrator's DESTROY tool call must actually destroy the sword.
-    /// </summary>
-    [Test]
-    public async Task HookB_MissingDestination_DestroyTool_DestroysHeldItem()
-    {
-        var target = GetTarget(Mock.Of<IIntentParser>());
-        var sword = Repository.GetItem<Sword>();
-        target.Context.Take(sword);
-
-        Mock.Get(Parser)
-            .Setup(s => s.DetermineComplexIntentType("throw the sword into the chasm", It.IsAny<string>(),
-                It.IsAny<string>()))
-            .ReturnsAsync(new MultiNounIntent
+        internal static MultiNounIntent Multi(string verb, string nounOne, string preposition, string nounTwo,
+            string input) =>
+            new()
             {
-                Verb = "throw", NounOne = "sword", NounTwo = "chasm", Preposition = "into",
-                OriginalInput = "throw the sword into the chasm"
-            });
-
-        AgenticActionParser
-            .Setup(s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(new AgenticActionResult("It tumbles end over end into the dark and is gone.",
-                [new AgenticToolCall(AgenticTool.Destroy, "sword")]));
-
-        var response = await target.GetResponse("throw the sword into the chasm");
-
-        response.Should().Contain("It tumbles end over end into the dark and is gone.");
-        target.Context.Items.Should().NotContain(sword);
-        Repository.GetItem<Sword>().CurrentLocation.Should().BeNull();
+                Verb = verb, NounOne = nounOne, NounTwo = nounTwo, Preposition = preposition,
+                OriginalInput = input
+            };
     }
 
-    /// <summary>
-    /// Hook B when the destination is scenery that exists only in the room description ("house" at
-    /// West of House): the missing-noun branches are skipped but the item-two-is-not-real branch
-    /// fires. The seam must be consulted there too.
-    /// </summary>
-    [Test]
-    public async Task HookB_SceneryDestination_DestroyTool_DestroysHeldItem()
+    /// <summary>Hook A: a single-noun creative verb on a held item.</summary>
+    [TestFixture]
+    public class SingleNounHook : EngineTestsBaseAccess
     {
-        var target = GetTarget(Mock.Of<IIntentParser>());
-        var sword = Repository.GetItem<Sword>();
-        target.Context.Take(sword);
+        [Test]
+        public async Task Should_DropTheItemIntoTheRoom_When_TheSeamAsksForDrop()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var leaflet = Repository.GetItem<Leaflet>();
+            target.Context.Take(leaflet);
+            ParserReturns("throw the leaflet in the air", Simple("throw", "leaflet", "throw the leaflet in the air"));
+            SeamReturns(this, "It flutters back down to the ground.", new AgenticToolCall(AgenticTool.Drop, "leaflet"));
 
-        Mock.Get(Parser)
-            .Setup(s => s.DetermineComplexIntentType("throw the sword at the house", It.IsAny<string>(),
-                It.IsAny<string>()))
-            .ReturnsAsync(new MultiNounIntent
-            {
-                Verb = "throw", NounOne = "sword", NounTwo = "house", Preposition = "at",
-                OriginalInput = "throw the sword at the house"
-            });
+            var response = await target.GetResponse("throw the leaflet in the air");
 
-        AgenticActionParser
-            .Setup(s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(new AgenticActionResult("It clatters off the boarded door and shatters.",
-                [new AgenticToolCall(AgenticTool.Destroy, "sword")]));
+            response.Should().Contain("It flutters back down to the ground.");
+            target.Context.Items.Should().NotContain(leaflet);
+            Repository.GetLocation<WestOfHouse>().Items.Should().Contain(leaflet);
+        }
 
-        var response = await target.GetResponse("throw the sword at the house");
+        [Test]
+        public async Task Should_RemoveTheItemFromTheWorld_When_TheSeamAsksForDestroy()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var leaflet = Repository.GetItem<Leaflet>();
+            target.Context.Take(leaflet);
+            ParserReturns("tear up the leaflet", Simple("tear", "leaflet", "tear up the leaflet"));
+            SeamReturns(this, "You shred it to confetti.", new AgenticToolCall(AgenticTool.Destroy, "leaflet"));
 
-        response.Should().Contain("It clatters off the boarded door and shatters.");
-        Repository.GetItem<Sword>().CurrentLocation.Should().BeNull();
+            var response = await target.GetResponse("tear up the leaflet");
+
+            response.Should().Contain("You shred it to confetti.");
+            target.Context.Items.Should().NotContain(leaflet);
+            Repository.GetItem<Leaflet>().CurrentLocation.Should().BeNull();
+        }
+
+        [Test]
+        public async Task Should_ShowTheSnarkAndChangeNothing_When_TheToolListIsEmpty()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var leaflet = Repository.GetItem<Leaflet>();
+            target.Context.Take(leaflet);
+            ParserReturns("throw the leaflet in the river",
+                Simple("throw", "leaflet", "throw the leaflet in the river"));
+            SeamReturns(this, "What river? You flail at empty air.");
+
+            var response = await target.GetResponse("throw the leaflet in the river");
+
+            response.Should().Contain("What river? You flail at empty air.");
+            target.Context.Items.Should().Contain(leaflet);
+            Repository.GetItem<Leaflet>().CurrentLocation.Should().Be(target.Context);
+        }
+
+        [Test]
+        public async Task Should_NeverConsultTheSeam_When_TheGameModelsTheCommand()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var leaflet = Repository.GetItem<Leaflet>();
+            target.Context.Take(leaflet);
+            ParserReturns("drop the leaflet", Simple("drop", "leaflet", "drop the leaflet"));
+
+            var response = await target.GetResponse("drop the leaflet");
+
+            response.Should().Contain("Dropped");
+            target.Context.Items.Should().NotContain(leaflet);
+            Seam.Verify(s => s.Resolve(It.IsAny<AgenticActionRequest>()), Times.Never);
+        }
+
+        [Test]
+        public async Task Should_PassTheGroundingInputsToTheSeam_When_ItIsConsulted()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            target.Context.Take(Repository.GetItem<Leaflet>());
+            target.Context.SystemPromptAddendum = "You narrate Zork.";
+            ParserReturns("tear up the leaflet", Simple("tear", "leaflet", "tear up the leaflet"));
+
+            AgenticActionRequest? seen = null;
+            Seam.Setup(s => s.Resolve(It.IsAny<AgenticActionRequest>()))
+                .Callback((AgenticActionRequest request) => seen = request)
+                .ReturnsAsync(new AgenticActionResult("Confetti.", [new AgenticToolCall(AgenticTool.Destroy, "leaflet")]));
+
+            await target.GetResponse("tear up the leaflet");
+
+            seen!.PlayerInput.Should().Contain("tear up the leaflet");
+            seen.InventoryDescription.Should().ContainEquivalentOf("leaflet");
+            seen.LocationDescription.Should().ContainEquivalentOf("white house");
+            seen.SystemPromptAddendum.Should().Be("You narrate Zork.");
+        }
+
+        [Test]
+        public async Task Should_FallBackToNarrationOnly_When_TheSeamThrows()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var leaflet = Repository.GetItem<Leaflet>();
+            target.Context.Take(leaflet);
+            ParserReturns("tear up the leaflet", Simple("tear", "leaflet", "tear up the leaflet"));
+            Seam.Setup(s => s.Resolve(It.IsAny<AgenticActionRequest>()))
+                .ThrowsAsync(new InvalidOperationException("OpenAI is down"));
+            Client.Setup(s => s.GenerateNarration(It.IsAny<VerbHasNoEffectOperationRequest>(), It.IsAny<string>()))
+                .ReturnsAsync("Nothing happens.");
+
+            var response = await target.GetResponse("tear up the leaflet");
+
+            response.Should().Contain("Nothing happens.");
+            target.Context.Items.Should().Contain(leaflet);
+        }
+
+        [Test]
+        public async Task Should_NeverConsultTheSeam_When_GeneratedResponsesAreDisabled()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var leaflet = Repository.GetItem<Leaflet>();
+            target.Context.Take(leaflet);
+            Client.Setup(c => c.IsDisabled).Returns(true);
+            ParserReturns("tear up the leaflet", Simple("tear", "leaflet", "tear up the leaflet"));
+            SeamReturns(this, "You shred it to confetti.", new AgenticToolCall(AgenticTool.Destroy, "leaflet"));
+
+            await target.GetResponse("tear up the leaflet");
+
+            Seam.Verify(s => s.Resolve(It.IsAny<AgenticActionRequest>()), Times.Never);
+            target.Context.Items.Should().Contain(leaflet);
+        }
+
+        [Test]
+        public async Task Should_IgnoreTheTool_When_ItTargetsAHeldItemThePlayerNeverNamed()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var leaflet = Repository.GetItem<Leaflet>();
+            var lantern = Repository.GetItem<Lantern>();
+            target.Context.Take(leaflet);
+            target.Context.Take(lantern);
+            ParserReturns("tear up the leaflet", Simple("tear", "leaflet", "tear up the leaflet"));
+            SeamReturns(this, "The lamp crumples.", new AgenticToolCall(AgenticTool.Destroy, "lamp"));
+
+            var response = await target.GetResponse("tear up the leaflet");
+
+            response.Should().NotContain("The lamp crumples.");
+            target.Context.Items.Should().Contain(lantern);
+            target.Context.Items.Should().Contain(leaflet);
+        }
+
+        [Test]
+        public async Task Should_StopTheItemsTimer_When_ALitTimedItemIsDestroyed()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var lantern = Repository.GetItem<Lantern>();
+            target.Context.Take(lantern);
+            lantern.IsOn = true;
+            target.Context.RegisterActor(lantern);
+            ParserReturns("smash the lantern", Simple("smash", "lantern", "smash the lantern"));
+            SeamReturns(this, "It bursts into brass shrapnel.", new AgenticToolCall(AgenticTool.Destroy, "lantern"));
+
+            await target.GetResponse("smash the lantern");
+
+            lantern.CurrentLocation.Should().BeNull();
+            target.Context.Actors.Should().NotContain(lantern);
+        }
+
+        [Test]
+        public async Task Should_RefuseToDestroyAContainer_When_ItStillHoldsSomething()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var sack = Repository.GetItem<BrownSack>();
+            target.Context.Take(sack);
+            var garlic = Repository.GetItem<Garlic>();
+            sack.ItemPlacedHere(garlic);
+            ParserReturns("rip up the sack", Simple("rip", "sack", "rip up the sack"));
+            SeamReturns(this, "You tear it to rags.", new AgenticToolCall(AgenticTool.Destroy, "sack"));
+
+            var response = await target.GetResponse("rip up the sack");
+
+            response.Should().Contain("empty the sack first");
+            response.Should().NotContain("rags");
+            target.Context.Items.Should().Contain(sack);
+            garlic.CurrentLocation.Should().Be(sack);
+        }
+
+        [Test]
+        public async Task Should_LetTheMechanicMessageWin_When_DroppingInASpecialDropLocation()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var leaflet = Repository.GetItem<Leaflet>();
+            target.Context.Take(leaflet);
+            var lantern = Repository.GetItem<Lantern>();
+            target.Context.Take(lantern);
+            lantern.IsOn = true;
+            target.Context.CurrentLocation = Repository.GetLocation<Chasm>();
+            ParserReturns("throw the leaflet in the air", Simple("throw", "leaflet", "throw the leaflet in the air"));
+            SeamReturns(this, "It flutters back down to the ground at your feet.",
+                new AgenticToolCall(AgenticTool.Drop, "leaflet"));
+
+            var response = await target.GetResponse("throw the leaflet in the air");
+
+            response.Should().Contain("drops out of sight and into the chasm");
+            response.Should().NotContain("flutters back down");
+            Repository.GetItem<Leaflet>().CurrentLocation.Should().BeNull();
+        }
+
+        [Test]
+        public async Task Should_NameEveryItem_When_ASpecialDropSharesATurnWithADestroy()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var leaflet = Repository.GetItem<Leaflet>();
+            var lantern = Repository.GetItem<Lantern>();
+            var garlic = Repository.GetItem<Garlic>();
+            target.Context.Take(leaflet);
+            target.Context.Take(garlic);
+            target.Context.Take(lantern);
+            lantern.IsOn = true;
+            target.Context.CurrentLocation = Repository.GetLocation<Chasm>();
+            const string input = "throw the leaflet in the air and crush the garlic";
+            ParserReturns(input, Simple("throw", "leaflet", input));
+            SeamReturns(this, "Paper flutters; garlic squishes.",
+                new AgenticToolCall(AgenticTool.Drop, "leaflet"),
+                new AgenticToolCall(AgenticTool.Destroy, "garlic"));
+
+            var response = await target.GetResponse(input);
+
+            response.Should().Contain("drops out of sight and into the chasm");
+            response.Should().Contain("garlic: Destroyed.");
+            garlic.CurrentLocation.Should().BeNull();
+        }
+
+        [Test]
+        public async Task Should_SayAnIgnoredTargetDidNotHappen_When_AnotherToolApplied()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var leaflet = Repository.GetItem<Leaflet>();
+            target.Context.Take(leaflet);
+            const string input = "tear up the leaflet and the map";
+            ParserReturns(input, Simple("tear", "leaflet", input));
+            SeamReturns(this, "You shred both to confetti.",
+                new AgenticToolCall(AgenticTool.Destroy, "leaflet"),
+                new AgenticToolCall(AgenticTool.Destroy, "map"));
+
+            var response = await target.GetResponse(input);
+
+            response.Should().NotContain("You shred both to confetti.");
+            response.Should().Contain("Destroyed.");
+            response.Should().Contain("map: You don't have that!");
+            leaflet.CurrentLocation.Should().BeNull();
+        }
     }
 
-    /// <summary>
-    /// Hook B when both nouns are real items but no processor models the action ("throw sword at
-    /// mailbox"): the generic verb-no-effect fall-through must also consult the seam first.
-    /// </summary>
-    [Test]
-    public async Task HookB_BothNounsReal_NothingHandledIt_DropToolApplies()
+    /// <summary>Hook B: a multi-noun action whose first noun is held.</summary>
+    [TestFixture]
+    public class MultiNounHook : EngineTestsBaseAccess
     {
-        var target = GetTarget(Mock.Of<IIntentParser>());
-        var sword = Repository.GetItem<Sword>();
-        target.Context.Take(sword);
+        [Test]
+        public async Task Should_DestroyTheHeldItem_When_TheDestinationIsNotAnItem()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var sword = Repository.GetItem<Sword>();
+            target.Context.Take(sword);
+            ParserReturns("throw the sword into the chasm",
+                Multi("throw", "sword", "into", "chasm", "throw the sword into the chasm"));
+            SeamReturns(this, "It tumbles end over end into the dark and is gone.",
+                new AgenticToolCall(AgenticTool.Destroy, "sword"));
 
-        Mock.Get(Parser)
-            .Setup(s => s.DetermineComplexIntentType("throw the sword at the mailbox", It.IsAny<string>(),
-                It.IsAny<string>()))
-            .ReturnsAsync(new MultiNounIntent
-            {
-                Verb = "throw", NounOne = "sword", NounTwo = "mailbox", Preposition = "at",
-                OriginalInput = "throw the sword at the mailbox"
-            });
+            var response = await target.GetResponse("throw the sword into the chasm");
 
-        AgenticActionParser
-            .Setup(s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(new AgenticActionResult("It bounces off the little door and lands at your feet.",
-                [new AgenticToolCall(AgenticTool.Drop, "sword")]));
+            response.Should().Contain("It tumbles end over end into the dark and is gone.");
+            target.Context.Items.Should().NotContain(sword);
+            Repository.GetItem<Sword>().CurrentLocation.Should().BeNull();
+        }
 
-        var response = await target.GetResponse("throw the sword at the mailbox");
+        [Test]
+        public async Task Should_DestroyTheHeldItem_When_TheDestinationIsOnlyScenery()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            target.Context.Take(Repository.GetItem<Sword>());
+            ParserReturns("throw the sword at the house",
+                Multi("throw", "sword", "at", "house", "throw the sword at the house"));
+            SeamReturns(this, "It clatters off the boarded door and shatters.",
+                new AgenticToolCall(AgenticTool.Destroy, "sword"));
 
-        response.Should().Contain("It bounces off the little door and lands at your feet.");
-        target.Context.Items.Should().NotContain(sword);
-        Repository.GetLocation<WestOfHouse>().Items.Should().Contain(sword);
+            var response = await target.GetResponse("throw the sword at the house");
+
+            response.Should().Contain("It clatters off the boarded door and shatters.");
+            Repository.GetItem<Sword>().CurrentLocation.Should().BeNull();
+        }
+
+        [Test]
+        public async Task Should_ApplyTheTool_When_BothNounsAreRealButNothingHandledIt()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var sword = Repository.GetItem<Sword>();
+            target.Context.Take(sword);
+            ParserReturns("throw the sword at the mailbox",
+                Multi("throw", "sword", "at", "mailbox", "throw the sword at the mailbox"));
+            SeamReturns(this, "It bounces off the little door and lands at your feet.",
+                new AgenticToolCall(AgenticTool.Drop, "sword"));
+
+            var response = await target.GetResponse("throw the sword at the mailbox");
+
+            response.Should().Contain("It bounces off the little door and lands at your feet.");
+            target.Context.Items.Should().NotContain(sword);
+            Repository.GetLocation<WestOfHouse>().Items.Should().Contain(sword);
+        }
+
+        [Test]
+        public async Task Should_NeverConsultTheSeam_When_TheNounIsNotInInventory()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var sword = Repository.GetItem<Sword>();
+            Repository.GetLocation<WestOfHouse>().ItemPlacedHere(sword);
+            ParserReturns("throw the sword in the river",
+                Multi("throw", "sword", "in", "river", "throw the sword in the river"));
+            Client.Setup(s => s.GenerateNarration(It.IsAny<MissingSecondNounMultiNounOperationRequest>(),
+                    It.IsAny<string>()))
+                .ReturnsAsync("There is no river here.");
+
+            var response = await target.GetResponse("throw the sword in the river");
+
+            response.Should().Contain("There is no river here.");
+            Seam.Verify(s => s.Resolve(It.IsAny<AgenticActionRequest>()), Times.Never);
+            Repository.GetLocation<WestOfHouse>().Items.Should().Contain(sword);
+        }
+
+        [Test]
+        public async Task Should_DestroyTheKnifeThePlayerNamed_When_TheSeamGivesABareNoun()
+        {
+            // Issue #536's trap: a bare "knife" re-resolved loosely lands on whichever knife comes first.
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            var nasty = Repository.GetItem<NastyKnife>();
+            var rusty = Repository.GetItem<RustyKnife>();
+            target.Context.Take(nasty);
+            target.Context.Take(rusty);
+            ParserReturns("throw the rusty knife into the chasm",
+                Multi("throw", "rusty knife", "into", "chasm", "throw the rusty knife into the chasm"));
+            SeamReturns(this, "Gone.", new AgenticToolCall(AgenticTool.Destroy, "knife"));
+
+            await target.GetResponse("throw the rusty knife into the chasm");
+
+            rusty.CurrentLocation.Should().BeNull();
+            target.Context.Items.Should().Contain(nasty);
+        }
     }
 
-    /// <summary>
-    /// An empty tool list is a strict no-op: the narrator was uncertain (no river here, can't tear
-    /// steel), so the snark is shown and absolutely nothing changes state.
-    /// </summary>
-    [Test]
-    public async Task EmptyToolList_ShowsSnark_ChangesNothing()
+    /// <summary>The turn log (issue #578) and narrator plumbing around the seam.</summary>
+    [TestFixture]
+    public class Diagnostics : EngineTestsBaseAccess
     {
-        var target = GetTarget(Mock.Of<IIntentParser>());
-        var leaflet = Repository.GetItem<Leaflet>();
-        target.Context.Take(leaflet);
+        private (SimpleInteractionEngine Engine, IContext Context) SimpleEngine()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            target.Context.Take(Repository.GetItem<Leaflet>());
+            return (new SimpleInteractionEngine(new ItemProcessorFactory(TakeAndDropParser.Object, Seam.Object)),
+                target.Context);
+        }
 
-        Mock.Get(Parser)
-            .Setup(s => s.DetermineComplexIntentType("throw the leaflet in the river", It.IsAny<string>(),
-                It.IsAny<string>()))
-            .ReturnsAsync(new SimpleIntent
-                { Verb = "throw", Noun = "leaflet", OriginalInput = "throw the leaflet in the river" });
+        [Test]
+        public async Task Should_RecordTheDeflectionPath_When_TheSeamOnlyTalks()
+        {
+            var (engine, context) = SimpleEngine();
+            SeamReturns(this, "What river?");
 
-        AgenticActionParser
-            .Setup(s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(new AgenticActionResult("What river? You flail at empty air.", []));
+            await engine.Process(Simple("throw", "leaflet", "throw the leaflet in the river"), context, Client.Object);
 
-        var response = await target.GetResponse("throw the leaflet in the river");
+            engine.TerminalPath.Should().Be(TurnTerminalPath.NoMatchingVerbForNounInInventory);
+        }
 
-        response.Should().Contain("What river? You flail at empty air.");
-        target.Context.Items.Should().Contain(leaflet);
-        Repository.GetItem<Leaflet>().CurrentLocation.Should().Be(target.Context);
-    }
+        [Test]
+        public async Task Should_RecordHandled_When_TheSeamChangedTheWorld()
+        {
+            var (engine, context) = SimpleEngine();
+            SeamReturns(this, "Confetti.", new AgenticToolCall(AgenticTool.Destroy, "leaflet"));
 
-    /// <summary>
-    /// The trigger gate: the seam is never consulted when the acted-upon noun is not in inventory.
-    /// The sword is on the ground here, so the existing missing-second-noun narration runs instead.
-    /// </summary>
-    [Test]
-    public async Task Gate_NounNotInInventory_SeamNeverConsulted()
-    {
-        var target = GetTarget(Mock.Of<IIntentParser>());
-        var sword = Repository.GetItem<Sword>();
-        Repository.GetLocation<WestOfHouse>().ItemPlacedHere(sword);
+            await engine.Process(Simple("tear", "leaflet", "tear up the leaflet"), context, Client.Object);
 
-        Mock.Get(Parser)
-            .Setup(s => s.DetermineComplexIntentType("throw the sword in the river", It.IsAny<string>(),
-                It.IsAny<string>()))
-            .ReturnsAsync(new MultiNounIntent
-            {
-                Verb = "throw", NounOne = "sword", NounTwo = "river", Preposition = "in",
-                OriginalInput = "throw the sword in the river"
-            });
+            engine.TerminalPath.Should().Be(TurnTerminalPath.Handled);
+        }
 
-        Client.Setup(s => s.GenerateNarration(It.IsAny<MissingSecondNounMultiNounOperationRequest>(),
-                It.IsAny<string>()))
-            .ReturnsAsync("There is no river here.");
+        [Test]
+        public async Task Should_RecordTheMultiNounDeflectionPath_When_TheSeamOnlyTalks()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            target.Context.Take(Repository.GetItem<Sword>());
+            var engine = new MultiNounEngine(new ItemProcessorFactory(TakeAndDropParser.Object, Seam.Object));
+            SeamReturns(this, "What chasm?");
 
-        var response = await target.GetResponse("throw the sword in the river");
+            await engine.Process(Multi("throw", "sword", "into", "chasm", "throw the sword into the chasm"),
+                target.Context, Client.Object);
 
-        response.Should().Contain("There is no river here.");
-        AgenticActionParser.Verify(
-            s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
-        Repository.GetLocation<WestOfHouse>().Items.Should().Contain(sword);
-    }
+            engine.TerminalPath.Should().Be(TurnTerminalPath.MultiNounSecondNounMissing);
+        }
 
-    /// <summary>
-    /// Commands the game already models are intercepted upstream and must never reach the seam:
-    /// "drop the leaflet" is the real drop mechanic, not the narrator's business.
-    /// </summary>
-    [Test]
-    public async Task HandledCommand_RealDropMechanic_SeamNeverConsulted()
-    {
-        var target = GetTarget(Mock.Of<IIntentParser>());
-        var leaflet = Repository.GetItem<Leaflet>();
-        target.Context.Take(leaflet);
+        [Test]
+        public async Task Should_RecordALeakAndPassRecentTurns_When_TheSeamAnswers()
+        {
+            var target = GetTarget(Mock.Of<IIntentParser>());
+            target.Context.Take(Repository.GetItem<Leaflet>());
+            Client.Setup(c => c.LastFiveInputOutputs).Returns([("look", "West of House", false)]);
+            var leaks = new LeakRecordingGenerationClient(Client.Object, () => ("tear up the leaflet", "West of House"));
+            AgenticActionRequest? seen = null;
+            Seam.Setup(s => s.Resolve(It.IsAny<AgenticActionRequest>()))
+                .Callback((AgenticActionRequest request) => seen = request)
+                .ReturnsAsync(new AgenticActionResult("Not today.", []));
 
-        Mock.Get(Parser)
-            .Setup(s => s.DetermineComplexIntentType("drop the leaflet", It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(new SimpleIntent { Verb = "drop", Noun = "leaflet", OriginalInput = "drop the leaflet" });
+            await AgenticActionHandler.TryResolveAgenticAction("tear up the leaflet", "leaflet", target.Context,
+                new ItemProcessorFactory(TakeAndDropParser.Object, Seam.Object), leaks, null);
 
-        var response = await target.GetResponse("drop the leaflet");
-
-        response.Should().Contain("Dropped");
-        target.Context.Items.Should().NotContain(leaflet);
-        AgenticActionParser.Verify(
-            s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
-    }
-
-    /// <summary>
-    /// The seam must receive the live grounding inputs - the player's raw input, the current
-    /// inventory listing, and the current room description - so the prompt CAN refuse ungrounded
-    /// destinations. Capture the arguments and check them.
-    /// </summary>
-    [Test]
-    public async Task Seam_ReceivesInventoryAndRoomDescription_ForGrounding()
-    {
-        var target = GetTarget(Mock.Of<IIntentParser>());
-        var leaflet = Repository.GetItem<Leaflet>();
-        target.Context.Take(leaflet);
-
-        Mock.Get(Parser)
-            .Setup(s => s.DetermineComplexIntentType("tear up the leaflet", It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(new SimpleIntent { Verb = "tear", Noun = "leaflet", OriginalInput = "tear up the leaflet" });
-
-        string? seenInput = null;
-        string? seenInventory = null;
-        string? seenLocation = null;
-        AgenticActionParser
-            .Setup(s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .Callback((string playerInput, string inventoryDescription, string locationDescription) =>
-            {
-                seenInput = playerInput;
-                seenInventory = inventoryDescription;
-                seenLocation = locationDescription;
-            })
-            .ReturnsAsync(new AgenticActionResult("Confetti.", [new AgenticToolCall(AgenticTool.Destroy, "leaflet")]));
-
-        await target.GetResponse("tear up the leaflet");
-
-        seenInput.Should().Contain("tear up the leaflet");
-        seenInventory.Should().ContainEquivalentOf("leaflet");
-        seenLocation.Should().ContainEquivalentOf("white house");
-    }
-
-    /// <summary>
-    /// The seam is an optional enhancement. When the parser itself throws (an OpenAI timeout or
-    /// outage), the turn must degrade to the pre-#136 narration-only fall-through - never abort the
-    /// whole turn into the engine-error response. The unavailable-seam contract on
-    /// IItemProcessorFactory.AgenticActionParser promises exactly this degradation.
-    /// </summary>
-    [Test]
-    public async Task SeamThrows_FallsBackToNarrationOnlyPath()
-    {
-        var target = GetTarget(Mock.Of<IIntentParser>());
-        var leaflet = Repository.GetItem<Leaflet>();
-        target.Context.Take(leaflet);
-
-        Mock.Get(Parser)
-            .Setup(s => s.DetermineComplexIntentType("tear up the leaflet", It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(new SimpleIntent { Verb = "tear", Noun = "leaflet", OriginalInput = "tear up the leaflet" });
-
-        AgenticActionParser
-            .Setup(s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .ThrowsAsync(new InvalidOperationException("OpenAI is down"));
-
-        Client.Setup(s => s.GenerateNarration(It.IsAny<VerbHasNoEffectOperationRequest>(), It.IsAny<string>()))
-            .ReturnsAsync("Nothing happens.");
-
-        var response = await target.GetResponse("tear up the leaflet");
-
-        response.Should().Contain("Nothing happens.");
-        target.Context.Items.Should().Contain(leaflet);
-    }
-
-    /// <summary>
-    /// In an IDropSpecialLocation the drop mechanic rewrites the outcome (the chasm eats whatever is
-    /// dropped; a treetop drop lands a room below). The mechanic's message describes what actually
-    /// happened, so it must win over the AI narration, which was written blind to that behavior and
-    /// would describe the item landing at the player's feet.
-    /// </summary>
-    [Test]
-    public async Task DropTool_InDropSpecialLocation_MechanicMessageWins()
-    {
-        var target = GetTarget(Mock.Of<IIntentParser>());
-        var leaflet = Repository.GetItem<Leaflet>();
-        target.Context.Take(leaflet);
-        var lantern = Repository.GetItem<Lantern>();
-        target.Context.Take(lantern);
-        lantern.IsOn = true;
-        target.Context.CurrentLocation = Repository.GetLocation<Chasm>();
-
-        Mock.Get(Parser)
-            .Setup(s => s.DetermineComplexIntentType("throw the leaflet in the air", It.IsAny<string>(),
-                It.IsAny<string>()))
-            .ReturnsAsync(new SimpleIntent
-                { Verb = "throw", Noun = "leaflet", OriginalInput = "throw the leaflet in the air" });
-
-        AgenticActionParser
-            .Setup(s => s.Resolve(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(new AgenticActionResult("It flutters back down to the ground at your feet.",
-                [new AgenticToolCall(AgenticTool.Drop, "leaflet")]));
-
-        var response = await target.GetResponse("throw the leaflet in the air");
-
-        response.Should().Contain("drops out of sight and into the chasm");
-        response.Should().NotContain("flutters back down");
-        target.Context.Items.Should().NotContain(leaflet);
-        Repository.GetItem<Leaflet>().CurrentLocation.Should().BeNull();
+            leaks.Leaks.Should().ContainSingle(l => l.RequestType == nameof(AgenticActionNarrationRequest));
+            seen!.RecentTurns.Should().ContainSingle(t => t.Input == "look");
+        }
     }
 }
