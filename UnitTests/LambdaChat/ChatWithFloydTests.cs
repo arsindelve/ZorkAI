@@ -283,6 +283,36 @@ public class ChatWithFloydTests
     }
 
     [Test]
+    public void AskFloydAsync_WhenTheLambdaFails_ReportsAnAiFailure()
+    {
+        // Floyd, Blather and the Ambassador all turn this exception into a canned in-character line,
+        // so without a report a retired model (Blather's gpt-4) fails silently for as long as it takes
+        // someone to notice.
+        var responseJson = """
+        {
+          "statusCode": 500,
+          "body": "{\"error\": \"Error code: 404 - model_not_found\"}"
+        }
+        """;
+        _mockLambdaClient
+            .Setup(x => x.InvokeAsync(It.IsAny<InvokeRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new InvokeResponse
+            {
+                StatusCode = 200,
+                Payload = new MemoryStream(Encoding.UTF8.GetBytes(responseJson))
+            });
+        var logger = new AiFailureReportingTests.ListLogger();
+        var target = new ChatWithFloyd(_mockLambdaClient.Object) { Logger = logger };
+
+        Assert.ThrowsAsync<Exception>(async () => await target.AskFloydAsync("floyd, hello"));
+
+        var entry = logger.Entries.Should().ContainSingle().Subject;
+        entry.Level.Should().Be(Microsoft.Extensions.Logging.LogLevel.Error);
+        entry.Message.Should().StartWith("AI_FAILURE feature=floyd chat");
+        entry.Message.Should().Contain("model_not_found");
+    }
+
+    [Test]
     public async Task AskFloydAsync_SendsCorrectRequestPayload()
     {
         // Arrange

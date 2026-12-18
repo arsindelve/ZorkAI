@@ -17,7 +17,7 @@ public class OpenAITakeAndDropListParser : OpenAIClientBase, IAITakeAndAndDropPa
     {
     }
 
-    protected override string ModelName => "gpt-4o-mini";
+    protected override string ModelName => AiModels.TakeAndDropParser;
 
     public async Task<string[]> GetListOfItemsToTake(string input, string locationDescription)
     {

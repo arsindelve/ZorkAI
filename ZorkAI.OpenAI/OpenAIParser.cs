@@ -16,7 +16,7 @@ public class OpenAIParser : OpenAIClientBase, IAIParser
     {
     }
 
-    protected override string ModelName => "gpt-4o";
+    protected override string ModelName => AiModels.CommandParser;
 
     public async Task<IntentBase> AskTheAIParser(string input, string locationDescription, string sessionId)
     {
