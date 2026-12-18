@@ -91,6 +91,23 @@ public class DeterministicParser
     private static readonly string[] TravelPrefixes =
         ["go to ", "walk to ", "head to ", "travel to ", "go into ", "walk into ", "run to ", "proceed to "];
 
+    // Travel verbs that can lead straight onto a room name with no "to" ("go parlor", "head lounge").
+    // "move" is left out: in interactive fiction it shifts an object ("move rug"), it doesn't travel.
+    private static readonly HashSet<string> TravelVerbs = Verbs.MoveVerbs
+        .Where(v => !v.Equals("move", StringComparison.OrdinalIgnoreCase))
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    // Examine/look synonyms that the engine's item-level examine handler (ExamineInteractionProcessor)
+    // doesn't take as typed: "inspect lamp" with the verb left alone found no handler and got a
+    // "nothing happens" narration. The AI parser normalises these to "examine", so this parser does too.
+    // The ones the handler already takes ("examine", "x", "look", "check") are left as typed, because
+    // room and item handlers match on them.
+    private static readonly HashSet<string> ExamineSynonyms = Verbs.ExamineVerbs
+        .Concat(Verbs.LookVerbs)
+        .Where(v => !v.Contains(' '))
+        .Except(["examine", "x", "look", "check"], StringComparer.OrdinalIgnoreCase)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     public DeterministicParser(string gameName)
     {
         _vocab = VocabCache.GetOrAdd(gameName, Load);
@@ -185,6 +202,21 @@ public class DeterministicParser
         if (rest.Length == 0)
             return null;
 
+        // 2b. "go parlor" / "head lounge": a travel verb straight onto a room's name or alias is destination
+        //     navigation, the same as "go to the parlor" (step 1). Room aliases are also in the noun
+        //     vocabulary (Repository.GetNouns harvests location NounsForMatching), so without this step 5
+        //     made it a "go" + object SimpleIntent that nothing handles, and the player never moved.
+        //     A phrase that names no room falls through to the steps below exactly as before.
+        if (TravelVerbs.Contains(verb))
+        {
+            var place = string.Join(' ', rest);
+            var placeDirection = DirectionParser.ParseDirection(place);
+            if (placeDirection != Direction.Unknown)
+                return new MoveIntent { Direction = placeDirection, Message = original };
+            if (IsKnownDestination(place))
+                return new GoToDestinationIntent { Destination = place, Message = original };
+        }
+
         // 3. Exploratory "look/peer under|through <object>" -> SimpleIntent with the preposition as adverb.
         if (rest.Length >= 2 && (rest[0] == "under" || rest[0] == "through") && ExploratoryVerbs.Contains(verb))
         {
@@ -201,13 +233,21 @@ public class DeterministicParser
         {
             var nounOne = string.Join(' ', rest[..prepIndex]);
             var nounTwo = string.Join(' ', rest[(prepIndex + 1)..]);
-            return _vocab.Nouns.Contains(nounOne) && _vocab.Nouns.Contains(nounTwo)
-                ? new MultiNounIntent
-                {
-                    Verb = verb, NounOne = nounOne, NounTwo = nounTwo, Preposition = rest[prepIndex],
-                    OriginalInput = original, Message = original
-                }
-                : null;
+            if (!_vocab.Nouns.Contains(nounOne) || !_vocab.Nouns.Contains(nounTwo))
+                return null;
+
+            // "take the mask from the desk" is a take of the mask: the original's TAKE X FROM Y runs the
+            // plain take (zork1/gsyntax.zil:478, V-TAKE). As a two-noun command it reached no handler and
+            // the item stayed put. The live AI made these a take too. Only "from": a take WITH a tool
+            // ("take the bedistor with the pliers") is a real two-noun command that its item handles.
+            if (rest[prepIndex] == "from" && Verbs.TakeVerbs.Contains(verb))
+                return new SimpleIntent { Verb = verb, Noun = nounOne, OriginalInput = original, Message = original };
+
+            return new MultiNounIntent
+            {
+                Verb = verb, NounOne = nounOne, NounTwo = nounTwo, Preposition = rest[prepIndex],
+                OriginalInput = original, Message = original
+            };
         }
 
         // 5. Single noun: the whole post-verb phrase must be an exact known noun (so a hidden second noun,
@@ -217,6 +257,8 @@ public class DeterministicParser
             return null;
         if (verb is "enter" or "board")
             return new EnterSubLocationIntent { Noun = single, Message = original };
+        if (ExamineSynonyms.Contains(verb))
+            verb = "examine";
         return new SimpleIntent { Verb = verb, Noun = single, OriginalInput = original, Message = original };
     }
 

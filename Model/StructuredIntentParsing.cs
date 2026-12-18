@@ -29,7 +29,7 @@ public static class StructuredIntentParsing
 {
     /// <summary>The intent categories <see cref="ParsingHelper.GetIntent" /> recognises. Closed set.</summary>
     public static readonly string[] IntentValues =
-        ["move", "goto", "board", "disembark", "take", "drop", "look", "inventory", "act"];
+        ["move", "goto", "board", "disembark", "take", "drop", "look", "inventory", "act", "multiple"];
 
     /// <summary>
     /// The movement words <see cref="Model.Movement.DirectionParser.ParseDirection" /> resolves, plus
@@ -50,14 +50,13 @@ public static class StructuredIntentParsing
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["intent", "verb", "nouns", "preposition", "direction", "adjective"],
+            "required": ["intent", "verb", "nouns", "preposition", "direction"],
             "properties": {
               "intent": { "type": "string", "enum": [{{QuotedList(IntentValues)}}] },
               "verb": { "type": ["string", "null"] },
               "nouns": { "type": "array", "items": { "type": "string" } },
               "preposition": { "type": ["string", "null"] },
-              "direction": { "type": ["string", "null"], "enum": [{{QuotedList(DirectionValues)}}, null] },
-              "adjective": { "type": ["string", "null"] }
+              "direction": { "type": ["string", "null"], "enum": [{{QuotedList(DirectionValues)}}, null] }
             }
           }
           """;
@@ -89,6 +88,10 @@ public static class StructuredIntentParsing
             "look"      the player wants to "look"/"look around" or asks "where am I?"
             "inventory" the player wants to know what they are carrying
             "act"       anything else
+            "multiple"  the sentence is two or more separate commands run together without periods
+                        ("open the mailbox take the leaflet", "look examine bulkhead"). One verb acting on
+                        several objects is still ONE command ("take the sword and the shield", "put the
+                        sword in the case").
 
         IMPORTANT: "move" is only for TRAVEL by a movement verb (go/walk/run/head/enter/climb...). A
         press/push/turn/type/set command is intent=act EVEN when it names a direction word: in
@@ -111,24 +114,23 @@ public static class StructuredIntentParsing
             south-east". Use "follow"/"go towards" + a location in the room to pick the direction. If you
             cannot match any, use "other". Null if not a movement.
 
-        "adjective" — a distinguishing adjective for a single noun, if any; otherwise null.
-
         Examples:
-        "type 1" -> {"intent":"act","verb":"type","nouns":["1"],"preposition":null,"direction":null,"adjective":null}
-        "drop the sword" -> {"intent":"drop","verb":"drop","nouns":["sword"],"preposition":null,"direction":null,"adjective":null}
-        "take the sword" -> {"intent":"take","verb":"take","nouns":["sword"],"preposition":null,"direction":null,"adjective":null}
-        "look under the rug" -> {"intent":"act","verb":"look","nouns":["rug"],"preposition":"under","direction":null,"adjective":null}
-        "turn on lamp" -> {"intent":"act","verb":"activate","nouns":["lamp"],"preposition":null,"direction":null,"adjective":null}
-        "press the up button" -> {"intent":"act","verb":"press","nouns":["up button"],"preposition":null,"direction":null,"adjective":null}
-        "press up" -> {"intent":"act","verb":"press","nouns":["up"],"preposition":null,"direction":null,"adjective":null}
-        "put on the hat" -> {"intent":"act","verb":"don","nouns":["hat"],"preposition":null,"direction":null,"adjective":null}
-        "inflate the pile of plastic with the air pump" -> {"intent":"act","verb":"inflate","nouns":["pile of plastic","air pump"],"preposition":"with","direction":null,"adjective":null}
-        "tie the rope to the railing" -> {"intent":"act","verb":"tie","nouns":["rope","railing"],"preposition":"to","direction":null,"adjective":null}
-        "exit the boat" -> {"intent":"disembark","verb":"exit","nouns":["boat"],"preposition":null,"direction":null,"adjective":null}
-        "go to the galley" -> {"intent":"goto","verb":"go","nouns":["kitchen"],"preposition":null,"direction":null,"adjective":null}
-        "walk north" -> {"intent":"move","verb":"walk","nouns":[],"preposition":null,"direction":"north","adjective":null}
-        "where am I?" -> {"intent":"look","verb":null,"nouns":[],"preposition":null,"direction":null,"adjective":null}
-        "what am I carrying?" -> {"intent":"inventory","verb":null,"nouns":[],"preposition":null,"direction":null,"adjective":null}
+        "type 1" -> {"intent":"act","verb":"type","nouns":["1"],"preposition":null,"direction":null}
+        "drop the sword" -> {"intent":"drop","verb":"drop","nouns":["sword"],"preposition":null,"direction":null}
+        "take the sword" -> {"intent":"take","verb":"take","nouns":["sword"],"preposition":null,"direction":null}
+        "look under the rug" -> {"intent":"act","verb":"look","nouns":["rug"],"preposition":"under","direction":null}
+        "turn on lamp" -> {"intent":"act","verb":"activate","nouns":["lamp"],"preposition":null,"direction":null}
+        "press the up button" -> {"intent":"act","verb":"press","nouns":["up button"],"preposition":null,"direction":null}
+        "press up" -> {"intent":"act","verb":"press","nouns":["up"],"preposition":null,"direction":null}
+        "put on the hat" -> {"intent":"act","verb":"don","nouns":["hat"],"preposition":null,"direction":null}
+        "inflate the pile of plastic with the air pump" -> {"intent":"act","verb":"inflate","nouns":["pile of plastic","air pump"],"preposition":"with","direction":null}
+        "tie the rope to the railing" -> {"intent":"act","verb":"tie","nouns":["rope","railing"],"preposition":"to","direction":null}
+        "exit the boat" -> {"intent":"disembark","verb":"exit","nouns":["boat"],"preposition":null,"direction":null}
+        "go to the galley" -> {"intent":"goto","verb":"go","nouns":["kitchen"],"preposition":null,"direction":null}
+        "walk north" -> {"intent":"move","verb":"walk","nouns":[],"preposition":null,"direction":"north"}
+        "where am I?" -> {"intent":"look","verb":null,"nouns":[],"preposition":null,"direction":null}
+        "what am I carrying?" -> {"intent":"inventory","verb":null,"nouns":[],"preposition":null,"direction":null}
+        "open the mailbox take the leaflet" -> {"intent":"multiple","verb":"open","nouns":["mailbox","leaflet"],"preposition":null,"direction":null}
         """;
 
     /// <summary>
@@ -157,9 +159,6 @@ public static class StructuredIntentParsing
 
         if (!string.IsNullOrWhiteSpace(parsed.Verb))
             sb.Append($"<verb>{parsed.Verb.Trim().ToLowerInvariant()}</verb>\n");
-
-        if (!string.IsNullOrWhiteSpace(parsed.Adjective))
-            sb.Append($"<adjective>{parsed.Adjective.Trim().ToLowerInvariant()}</adjective>\n");
 
         foreach (var noun in parsed.Nouns ?? [])
             if (!string.IsNullOrWhiteSpace(noun))
@@ -221,6 +220,4 @@ public class ParsedIntent
     [JsonProperty("preposition")] public string? Preposition { get; set; }
 
     [JsonProperty("direction")] public string? Direction { get; set; }
-
-    [JsonProperty("adjective")] public string? Adjective { get; set; }
 }

@@ -528,8 +528,13 @@ public static class ParsingHelper
         // we ask the player to separate them with periods. Detecting it here also keeps us out of
         // the determiners below, whose .SingleOrDefault() calls throw on duplicate tags — the
         // original uncaught exception that surfaced as an HTTP 500.
+        // The structured parse (StructuredIntentParsing) allows exactly one intent and one verb, so it can
+        // never produce the duplicate tags this used to key on; the model reports a run-on line with the
+        // "multiple" intent instead, and both shapes land here.
         var lowered = response?.ToLowerInvariant();
-        if (ExtractElementsByTag(lowered, "verb").Count > 1 || ExtractElementsByTag(lowered, "intent").Count > 1)
+        var intentTags = ExtractElementsByTag(lowered, "intent");
+        if (ExtractElementsByTag(lowered, "verb").Count > 1 || intentTags.Count > 1 ||
+            intentTags.FirstOrDefault() == "multiple")
         {
             logger?.LogDebug("Multiple verbs/intents detected - treating as multiple commands on one line");
             return new MultipleCommandsIntent { Message = response };

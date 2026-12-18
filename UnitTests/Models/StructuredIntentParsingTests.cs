@@ -29,7 +29,7 @@ public class StructuredIntentParsingTests
     {
         // The exact JSON shape the model returns under the strict schema.
         var json =
-            """{"intent":"act","verb":"inflate","nouns":["pile of plastic","air pump"],"preposition":"with","direction":null,"adjective":null}""";
+            """{"intent":"act","verb":"inflate","nouns":["pile of plastic","air pump"],"preposition":"with","direction":null}""";
 
         var dto = JsonConvert.DeserializeObject<ParsedIntent>(json);
 
@@ -179,7 +179,7 @@ public class StructuredIntentParsingTests
     public void ParseResponse_ValidJson_ProducesTheMappedIntent()
     {
         var json =
-            """{"intent":"take","verb":"take","nouns":["sword"],"preposition":null,"direction":null,"adjective":null}""";
+            """{"intent":"take","verb":"take","nouns":["sword"],"preposition":null,"direction":null}""";
 
         var result = StructuredIntentParsing.ParseResponse(json, "take the sword");
 
@@ -217,7 +217,7 @@ public class StructuredIntentParsingTests
     {
         var dto = new ParsedIntent
         {
-            Intent = "act", Verb = "put", Adjective = "brass", Nouns = ["lantern", "case"], Preposition = "in",
+            Intent = "act", Verb = "put", Nouns = ["brass lantern", "case"], Preposition = "in",
             Direction = null
         };
 
@@ -225,8 +225,7 @@ public class StructuredIntentParsingTests
 
         tags.Should().Contain("<intent>act</intent>");
         tags.Should().Contain("<verb>put</verb>");
-        tags.Should().Contain("<adjective>brass</adjective>");
-        tags.Should().Contain("<noun>lantern</noun>");
+        tags.Should().Contain("<noun>brass lantern</noun>");
         tags.Should().Contain("<noun>case</noun>");
         tags.Should().Contain("<preposition>in</preposition>");
         tags.Should().NotContain("<direction>");
@@ -236,7 +235,7 @@ public class StructuredIntentParsingTests
     public void ToTagString_SkipsNullAndEmptyFields()
     {
         var dto = new ParsedIntent
-            { Intent = "look", Verb = null, Nouns = [], Preposition = null, Direction = null, Adjective = null };
+            { Intent = "look", Verb = null, Nouns = [], Preposition = null, Direction = null };
 
         StructuredIntentParsing.ToTagString(dto).Should().Be("<intent>look</intent>");
     }
@@ -289,5 +288,38 @@ public class StructuredIntentParsingTests
         act.Should().NotThrow("the schema is sent to OpenAI verbatim and must be valid JSON");
         var intentEnum = act()["properties"]!["intent"]!["enum"]!.Values<string>().ToList();
         intentEnum.Should().BeEquivalentTo(StructuredIntentParsing.IntentValues);
+    }
+
+    // ---- PR #449 review ----
+
+    [Test]
+    public void RunOnCommands_CanBeReported_AndBecomeMultipleCommandsIntent()
+    {
+        // #256: "open mailbox take leaflet" is two commands with no period between them; the player is
+        // asked to separate them. The old tag format caught this through duplicate <verb>/<intent> tags,
+        // but the strict schema allows exactly one of each, so the model needs its own way to say it.
+        StructuredIntentParsing.IntentValues.Should().Contain("multiple");
+
+        var result = StructuredIntentParsing.ParseResponse(
+            """{"intent":"multiple","verb":"open","nouns":["mailbox","leaflet"],"preposition":null,"direction":null}""",
+            "open mailbox take leaflet", _logger);
+
+        result.Should().BeOfType<MultipleCommandsIntent>();
+    }
+
+    [Test]
+    public void AdjectiveKeptInTheNoun_StillMatchesTheObject()
+    {
+        // The prompt keeps leading adjectives in the noun ("red button"). A separate adjective field on
+        // top of that made the engine look for "red red button", so the button was never found. The old
+        // tag prompt asked for no <adjective>, so the adjective lives in the noun and nowhere else.
+        var result = StructuredIntentParsing.ParseResponse(
+            """{"intent":"act","verb":"push","nouns":["red button"],"preposition":null,"direction":null,"adjective":"red"}""",
+            "please push the red button now", _logger);
+
+        result.Should().BeOfType<SimpleIntent>();
+        ((SimpleIntent)result).MatchNounAndAdjective(["red button"]).Should().BeTrue();
+        Newtonsoft.Json.Linq.JObject.Parse(StructuredIntentParsing.JsonSchema)["properties"]!["adjective"]
+            .Should().BeNull("the schema must not ask the model for the adjective a second time");
     }
 }

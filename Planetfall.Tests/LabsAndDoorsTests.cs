@@ -1,5 +1,7 @@
 using FluentAssertions;
 using GameEngine;
+using Planetfall.GlobalCommand;
+using UnitTests;
 using Planetfall.Item.Lawanda.Lab;
 using Planetfall.Item.Lawanda.LabOffice;
 using Planetfall.Location.Lawanda.Lab;
@@ -448,6 +450,25 @@ public class LabsAndDoorsTests : EngineTestsBase
         desk.IsOpen = true;
 
         await target.GetResponse("take mask from desk");
+
+        Context.HasItem<GasMask>().Should().BeTrue();
+        desk.Items.Should().NotContain(GetItem<GasMask>());
+    }
+
+    [Test]
+    public async Task LabDesk_TakeGasMask_FromOpenDesk_WithTheProductionDeterministicParser()
+    {
+        // PR #449 review: the test above runs on the TestParser. Production now runs the deterministic
+        // parser first, which read "take mask from desk" as a two-noun command that no handler takes,
+        // so the mask stayed in the desk. TAKE X FROM Y is a plain take in the original
+        // (planetfall-source/syntax.zil, zork1/gsyntax.zil:478 V-TAKE).
+        var target = GetTarget(new DeterministicFirstTestParser(new PlanetfallGlobalCommandFactory(),
+            "Planetfall"));
+        StartHere<LabOffice>();
+        var desk = GetItem<LabDesk>();
+        desk.IsOpen = true;
+
+        await target.GetResponse("take the mask from the desk");
 
         Context.HasItem<GasMask>().Should().BeTrue();
         desk.Items.Should().NotContain(GetItem<GasMask>());

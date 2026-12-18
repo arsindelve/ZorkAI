@@ -202,7 +202,7 @@ public class OpenAIParsingBehaviorTests
         // correct engine intent.
         var completion = CompletionReturning(
             "{\"intent\":\"move\",\"verb\":\"walk\",\"nouns\":[],\"preposition\":null," +
-            "\"direction\":\"north\",\"adjective\":null}");
+            "\"direction\":\"north\"}");
         var target = new OpenAIParser(null, completion.Object);
 
         var result = await target.AskTheAIParser("head north", "A corridor", "session");
@@ -223,7 +223,7 @@ public class OpenAIParsingBehaviorTests
         completion.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(),
                 It.Is<ChatCompletionOptions>(o => o.ResponseFormat == null)))
             .ReturnsAsync("```json\n{\"intent\":\"move\",\"verb\":\"walk\",\"nouns\":[],\"preposition\":null," +
-                          "\"direction\":\"north\",\"adjective\":null}\n```");
+                          "\"direction\":\"north\"}\n```");
         var target = new OpenAIParser(null, completion.Object);
 
         var result = await target.AskTheAIParser("head north", "A corridor", "session");
@@ -237,7 +237,7 @@ public class OpenAIParsingBehaviorTests
         // A local model that honours the format can still wrap the object in fences and chatter.
         var completion = CompletionReturning(
             "Here is the parse:\n```json\n{\"intent\":\"move\",\"verb\":\"walk\",\"nouns\":[]," +
-            "\"preposition\":null,\"direction\":\"north\",\"adjective\":null}\n```");
+            "\"preposition\":null,\"direction\":\"north\"}\n```");
         var target = new OpenAIParser(null, completion.Object);
 
         var result = await target.AskTheAIParser("head north", "A corridor", "session");

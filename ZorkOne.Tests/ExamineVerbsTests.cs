@@ -1,5 +1,6 @@
 using FluentAssertions;
 using GameEngine;
+using ZorkOne.GlobalCommand;
 using ZorkOne.Item;
 using ZorkOne.Location;
 using ZorkOne.Location.ForestLocation;
@@ -14,6 +15,27 @@ namespace ZorkOne.Tests;
 /// </summary>
 public class ExamineVerbsTests : EngineTestsBase
 {
+    [TestCase("inspect")]
+    [TestCase("study")]
+    [TestCase("view")]
+    [TestCase("observe")]
+    [TestCase("peer")]
+    [TestCase("peek")]
+    [TestCase("glance")]
+    public async Task ExamineSynonym_OnAnItem_WithTheProductionDeterministicParser_ShowsItsDescription(string verb)
+    {
+        // PR #449 review: the deterministic parser passed these verbs through as typed, and the item-level
+        // examine handler only knows "examine"/"x"/"look"/"check". The AI used to turn them into "examine";
+        // the deterministic parser has to do the same, or the lamp's description never shows.
+        var target = GetTarget(new DeterministicFirstTestParser(new ZorkOneGlobalCommandFactory()));
+        target.Context.CurrentLocation = Repository.GetLocation<WestOfHouse>();
+        target.Context.Take(Repository.GetItem<Lantern>());
+
+        var response = await target.GetResponse($"{verb} the lantern");
+
+        response.Should().Contain("The lamp is turned off.");
+    }
+
     [Test]
     public async Task Inspect_Door_AtWestOfHouse_RoutesLikeExamine()
     {

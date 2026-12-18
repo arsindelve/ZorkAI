@@ -7,6 +7,7 @@ using Model.Interaction;
 using Model.Interface;
 using Planetfall.Item.Feinstein;
 using Planetfall.Item.Kalamontee.Mech;
+using ZorkOne.GlobalCommand;
 
 namespace UnitTests.SingleNounProcessors;
 
@@ -213,6 +214,28 @@ public class TakeProcessorTests : EngineTestsBase
 
         message.Should().Contain("too dark");
         target.Context.HasItem<Rope>().Should().BeFalse();
+    }
+
+    [Test]
+    public async Task DropHeldItem_InDarkRoom_WithTheProductionDeterministicParser_DropsIt()
+    {
+        // PR #449 review: the deterministic parser turns "drop sword" into a SimpleIntent, and
+        // SimpleInteractionEngine answered every SimpleIntent in the dark with "It's too dark to see!" -
+        // so the sword stayed in hand. The live AI used to send a DropIntent, which never had that guard.
+        // The original only says "too dark" when it can't find the object, and things you are holding are
+        // always found (zork1/gparser.zil:1119-1132), so dropping one works in the dark.
+        var target = GetTarget(new DeterministicFirstTestParser(new ZorkOneGlobalCommandFactory()));
+        target.Context.CurrentLocation = Repository.GetLocation<Attic>();
+        var sword = Repository.GetItem<Sword>();
+        target.Context.Take(sword);
+
+        target.Context.ItIsDarkHere.Should().BeTrue();
+
+        var response = await target.GetResponse("drop the sword");
+
+        response.Should().NotContain("too dark");
+        target.Context.HasItem<Sword>().Should().BeFalse();
+        Repository.GetLocation<Attic>().Items.Should().Contain(sword);
     }
 
     [Test]
