@@ -159,14 +159,16 @@ async Task<GameEngine<TGame, TContext>> CreateEngine<TGame, TContext>()
         ? new LocalSecretsManager()
         : new AmazonSecretsManager();
 
-    IParseConversation parseConversation = settings.IsSelfHosted
-        ? new LocalParseConversation { Logger = parseLogger }
-        : new ParseConversation(null, parseLogger);
-
-    // Jev resolves pronouns when it has a key (TYPESAFE_API_KEY, or the TypeSafeApiKey secret in the cloud).
+    // Jev resolves pronouns and gates the conversation classifier when it has a key (TYPESAFE_API_KEY, or
+    // the TypeSafeApiKey secret in the cloud). Without one, both fall back to their non-Jev paths.
     var jevClient = new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(5) },
         JevApiKey.Provider(secretsManager.GetSecret, settings.IsSelfHosted),
         loggerFactory.CreateLogger<JevClient>());
+
+    IParseConversation classifier = settings.IsSelfHosted
+        ? new LocalParseConversation { Logger = parseLogger }
+        : new ParseConversation(null, parseLogger);
+    IParseConversation parseConversation = new JevGatedParseConversation(classifier, jevClient);
 
     var gameEngine = new GameEngine<TGame, TContext>(logger, secretsManager, parseConversation, jevClient)
     {

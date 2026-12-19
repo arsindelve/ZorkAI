@@ -40,14 +40,16 @@ public static class ServicesHelper
             // Registered by type, and the NullLogger default is fine: GameEngine's constructor
             // assigns parseConversation.Logger itself, so injecting one here would be overwritten
             // before the classifier ever runs.
-            services.AddScoped<IParseConversation, LocalParseConversation>();
+            services.AddScoped<LocalParseConversation>();
+            AddJevGatedClassifier<LocalParseConversation>(services);
         }
         else
         {
             services.AddSingleton<ISessionRepository, DynamoDbSessionRepository>();
             services.AddScoped<ISavedGameRepository, DynamoDbSavedGameRepository>();
             services.AddScoped<ISecretsManager, AmazonSecretsManager>();
-            services.AddScoped<IParseConversation, ParseConversation>();
+            services.AddScoped<ParseConversation>();
+            AddJevGatedClassifier<ParseConversation>(services);
 
             // Only registered in cloud mode: this is the client for the Floyd LangGraph function. In
             // self-hosted mode the companions resolve their backend through CompanionChatFactory
@@ -71,6 +73,18 @@ public static class ServicesHelper
             new ChatGPTClient(sp.GetService<ILogger<ChatGPTClient>>()));
 
         ConfigureJev(services);
+    }
+
+    /// <summary>
+    ///     Registers <see cref="IParseConversation" /> as <typeparamref name="TClassifier" /> behind
+    ///     <see cref="JevGatedParseConversation" />: Jev's confident "not speech" skips the classifier, and
+    ///     everything else, including any Jev failure, reaches the classifier exactly as before.
+    /// </summary>
+    private static void AddJevGatedClassifier<TClassifier>(IServiceCollection services)
+        where TClassifier : class, IParseConversation
+    {
+        services.AddScoped<IParseConversation>(sp => new JevGatedParseConversation(
+            sp.GetRequiredService<TClassifier>(), sp.GetRequiredService<IJevClient>()));
     }
 
     /// <summary>
