@@ -45,6 +45,10 @@ import {
     saveTranscriptMarker,
     animationsPreference,
     narratorVoicePreference,
+    MEDIA_CHOICE_SETTINGS,
+    MEDIA_CHOICE_STORAGE_KEY,
+    loadMediaChoice,
+    saveMediaChoice,
 } from '@zork-ai/shared-types';
 import {TRANSCRIPT_BASE_FONT_SIZE_PX} from '../transcriptFontSize';
 
@@ -366,6 +370,36 @@ describe('User preferences', () => {
             localStorage.setItem(narratorVoicePreference.key, 'yes');
 
             expect(narratorVoicePreference.load()).toBe(false);
+        });
+    });
+
+    describe('First-run media choice', () => {
+        test('is unanswered until the player answers', () => {
+            expect(loadMediaChoice()).toBeUndefined();
+        });
+
+        test.each(['narration', 'images', 'both', 'neither', 'dismissed'] as const)(
+            'round-trips %s',
+            (answer) => {
+                saveMediaChoice(answer);
+
+                expect(loadMediaChoice()).toBe(answer);
+            },
+        );
+
+        test('junk in storage reads as unanswered', () => {
+            localStorage.setItem(MEDIA_CHOICE_STORAGE_KEY, 'sometimes');
+
+            expect(loadMediaChoice()).toBeUndefined();
+        });
+
+        test('the answers cover every combination of narration and artwork', () => {
+            expect(MEDIA_CHOICE_SETTINGS).toEqual({
+                narration: {narratorVoice: true, showLocationImages: false},
+                images: {narratorVoice: false, showLocationImages: true},
+                both: {narratorVoice: true, showLocationImages: true},
+                neither: {narratorVoice: false, showLocationImages: false},
+            });
         });
     });
 

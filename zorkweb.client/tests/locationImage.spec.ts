@@ -8,7 +8,7 @@
  */
 
 import {test, expect, Page} from '@playwright/test';
-import {handleZorkOneRoute} from './testHelpers';
+import {handleZorkOneRoute, skipMediaChoice} from './testHelpers';
 
 const ART = 'https://zorkai-assets.s3.amazonaws.com/locations/*';
 const PLATE = '[data-testid="location-image"]';
@@ -23,6 +23,7 @@ async function serveArtwork(page: Page) {
 }
 
 async function start(page: Page) {
+    await skipMediaChoice(page);
     await page.goto('/');
     await page.waitForSelector('[data-testid="welcome-modal"]', {state: 'visible'});
     await page.locator('[data-testid="welcome-modal-close-button"]').click();

@@ -42,6 +42,7 @@ export default function App() {
                     baseFontSizePx={TRANSCRIPT_BASE_FONT_SIZE_PX}
                     hasLocationImages
                     hasNarratorVoice
+                    offerMediaChoice
                     renderGame={(latestVersion) => (
                         <>
                             <GameMenu latestVersion={latestVersion} />
