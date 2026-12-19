@@ -1,3 +1,4 @@
+using Newtonsoft.Json.Linq;
 using ChatLambda;
 using CloudWatch;
 using CloudWatch.Model;
@@ -451,7 +452,7 @@ public class LoggingAndHistoryTests
         ///     global/system passes are left real, so a sentence like "look" still resolves the way it
         ///     does in play.
         /// </summary>
-        private sealed class StubParser(IntentBase intent) : IIntentParser
+        internal sealed class StubParser(IntentBase intent) : IIntentParser
         {
             private readonly IntentParser _staticPasses = new(Mock.Of<IAIParser>(), new ZorkOneGlobalCommandFactory());
 
@@ -488,6 +489,219 @@ public class LoggingAndHistoryTests
 
             public Task<string?> ResolvePronounsAsync(string input, string? lastInput, string? lastResponse)
                 => Task.FromResult<string?>(null);
+        }
+    }
+
+    /// <summary>
+    ///     The web game builds a NEW engine for every HTTP request and carries the game between them only
+    ///     through the saved session blob (SaveGame/RestoreGame, exactly as the Lambda controllers do). The
+    ///     narrator's recent-turn history and the Turns-log session id used to live on the engine object,
+    ///     so every web narration saw an empty history and every web turn logged a fresh session id.
+    ///     Production example: "read the graffiti" ended "It's not a very good limerick, is it?", the
+    ///     player answered "no", and the narrator - with no history - narrated the graffiti judging them.
+    /// </summary>
+    [TestFixture]
+    public class WebSessionHistoryTests
+    {
+        private List<TurnLog> _logs = null!;
+        private Mock<ICloudWatchLogger<TurnLog>> _turnLogger = null!;
+
+        [SetUp]
+        public void SetUp()
+        {
+            Repository.Reset();
+            _logs = [];
+            _turnLogger = new Mock<ICloudWatchLogger<TurnLog>>();
+            _turnLogger
+                .Setup(l => l.WriteLogEvents(It.IsAny<TurnLog>()))
+                .Callback<TurnLog>(_logs.Add)
+                .Returns(Task.CompletedTask);
+        }
+
+        private static Mock<IGenerationClient> NewClient(Action<IGenerationClient>? onNarrate = null)
+        {
+            var client = new Mock<IGenerationClient>();
+            client.SetupAllProperties();
+            client.Object.LastFiveInputOutputs = [];
+            client
+                .Setup(c => c.GenerateNarration(It.IsAny<Request>(), It.IsAny<string>()))
+                .Callback(() => onNarrate?.Invoke(client.Object))
+                .ReturnsAsync("Generated");
+            return client;
+        }
+
+        /// <summary>One web request: a fresh engine, restored from the previous request's blob.</summary>
+        private GameEngine<ZorkI, ZorkIContext> NextRequest(string savedSession, Mock<IGenerationClient> client,
+            IntentBase? parsedAs = null)
+        {
+            var engine = BuildEngine(client, _turnLogger,
+                new TurnDiagnosticsTests.StubParser(parsedAs ?? new NullIntent()));
+            engine.RestoreGame(savedSession);
+            return engine;
+        }
+
+        /// <summary>A client that keeps every narration request it is asked for.</summary>
+        private static Mock<IGenerationClient> RecordingClient(List<Request> requests)
+        {
+            var client = NewClient();
+            client
+                .Setup(c => c.GenerateNarration(It.IsAny<Request>(), It.IsAny<string>()))
+                .Callback<Request, string>((request, _) => requests.Add(request))
+                .ReturnsAsync("Generated");
+            return client;
+        }
+
+        /// <summary>
+        ///     The session after one "inventory" turn, and that turn's reply. Its reply is not in West of
+        ///     House's description, so finding it in a request proves it came from the previous turn.
+        /// </summary>
+        private async Task<(string SavedSession, string LastReply)> SessionAfterInventory()
+        {
+            var first = BuildEngine(NewClient(), _turnLogger,
+                new TurnDiagnosticsTests.StubParser(new NullIntent()));
+            var reply = await first.GetResponse("inventory");
+            reply!.Trim().Should().StartWith("You are empty-handed", "the test relies on this reply");
+            return (first.SaveGame(), reply.Trim());
+        }
+
+        // Issue #609. The narrator got the recent turns from #606 in a separate message, but the request
+        // for a "no" never mentioned the question it answered. Each place that builds a no-effect request
+        // now puts the game's last reply right beside the player's input, and that reply has to survive
+        // the web game's one-engine-per-request boundary, like the history does.
+
+        [Test]
+        public async Task Should_PutTheLastReplyInTheNoEffectRequest_When_ThePlayersInputParsesToNothing()
+        {
+            var (savedSession, lastReply) = await SessionAfterInventory();
+            var requests = new List<Request>();
+
+            await NextRequest(savedSession, RecordingClient(requests)).GetResponse("no");
+
+            requests.Should().ContainSingle().Which.Should().BeOfType<CommandHasNoEffectOperationRequest>()
+                .Which.UserMessage.Should().Contain(lastReply);
+        }
+
+        [Test]
+        public async Task Should_PutTheLastReplyInTheNoEffectRequest_When_TheNounIsNowhereInTheStory()
+        {
+            var (savedSession, lastReply) = await SessionAfterInventory();
+            var requests = new List<Request>();
+            var engine = NextRequest(savedSession, RecordingClient(requests),
+                new SimpleIntent { Verb = "hum", Noun = "tune", OriginalInput = "hum the tune again" });
+
+            await engine.GetResponse("hum the tune again");
+
+            requests.Should().ContainSingle().Which.Should().BeOfType<CommandHasNoEffectOperationRequest>()
+                .Which.UserMessage.Should().Contain(lastReply);
+        }
+
+        [Test]
+        public async Task Should_PutTheLastReplyInTheNoEffectRequest_When_NeitherNounOfTwoIsInTheStory()
+        {
+            var (savedSession, lastReply) = await SessionAfterInventory();
+            var requests = new List<Request>();
+            var engine = NextRequest(savedSession, RecordingClient(requests), new MultiNounIntent
+            {
+                Verb = "compare", NounOne = "number", Preposition = "with", NounTwo = "tune",
+                OriginalInput = "compare the number with the tune"
+            });
+
+            await engine.GetResponse("compare the number with the tune");
+
+            requests.Should().ContainSingle().Which.Should().BeOfType<CommandHasNoEffectOperationRequest>()
+                .Which.UserMessage.Should().Contain(lastReply);
+        }
+
+        [Test]
+        public async Task Should_GiveThePlayersOwnWordsAndTheLastReply_When_TheirAnswerWasParsedAsAVerbOnSomethingHere()
+        {
+            // Prod: "no, it's terrible" to the limerick came back as a verb on the graffiti, and the
+            // narrator, told only "<verb> the graffiti", had the player decide not to bother. (No "it"
+            // here: this stub parser resolves no pronouns, so "it" would stop at "What item...?")
+            var (savedSession, lastReply) = await SessionAfterInventory();
+            var requests = new List<Request>();
+            var engine = NextRequest(savedSession, RecordingClient(requests),
+                new SimpleIntent { Verb = "kick", Noun = "mailbox", OriginalInput = "no, that one is terrible" });
+
+            await engine.GetResponse("no, that one is terrible");
+
+            var message = requests.Should().ContainSingle().Which.Should()
+                .BeOfType<VerbHasNoEffectOperationRequest>().Which.UserMessage;
+            message.Should().Contain("no, that one is terrible");
+            message.Should().Contain(lastReply);
+        }
+
+        [Test]
+        public async Task Should_GiveTheNarratorThePreviousTurns_When_ANewEngineIsRestoredFromTheSession()
+        {
+            var first = BuildEngine(NewClient(), _turnLogger,
+                new TurnDiagnosticsTests.StubParser(new NullIntent()));
+            var lookResponse = await first.GetResponse("look");
+            var savedSession = first.SaveGame();
+
+            List<(string, string, bool)>? historySeenByNarrator = null;
+            var client = NewClient(c => historySeenByNarrator = c.LastFiveInputOutputs?.ToList());
+            var second = NextRequest(savedSession, client);
+
+            await second.GetResponse("no");
+
+            historySeenByNarrator.Should().NotBeNull("the narrator should have been asked to respond to 'no'");
+            historySeenByNarrator!.Should().ContainSingle();
+            historySeenByNarrator![0].Item1.Should().Be("look");
+            historySeenByNarrator[0].Item2.Trim().Should().Be(lookResponse!.Trim());
+        }
+
+        [Test]
+        public async Task Should_KeepOnlyTheLastFiveTurns_When_TheHistoryCrossesManyRequests()
+        {
+            var engine = BuildEngine(NewClient(), _turnLogger,
+                new TurnDiagnosticsTests.StubParser(new NullIntent()));
+            await engine.GetResponse("look");
+            var savedSession = engine.SaveGame();
+
+            foreach (var input in new[] { "inventory", "look", "inventory", "look", "inventory", "look" })
+            {
+                engine = NextRequest(savedSession, NewClient());
+                await engine.GetResponse(input);
+                savedSession = engine.SaveGame();
+            }
+
+            var restored = NextRequest(savedSession, NewClient());
+            restored.Context.RecentTurns.Should().HaveCount(5);
+            restored.Context.RecentTurns.Select(t => t.Input).Should()
+                .Equal("look", "inventory", "look", "inventory", "look");
+        }
+
+        [Test]
+        public async Task Should_LogEveryTurnOfOneGameUnderOneSessionId_When_EachTurnIsANewEngine()
+        {
+            var first = BuildEngine(NewClient(), _turnLogger,
+                new TurnDiagnosticsTests.StubParser(new NullIntent()));
+            await first.GetResponse("look");
+            var second = NextRequest(first.SaveGame(), NewClient());
+            await second.GetResponse("inventory");
+
+            _logs.Should().HaveCount(2);
+            _logs[1].SessionId.Should().Be(_logs[0].SessionId);
+        }
+
+        [Test]
+        public async Task Should_StillRestore_When_TheSessionWasSavedBeforeTurnHistoryExisted()
+        {
+            var first = BuildEngine(NewClient(), _turnLogger,
+                new TurnDiagnosticsTests.StubParser(new NullIntent()));
+            await first.GetResponse("look");
+            var oldBlob = JObject.Parse(first.SaveGame());
+            var context = (JObject)oldBlob["Context"]!;
+            context.Remove("RecentTurns");
+            context.Remove("TurnLogSessionId");
+
+            var engine = NextRequest(oldBlob.ToString(), NewClient());
+            var response = await engine.GetResponse("look");
+
+            response.Should().NotBeNullOrWhiteSpace();
+            engine.Context.RecentTurns.Should().ContainSingle(t => t.Input == "look");
+            engine.Context.TurnLogSessionId.Should().NotBeNullOrEmpty();
         }
     }
 }

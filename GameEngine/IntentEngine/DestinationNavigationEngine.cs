@@ -21,11 +21,17 @@ internal class DestinationNavigationEngine : IIntentEngine
         if (intent is not GoToDestinationIntent goTo)
             throw new ArgumentException("Cast error");
 
+        // Checked before the fallback direction below: "go into the house" from the Kitchen arrives as
+        // goto house + in, and must not walk anywhere.
+        if (DestinationNavigation.AlreadyInside(goTo.Destination, context) is { } alreadyThere)
+            return (null, alreadyThere);
+
         // gpt-5.4 (the parser model since gpt-4o retired) tags "go into the house" as a goto for
-        // "house" plus the direction the player meant. "house" names no room here - it is a word in
-        // North of House and South of House, so the goto alone asks "which one?", and "window" names
-        // nothing at all - while gpt-4o tagged the same command as a plain move inwards. So when the
-        // destination does not pick out exactly one neighbour and the tagged direction leads
+        // "house" plus the direction the player meant. From Behind House both "house" (the window
+        // exit's DestinationAliases) and "window" (its GatingItem) now resolve on their own, but a name
+        // that picks out no single neighbour still happens elsewhere - "house" is only a word of North
+        // of House and South of House, so from West of House the goto alone asks "which one?". So when
+        // the destination does not pick out exactly one neighbour and the tagged direction leads
         // somewhere, take the direction. A destination that does resolve always wins.
         if (goTo.FallbackDirection != Direction.Unknown
             && DestinationNavigation.ResolveAllAdjacent(goTo.Destination, context).Count != 1

@@ -97,6 +97,15 @@ public interface IContext : ICanContainItems
     string? LastInput { get; set; }
 
     /// <summary>
+    ///     Identifies the room (its type's full name, not its display name: several rooms share a name,
+    ///     like Zork's "Frigid River") the player was in when the last real command started. Free
+    ///     commands (look, inventory, score) and system commands leave it alone. If the player is
+    ///     somewhere else now, they have moved since, however it was phrased ("north", "go to the
+    ///     kitchen", "climb through the window"). Null when unknown, e.g. in a save from before it existed.
+    /// </summary>
+    string? LastInputLocationKey { get; set; }
+
+    /// <summary>
     ///     Tracks the last game response for pronoun resolution.
     /// </summary>
     /// <remarks>
@@ -332,6 +341,19 @@ public interface IContext : ICanContainItems
     ///     processor mechanism and was broken by the same stateless-deployment gap (issue #472).
     /// </summary>
     string? PendingClarificationCommand { get; set; }
+
+    /// <summary>
+    ///     The player's last few turns (input, response, whether the response was AI-generated), oldest
+    ///     first, which the narrator receives as context. Lives on the Context, not the engine, so it is
+    ///     saved with the session: the web game builds a new engine for every request.
+    /// </summary>
+    List<(string Input, string Output, bool WasGenerated)> RecentTurns { get; set; }
+
+    /// <summary>
+    ///     The id under which this game's turns are written to the Turns log. Persisted for the same
+    ///     reason as <see cref="RecentTurns" />, so one game logs under one id across web requests.
+    /// </summary>
+    string TurnLogSessionId { get; set; }
 
     /// <summary>
     ///     Gets the current death count. Override in game-specific contexts that track deaths.

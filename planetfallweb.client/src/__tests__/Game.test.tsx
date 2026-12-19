@@ -224,6 +224,20 @@ describe('Game', () => {
         );
     });
 
+    test('lets the transcript row grow to fill the window, with no viewport-height cap', async () => {
+        // Issue #614. The row holding the transcript (and the hint panel beside it) is the
+        // flex-1/min-h-0 child that absorbs every pixel between the status bar and the input.
+        // A max-h-[NNvh] cap on it stops it partway down a tall window and leaves an empty band
+        // below the input. jsdom does no layout, so assert the classes that decide it.
+        render(<Game />);
+        await waitFor(() => expect(server.gameInit).toHaveBeenCalled());
+
+        const row = screen.getByTestId('transcript-row');
+        expect(row).toContainElement(screen.getByTestId('game-responses-container'));
+        expect(row).toHaveClass('flex-1', 'min-h-0');
+        expect(row.className).not.toMatch(/(^|\s)max-h-/);
+    });
+
     test('shows request failures from the mutation', async () => {
         (useMutation as jest.Mock).mockReturnValue({mutate, isPending: false, isError: true});
         render(<Game />);

@@ -28,7 +28,7 @@ public class NarrationSampleTests
         "upward. A dark chimney leads down and to the east is a small window which is open. On the table " +
         "is an elongated brown sack, smelling of hot peppers. A bottle is sitting on the table.";
 
-    private const string DeckNine =
+    internal const string DeckNine =
         "Deck Nine. This is a featureless corridor similar to every other corridor on the ship. It curves " +
         "away to starboard, and a gangway leads up. To port is the entrance to one of the ship's primary " +
         "escape pods. The pod bulkhead is closed.";
@@ -58,7 +58,8 @@ public class NarrationSampleTests
 
     private static readonly Dictionary<string, Task<string>> Prompts = new();
 
-    private static Task<string> Prompt(string secret)
+    // Shared with NarratorRecallTests, so each game's prompt is read from Secrets Manager once.
+    internal static Task<string> Prompt(string secret)
     {
         lock (Prompts)
         {

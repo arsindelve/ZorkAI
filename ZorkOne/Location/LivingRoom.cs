@@ -16,6 +16,8 @@ public class LivingRoom : LocationBase
 
     public override string[] NounsForMatching => ["parlor", "lounge"];
 
+    public override string[] InsideOf => ["house", "white house"];
+
     protected override string GetContextBasedDescription(IContext context)
     {
         return "You are in the living room.  " +

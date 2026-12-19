@@ -80,7 +80,9 @@ Rules:
 - **ZorkOne.Tests**: Game-specific tests for Zork I
 - **Planetfall.Tests**: Game-specific tests for Planetfall
 - **EscapeRoom.Tests**: Game-specific tests for Escape Room
-- **IntegrationTests**: Cross-service integration tests (marked [Explicit], require AWS credentials)
+- **IntegrationTests**: Cross-service integration tests (marked [Explicit], require AWS credentials). One exception:
+  `IntegrationTests/Pronouns/` holds the pronoun corpus (issue #612, see its README); its integrity tests need
+  nothing and run in CI, and its Jev run (`--filter "TestCategory=PronounCorpus"`) is [Explicit].
 
 The Lambda APIs have **no test projects of their own** — the controllers, entry points and Startup
 wiring for both are tested from `UnitTests/Lambda/` and `UnitTests/PlanetfallLambda/`. (The old
@@ -110,6 +112,19 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
 - **Smart fallbacks** - tries simple parsing first, then AI if needed
 - **Generated narrative responses** for failed actions
 - **IParseConversation**: Interface for detecting and rewriting conversational input for NPC interactions
+
+### Jev decision model (`ZorkAI.Jev/`)
+- **What it is**: TypeSafe AI's Jev answers typed questions (yes/no `noul`, one-of `choice`, `score`) with a
+  probability and writes no text. Use it for decisions, never for prose; it is far cheaper and faster than a chat model.
+- **One client**: every feature goes through the shared `IJevClient` (registered by `ServicesHelper.ConfigureJev`,
+  called from `ConfigureCommonServices`). Build questions with `JevQuestion.Noul/Choice/Score`; never hand-roll HTTP.
+- **Key**: `TYPESAFE_API_KEY` env var first, then (cloud only) the `TypeSafeApiKey` Secrets Manager secret in the
+  Delve account. No key, an HTTP error or a bad answer returns `null`, so every caller needs a non-Jev fallback.
+  Failures log `AI_FAILURE`, so the AI-failure alarm in each deployed stack's `serverless.template` (Zork,
+  Planetfall, Stationfall) covers Jev too; a new stack needs that alarm copied in.
+- **Model**: pinned in `JevClient.DefaultModel`; move it deliberately after rerunning the `[Explicit]` Jev integration tests.
+- **Pronouns**: `IntegrationTests/Pronouns/` is the regression corpus for pronoun resolution (2,229 cases, real and
+  synthetic). Any pronoun resolver, Jev or not, should be run against it through `IPronounCorpusResolver`.
 
 ### Game Content
 - **ZorkOne/**: Complete Zork I implementation with all locations/items
@@ -278,7 +293,7 @@ All ZorkAI AWS infrastructure lives in a **dedicated AWS account (`576431164672`
 - `ZorkStack-AspNetCoreFunction-*` (Zork One Lambda)
 - `PlanetfallStack-AspNetCoreFunction-*` (Planetfall Lambda)
 - `Floyd-LangGraphFunction-...-MySimpleLambda-*` (the Floyd/companion LangGraph lambda invoked by `ChatLambda/`)
-- `planetfall-hints-*`, `ZorkReleaseNotes`
+- `ZorkReleaseNotes`
 
 **The machine's default `~/.aws` credentials point at a DIFFERENT account and do not contain these resources.** The Lambda invocation code (`ChatLambda/ChatWithCompanion.cs`, `ChatLambda/ParseConversation.cs`) calls Floyd by its bare function name, which resolves to whatever account the active credentials belong to. Running under the wrong (default) account therefore fails with:
 `Function not found: arn:aws:lambda:us-east-1:<wrong-account>:function:Floyd-...`
