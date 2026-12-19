@@ -1,12 +1,13 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.RegularExpressions;
+using GameEngine.Pronouns;
 using ZorkAI.Jev;
 
 namespace IntegrationTests.Pronouns;
 
 /// <summary>
-///     Runs every corpus case through the reference two-call Jev design (<see cref="JevTwoCallResolver" />). One test
+///     Runs every corpus case through the engine's pronoun resolver (<see cref="EngineJevResolver" />). One test
 ///     per case, named after it and tagged with its categories, so a family can be run alone
 ///     (<c>--filter "TestCategory=reaction"</c>), plus a summary that prints the table by category. Run all of it with
 ///     <c>--filter "TestCategory=PronounCorpus"</c>: the test adapter skips an explicit fixture picked by name.
@@ -36,7 +37,7 @@ public class PronounCorpusJevTests
         var key = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
         return string.IsNullOrWhiteSpace(key)
             ? null
-            : new JevTwoCallResolver(new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+            : new EngineJevResolver(new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
                 () => Task.FromResult<string?>(key)));
     });
 

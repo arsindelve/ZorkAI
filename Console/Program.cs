@@ -10,6 +10,7 @@ using Model.Interface;
 using Planetfall;
 using SecretsManager;
 using Stationfall;
+using ZorkAI.Jev;
 using ZorkAI.OpenAI;
 using ZorkConsole;
 using ZorkOne;
@@ -162,7 +163,12 @@ async Task<GameEngine<TGame, TContext>> CreateEngine<TGame, TContext>()
         ? new LocalParseConversation { Logger = parseLogger }
         : new ParseConversation(null, parseLogger);
 
-    var gameEngine = new GameEngine<TGame, TContext>(logger, secretsManager, parseConversation)
+    // Jev resolves pronouns when it has a key (TYPESAFE_API_KEY, or the TypeSafeApiKey secret in the cloud).
+    var jevClient = new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(5) },
+        JevApiKey.Provider(secretsManager.GetSecret, settings.IsSelfHosted),
+        loggerFactory.CreateLogger<JevClient>());
+
+    var gameEngine = new GameEngine<TGame, TContext>(logger, secretsManager, parseConversation, jevClient)
     {
         Runtime = Runtime.Console,
         NoGeneratedResponses = false,

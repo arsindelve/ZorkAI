@@ -149,7 +149,8 @@ public static class ServicesHelper
         services.AddScoped<IGameEngine>(sp => new GameEngine<TGame, TContext>(
             sp.GetRequiredService<ILogger<GameEngine<TGame, TContext>>>(),
             sp.GetRequiredService<ISecretsManager>(),
-            sp.GetRequiredService<IParseConversation>())
+            sp.GetRequiredService<IParseConversation>(),
+            sp.GetService<IJevClient>())
         {
             CloudLoggingEnabled = cloudLoggingEnabled
         });

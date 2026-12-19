@@ -6,6 +6,7 @@ using CloudWatch.Model;
 using GameEngine.IntentEngine;
 using GameEngine.Item;
 using GameEngine.Item.ItemProcessor;
+using GameEngine.Pronouns;
 using GameEngine.StaticCommand;
 using GameEngine.StaticCommand.Implementation;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,7 @@ using Model.Movement;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using Utilities;
+using ZorkAI.Jev;
 using ZorkAI.OpenAI;
 
 namespace GameEngine;
@@ -45,6 +47,13 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     private readonly ILogger<GameEngine<TInfocomGame, TContext>>? _logger;
     private readonly IIntentParser _parser;
     private readonly ISecretsManager _secretsManager;
+
+    // Issue #612: Jev decides what "it", "them", "him", "that"... stand for. Null without a Jev client, and
+    // then (as when Jev gives no answer) the GPT resolver and ItProcessor work as they always have.
+    private readonly JevPronounResolver? _jevPronouns;
+
+    // This sentence's pronoun decision, read at the ItProcessor step; null when Jev did not decide.
+    private PronounOutcome? _pronounOutcome;
     private readonly Guid _turnCorrelationId = Guid.NewGuid();
     private readonly OpenAITakeAndDropListParser _openAITakeAndDropListParser;
     private readonly ConversationHandler _conversationHandler;
@@ -85,14 +94,20 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     /// </summary>
     IContext IGameEngine.Context => Context;
     
+    /// <param name="logger">Where the engine logs.</param>
+    /// <param name="secretsManager">Reads the game's prompts and keys.</param>
+    /// <param name="parseConversation">Finds who the player is talking to.</param>
+    /// <param name="jevClient">Jev, for pronoun resolution; null leaves it to the GPT resolver.</param>
     [ActivatorUtilitiesConstructor]
     public GameEngine(
         ILogger<GameEngine<TInfocomGame, TContext>> logger,
         ISecretsManager secretsManager,
-        IParseConversation parseConversation)
+        IParseConversation parseConversation,
+        IJevClient? jevClient = null)
     {
         _logger = logger;
         _secretsManager = secretsManager;
+        _jevPronouns = jevClient is null ? null : new JevPronounResolver(jevClient);
         parseConversation.Logger = logger;
         _gameInstance = new TInfocomGame();
         Context = new TContext
@@ -131,15 +146,18 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     /// <param name="secretsManager"></param>
     /// <param name="turnLogger"></param>
     /// <param name="parseConversation"></param>
+    /// <param name="jevClient">Jev, for pronoun resolution; null leaves it to the parser's resolver.</param>
     public GameEngine(
         IItemProcessorFactory itemProcessorFactory,
         IIntentParser parser,
         IGenerationClient generationClient,
         ISecretsManager secretsManager,
         ICloudWatchLogger<TurnLog> turnLogger,
-        IParseConversation parseConversation)
+        IParseConversation parseConversation,
+        IJevClient? jevClient = null)
     {
         Repository.Reset();
+        _jevPronouns = jevClient is null ? null : new JevPronounResolver(jevClient);
 
         Context = new TContext { Engine = this };
         IntroText = string.Empty;
@@ -452,6 +470,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // per sentence, not per top-level call (issue #578).
         _parsedIntent = null;
         _terminalPath = TurnTerminalPath.Handled;
+        _pronounOutcome = null;
 
         // 1. ------- Processor in Progress -
         // See if we have something already running like a save, quit, etc.
@@ -574,14 +593,25 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         if (LastCommandChangedRoom(Context))
             ForgetAntecedentsLeftBehind(Context);
 
-        if (!MoveJustClobberedPronounContext(_currentInput!, Context)
-            && (!string.IsNullOrEmpty(Context.LastInput) || !string.IsNullOrEmpty(Context.LastResponse)))
+        if (!MoveJustClobberedPronounContext(_currentInput!, Context))
         {
-            var resolved = await _parser.ResolvePronounsAsync(_currentInput!, Context.LastInput, Context.LastResponse);
-            if (resolved != null && !resolved.Equals(_currentInput, StringComparison.OrdinalIgnoreCase)
-                && !ResolverConflatedSingularItWithASet(_currentInput!, resolved))
+            // Jev first (issue #612). Its decision stands even when it leaves a word as typed: "I knew it" must not
+            // become "I knew leaflet" further down.
+            _pronounOutcome = await ResolvePronounsWithJev(_currentInput!);
+            if (_pronounOutcome is not null)
             {
-                _currentInput = resolved;
+                _currentInput = _pronounOutcome.Command;
+            }
+            // No Jev client, or Jev gave no answer: the GPT resolver, as before.
+            else if (!string.IsNullOrEmpty(Context.LastInput) || !string.IsNullOrEmpty(Context.LastResponse))
+            {
+                var resolved =
+                    await _parser.ResolvePronounsAsync(_currentInput!, Context.LastInput, Context.LastResponse);
+                if (resolved != null && !resolved.Equals(_currentInput, StringComparison.OrdinalIgnoreCase)
+                    && !ResolverConflatedSingularItWithASet(_currentInput!, resolved))
+                {
+                    _currentInput = resolved;
+                }
             }
         }
 
@@ -674,8 +704,18 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         // 6. ------- Complex parsed commands. These require a parser to break them down into their noun(s) and verb.
 
-        // if the user referenced an object using "it", let's see if we can handle that.
-        var (requiresClarification, replacedInput) = _itProcessor.Check(_currentInput, Context);
+        // if the user referenced an object using "it", let's see if we can handle that. When Jev decided the
+        // pronouns, its decision replaces ItProcessor's last-noun substitution: settled means leave the command
+        // alone, and an unclear word is asked about (one pronoun) or reported (two or more).
+        if (_pronounOutcome?.Handling == PronounHandling.DontKnow)
+            return PostProcessing(_pronounOutcome.DontKnowMessage);
+
+        var (requiresClarification, replacedInput) = _pronounOutcome?.Handling switch
+        {
+            PronounHandling.Settled => (false, _currentInput!),
+            PronounHandling.AskWhich => _itProcessor.AskWhich(_currentInput!),
+            _ => _itProcessor.Check(_currentInput, Context)
+        };
         if (requiresClarification)
         {
             _processorInProgress = _itProcessor;
@@ -711,6 +751,26 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // Put it all together for return.
         return await ProcessActorsAndContextEndOfTurn(contextPrepend, complexIntentResult.ResultMessage,
             aiRecognizedFreeIntent);
+    }
+
+    /// <summary>
+    ///     Asks Jev what each pronoun in the command stands for, out of what the player can reach here. Null when
+    ///     there is no Jev client, no pronoun, or no answer from Jev; then the GPT resolver runs instead.
+    /// </summary>
+    private async Task<PronounOutcome?> ResolvePronounsWithJev(string input)
+    {
+        if (_jevPronouns is null || PronounSlots.Find(input).Count == 0)
+            return null;
+
+        var query = PronounScope.Build(input, Context);
+        var answers = await _jevPronouns.ResolveAsync(query);
+        if (answers is null)
+            return null;
+
+        var outcome = PronounOutcome.From(query, answers);
+        _logger?.LogDebug("Jev pronouns: '{Input}' -> '{Command}' ({Handling}): {Answers}", input, outcome.Command,
+            outcome.Handling, string.Join("; ", answers.Select(a => $"{a.Value} ({a.Why})")));
+        return outcome;
     }
 
     /// <summary>

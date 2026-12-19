@@ -1,0 +1,59 @@
+namespace GameEngine.Pronouns;
+
+/// <summary>What the engine does with the command once the resolver has answered.</summary>
+public enum PronounHandling
+{
+    /// <summary>
+    ///     Every pronoun is settled: replaced with its object, or deliberately left as typed ("I knew it"). The
+    ///     engine's last-noun substitution (<c>ItProcessor</c>) must not touch the command.
+    /// </summary>
+    Settled,
+
+    /// <summary>The command's only pronoun needs asking about: the existing "What item are you referring to?".</summary>
+    AskWhich,
+
+    /// <summary>One of two or more pronouns needs asking about: "I don't know what you mean by 'it'."</summary>
+    DontKnow
+}
+
+/// <summary>The command to carry on with, and how the engine handles it.</summary>
+/// <param name="Command">The command, with every pronoun that names an object replaced by its noun.</param>
+/// <param name="Handling">See <see cref="PronounHandling" />.</param>
+/// <param name="UnclearWord">For <see cref="PronounHandling.DontKnow" />, the word the player is told about.</param>
+public sealed record PronounOutcome(string Command, PronounHandling Handling, string? UnclearWord = null)
+{
+    /// <summary>The engine's answer for <see cref="PronounHandling.DontKnow" />.</summary>
+    public string DontKnowMessage => $"I don't know what you mean by \"{UnclearWord}\".\n";
+
+    /// <summary>
+    ///     Applies the resolver's answers to the command. A pronoun is replaced only by the noun the game knows its
+    ///     object by, and only the pronoun itself (the 's of "it's" stays).
+    /// </summary>
+    public static PronounOutcome From(PronounQuery query, IReadOnlyList<SlotResolution> answers)
+    {
+        var found = PronounSlots.Find(query.Command);
+        if (found.Count != answers.Count)
+            throw new ArgumentException($"{answers.Count} answers for {found.Count} pronouns.", nameof(answers));
+
+        var asked = found.Zip(answers).FirstOrDefault(x => x.Second.Kind == ResolutionKind.Ask).First;
+        if (asked is not null)
+            return found.Count == 1
+                ? new PronounOutcome(query.Command, PronounHandling.AskWhich)
+                : new PronounOutcome(query.Command, PronounHandling.DontKnow, asked.Word);
+
+        var command = query.Command;
+        foreach (var (pronoun, answer) in found.Zip(answers).Reverse())
+        {
+            if (answer.Kind != ResolutionKind.Objects)
+                continue;
+
+            var nouns = answer.Objects
+                .Select(id => query.Candidates.Single(c => c.Id == id).Noun)
+                .ToList();
+            var end = pronoun.Start + pronoun.Word.Length;
+            command = command[..pronoun.Start] + string.Join(" and ", nouns) + command[end..];
+        }
+
+        return new PronounOutcome(command, PronounHandling.Settled);
+    }
+}

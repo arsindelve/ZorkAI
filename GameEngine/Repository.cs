@@ -207,7 +207,7 @@ public static class Repository
     /// An item is accessible if all containers in the chain are either open or transparent,
     /// and the highest level parent is in the room or inventory.
     /// </summary>
-    private static bool IsItemAccessible(IItem item, IContext context)
+    internal static bool IsItemAccessible(IItem item, IContext context)
     {
         // If the item is directly in the room or inventory, it's accessible
         if (item.CurrentLocation == context.CurrentLocation || item.CurrentLocation == context)
