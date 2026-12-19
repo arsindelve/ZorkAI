@@ -53,7 +53,7 @@ public class JevSpeakerClassifierTests
         var call = _jev.Invocations.Single();
         call.Arguments[0].Should().Be(JevSpeakerClassifier.Feature);
         ((string)call.Arguments[1]).Should().StartWith("Blather barks");
-        call.Arguments[3].Should().BeNull("the classifier uses the client's pinned default model");
+        call.Arguments[3].Should().Be("jev-1.13.0", "the classifier pins its own model, whatever the shared default");
 
         var questions = (IReadOnlyDictionary<string, JevQuestion>)call.Arguments[2];
         questions.Keys.Should().Equal("q0", "q1");

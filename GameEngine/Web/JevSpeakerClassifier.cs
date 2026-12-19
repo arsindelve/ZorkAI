@@ -18,6 +18,14 @@ public class JevSpeakerClassifier(IJevClient jev) : ISpeakerClassifier
     /// <summary>Names this caller in the Jev client's failure reports.</summary>
     public const string Feature = "speaker-classifier";
 
+    /// <summary>
+    ///     Pinned here rather than taken from <see cref="JevClient.DefaultModel" />, so moving the shared
+    ///     default for another feature cannot quietly change who speaks what. Measured with
+    ///     <c>CharacterVoiceTests</c>: 1.13.0 gave no wrong voices in repeated runs, while 1.16.0 once voiced a
+    ///     sign ("Patrol Issue.") as Blather. Move it only after rerunning that test.
+    /// </summary>
+    public const string Model = "jev-1.13.0";
+
     private const string NoneDescription =
         "None of the above speaks it: a sign, label, screen, recording, announcement, title, someone " +
         "else, or it is not clear who speaks it.";
@@ -39,7 +47,7 @@ public class JevSpeakerClassifier(IJevClient jev) : ISpeakerClassifier
                 options)))
             .ToDictionary(q => q.Key, q => q.Question);
 
-        var answers = await jev.AskAsync(Feature, passage, questions, cancellationToken: cancellationToken);
+        var answers = await jev.AskAsync(Feature, passage, questions, Model, cancellationToken);
         if (answers is null)
             return null;
 
