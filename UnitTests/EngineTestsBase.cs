@@ -10,6 +10,7 @@ using Model.Location;
 using Moq;
 using ZorkOne;
 using ZorkOne.GlobalCommand;
+using ZorkAI.Jev;
 
 namespace UnitTests;
 
@@ -22,8 +23,9 @@ public class EngineTestsBase : EngineTestsBaseCommon<ZorkIContext>
     ///     If parser is not provided, a default TestParser instance is used.
     /// </summary>
     /// <param name="parser">Optional parameter for the intent parser.</param>
+    /// <param name="jev">Optional Jev client, for pronoun resolution; without one the parser's resolver runs.</param>
     /// <returns>An instance of the GameEngine class.</returns>
-    protected GameEngine<ZorkI, ZorkIContext> GetTarget(IIntentParser? parser = null)
+    protected GameEngine<ZorkI, ZorkIContext> GetTarget(IIntentParser? parser = null, IJevClient? jev = null)
     {
         Client = new Mock<IGenerationClient>();
         Parser = parser ?? new TestParser(new ZorkOneGlobalCommandFactory());
@@ -42,7 +44,7 @@ public class EngineTestsBase : EngineTestsBaseCommon<ZorkIContext>
 
         var engine = new GameEngine<ZorkI, ZorkIContext>(new ItemProcessorFactory(TakeAndDropParser.Object),
             Parser, Client.Object, Mock.Of<ISecretsManager>(),
-            Mock.Of<ICloudWatchLogger<TurnLog>>(), mockParseConversation.Object);
+            Mock.Of<ICloudWatchLogger<TurnLog>>(), mockParseConversation.Object, jev);
         
         engine.Context.Verbosity = Verbosity.Verbose;
         Repository.GetLocation<WestOfHouse>().Init();

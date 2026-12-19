@@ -1,8 +1,10 @@
+using GameEngine.Pronouns;
+
 namespace IntegrationTests.Pronouns;
 
 /// <summary>
-///     Anything that decides what a pronoun stands for, run against the corpus. The engine's resolver gets an
-///     adapter that implements this; <see cref="JevTwoCallResolver" /> is the reference design.
+///     Anything that decides what a pronoun stands for, run against the corpus. <see cref="EngineJevResolver" />
+///     runs the engine's own resolver through it.
 /// </summary>
 public interface IPronounCorpusResolver
 {
@@ -14,37 +16,6 @@ public interface IPronounCorpusResolver
     ///     <see cref="PronounSlots.Find" /> gives them.
     /// </summary>
     Task<IReadOnlyList<SlotResolution>> ResolveAsync(PronounCase pronounCase, CancellationToken cancellationToken);
-}
-
-public enum ResolutionKind
-{
-    /// <summary>Replace the word with these objects.</summary>
-    Objects,
-
-    /// <summary>Leave the word as the player typed it.</summary>
-    Leave,
-
-    /// <summary>Ask the player what the word means.</summary>
-    Ask
-}
-
-/// <summary>A resolver's answer for one pronoun, and why it gave it.</summary>
-public sealed record SlotResolution(ResolutionKind Kind, IReadOnlyList<string> Objects, string Why)
-{
-    public static SlotResolution Leave(string why) => new(ResolutionKind.Leave, [], why);
-
-    public static SlotResolution Ask(string why) => new(ResolutionKind.Ask, [], why);
-
-    public static SlotResolution Of(IEnumerable<string> objects, string why) =>
-        new(ResolutionKind.Objects, objects.Order(StringComparer.Ordinal).ToList(), why);
-
-    /// <summary>The answer in the corpus's own terms: <c>sword</c>, <c>shield+sword</c>, <c>LEAVE</c> or <c>ASK</c>.</summary>
-    public string Value => Kind switch
-    {
-        ResolutionKind.Objects => string.Join("+", Objects),
-        ResolutionKind.Leave => PronounSlot.Leave,
-        _ => "ASK"
-    };
 }
 
 public enum SlotGrade

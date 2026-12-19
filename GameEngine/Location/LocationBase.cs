@@ -322,6 +322,10 @@ public abstract class LocationBase : ILocation, ICanContainItems
     /// </summary>
     protected virtual IReadOnlyList<SceneryItem> Scenery => [];
 
+    /// <summary>This room's own <see cref="Scenery" />, for the pronoun resolver's list of what "it" can mean.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<SceneryItem> SceneryItems => Scenery;
+
     /// <summary>
     ///     We have parsed the user input and determined that we have a <see cref="SimpleIntent" /> corresponding
     ///     of a verb and a noun. Does that combination do anything in this location? The default implementation
