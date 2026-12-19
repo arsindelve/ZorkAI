@@ -31,6 +31,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The pronoun corpus (see Pronouns/README.md), read from next to the test assembly. -->
+        <None Update="Pronouns\Corpus\*" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\ChatLambda\ChatLambda.csproj" />
         <ProjectReference Include="..\DynamoDb\DynamoDb.csproj"/>
         <ProjectReference Include="..\GameEngine\GameEngine.csproj"/>
