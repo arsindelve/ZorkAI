@@ -31,6 +31,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <None Include="Data\character-voice-quotes.json" CopyToOutputDirectory="PreserveNewest"/>
         <!-- The pronoun corpus (see Pronouns/README.md), read from next to the test assembly. -->
         <None Update="Pronouns\Corpus\*" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
@@ -40,6 +41,7 @@
         <ProjectReference Include="..\DynamoDb\DynamoDb.csproj"/>
         <ProjectReference Include="..\GameEngine\GameEngine.csproj"/>
         <ProjectReference Include="..\Planetfall\Planetfall.csproj"/>
+        <ProjectReference Include="..\Planetfall-Lambda\src\Planetfall-Lambda\Planetfall-Lambda.csproj"/>
         <ProjectReference Include="..\ZorkOne\ZorkOne.csproj"/>
     </ItemGroup>
 

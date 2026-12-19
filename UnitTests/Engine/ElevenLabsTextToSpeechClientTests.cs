@@ -121,6 +121,30 @@ public class ElevenLabsTextToSpeechClientTests
         }
 
         [Test]
+        public async Task Should_PostToTheGivenVoice_When_SpeakingInCharacter()
+        {
+            var handler = new StubHandler();
+
+            await Client(handler).SynthesizeInVoice("Twenty demerits!", "blather-voice");
+
+            handler.Requests.Single().Request.RequestUri!.AbsolutePath
+                .Should().Be("/v1/text-to-speech/blather-voice");
+        }
+
+        [Test]
+        public async Task Should_NotServeTheNarratorsClip_ForTheSameWordsInACharactersVoice()
+        {
+            var handler = new StubHandler();
+            var client = Client(handler);
+
+            await client.Synthesize("Twenty demerits!");
+            await client.SynthesizeInVoice("Twenty demerits!", "blather-voice");
+
+            handler.Requests.Select(r => r.Request.RequestUri!.AbsolutePath).Should().Equal(
+                $"/v1/text-to-speech/{VoiceId}", "/v1/text-to-speech/blather-voice");
+        }
+
+        [Test]
         public async Task Should_ServeRepeatedTextFromCache_SoItIsOnlyBilledOnce()
         {
             var handler = new StubHandler();

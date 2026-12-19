@@ -158,4 +158,34 @@ public class StartupTests
         serviceCollection.Should().ContainSingle(s => s.ServiceType == typeof(ITextToSpeechClient))
             .Which.Lifetime.Should().Be(ServiceLifetime.Singleton);
     }
+
+    [Test]
+    public void ConfigureServices_Should_GiveBlatherAndTheAmbassadorTheirOwnVoices()
+    {
+        var serviceCollection = new ServiceCollection();
+        serviceCollection.AddLogging();
+
+        _startup.ConfigureServices(serviceCollection);
+        using var provider = serviceCollection.BuildServiceProvider();
+
+        var voices = provider.GetRequiredService<CharacterVoices>();
+        voices.Characters.Select(c => c.Key).Should().Equal("blather", "ambassador");
+        voices.Characters.Select(c => c.VoiceId).Should().NotContain(Startup.NarratorVoiceId);
+    }
+
+    [Test]
+    public void CharacterVoiceCast_Should_NotIncludeFloyd_UntilHeHasAVoice()
+    {
+        // Floyd's lines stay with the narrator for now (no Floyd voice is good enough yet).
+        Startup.CharacterVoiceCast.Should().NotContain(c => c.Key == "floyd");
+    }
+
+    [TestCase("Ensign First Class Blather swaggers in.", "blather")]
+    [TestCase("The ambassador grunts a polite farewell.", "ambassador")]
+    [TestCase("The alien Ambassador wheezes.", "ambassador")]
+    public void CharacterVoiceCast_Should_RecogniseHowTheGameNamesEachCharacter(string text, string key)
+    {
+        Startup.CharacterVoiceCast.Where(c => c.NamePattern.IsMatch(text)).Select(c => c.Key)
+            .Should().Equal(key);
+    }
 }

@@ -67,13 +67,19 @@ public partial class ElevenLabsTextToSpeechClient(
     private long _cachedBytes;
     private DateTimeOffset? _lastFailedLookup;
 
-    public async Task<NarrationAudio?> Synthesize(string text, CancellationToken cancellationToken = default)
+    public Task<NarrationAudio?> Synthesize(string text, CancellationToken cancellationToken = default) =>
+        SynthesizeInVoice(text, voiceId, cancellationToken);
+
+    public async Task<NarrationAudio?> SynthesizeInVoice(string text, string voiceId,
+        CancellationToken cancellationToken = default)
     {
         var prepared = PrepareText(text);
         if (prepared.Length == 0)
             return null;
 
-        if (_cache.TryGetValue(prepared, out var cached))
+        // Keyed by voice too: Blather's "Twenty demerits!" and the narrator's must not share a clip.
+        var cacheKey = $"{voiceId}\0{prepared}";
+        if (_cache.TryGetValue(cacheKey, out var cached))
             return cached;
 
         var apiKey = await ResolveApiKey();
@@ -98,7 +104,7 @@ public partial class ElevenLabsTextToSpeechClient(
                 await response.Content.ReadAsByteArrayAsync(cancellationToken),
                 response.Content.Headers.ContentType?.MediaType ?? "audio/mpeg");
 
-            Remember(prepared, audio);
+            Remember(cacheKey, audio);
             return audio;
         }
         // Everything, not just HTTP failures: the interface promises a silent game, never a 500. A
