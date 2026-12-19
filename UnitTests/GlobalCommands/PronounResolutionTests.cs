@@ -466,4 +466,70 @@ public class PronounResolutionTests : EngineTestsBase
             response.Should().Contain("What item are you referring to");
         }
     }
+
+    /// <summary>
+    /// Issue #612: the AI pronoun resolver treats "that"/"this"/"these"/"those" as pronouns even in
+    /// front of a noun, where they are determiners. It binds them to the last object in context and
+    /// rewrites the command around that object, either deleting the player's noun or putting the object
+    /// in front of it. The engine used to accept the rewrite, so the player's command acted on the wrong
+    /// object.
+    /// </summary>
+    [TestFixture]
+    public class DemonstrativeBeforeANoun : PronounResolutionTests
+    {
+        /// <summary>
+        /// Stands in for the production resolver: rewrites one command the way the real one was seen to,
+        /// and leaves every other turn to the stock test parser.
+        /// </summary>
+        private sealed class ResolverRewritesOneCommand(string command, string rewrite)
+            : TestParser(new ZorkOneGlobalCommandFactory())
+        {
+            public override Task<string?> ResolvePronounsAsync(string input, string? lastInput, string? lastResponse)
+            {
+                return input.Equals(command, StringComparison.OrdinalIgnoreCase)
+                    ? Task.FromResult<string?>(rewrite)
+                    : base.ResolvePronounsAsync(input, lastInput, lastResponse);
+            }
+        }
+
+        [TestCase("take that sword", "take lantern")]
+        [TestCase("take that sword", "take lantern sword")]
+        public async Task ADeterminer_IsNotResolvedToTheLastObject(string input, string resolverRewrite)
+        {
+            var target = GetTarget(new ResolverRewritesOneCommand(input, resolverRewrite));
+            target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
+            await target.GetResponse("examine lantern");
+
+            await target.GetResponse(input);
+
+            target.Context.HasItem<Lantern>().Should().BeFalse("the player asked for the sword, not the lantern");
+            target.Context.LastInput.Should().Be(input);
+        }
+
+        /// <summary>
+        /// Rewrites the guard must keep accepting: no demonstrative at all, a stand-in noun ("that one"),
+        /// a demonstrative that is itself the object ("put that down", "take that"), a determiner phrase
+        /// the rewrite keeps intact, and the resolver's deliberate rephrasings ("put it on" -&gt; "wear").
+        /// </summary>
+        [TestCase("drop it", "drop the lantern")]
+        [TestCase("put it in the case", "put the lantern in the case")]
+        [TestCase("take that one", "take the lantern")]
+        [TestCase("take that thing", "take the lantern")]
+        [TestCase("put that down", "put the lantern down")]
+        [TestCase("take that", "take the lantern")]
+        [TestCase("what is that?", "what is the lantern?")]
+        [TestCase("take that lantern", "take the lantern")]
+        [TestCase("take that lantern", "take lantern")]
+        [TestCase("put it on", "wear the lantern")]
+        public async Task AGenuinePronounRewrite_IsStillAccepted(string input, string resolverRewrite)
+        {
+            var target = GetTarget(new ResolverRewritesOneCommand(input, resolverRewrite));
+            target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
+            await target.GetResponse("examine lantern");
+
+            await target.GetResponse(input);
+
+            target.Context.LastInput.Should().Be(resolverRewrite);
+        }
+    }
 }

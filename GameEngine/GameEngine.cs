@@ -579,7 +579,8 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         {
             var resolved = await _parser.ResolvePronounsAsync(_currentInput!, Context.LastInput, Context.LastResponse);
             if (resolved != null && !resolved.Equals(_currentInput, StringComparison.OrdinalIgnoreCase)
-                && !ResolverConflatedSingularItWithASet(_currentInput!, resolved))
+                && !ResolverConflatedSingularItWithASet(_currentInput!, resolved)
+                && !ResolverReadADeterminerAsAPronoun(_currentInput!, resolved))
             {
                 _currentInput = resolved;
             }
@@ -794,6 +795,86 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // a conjunction the original didn't already have means the resolver named more than one object.
         return Regex.IsMatch(resolved, @"\band\b", RegexOptions.IgnoreCase)
                && !Regex.IsMatch(original, @"\band\b", RegexOptions.IgnoreCase);
+    }
+
+    private static readonly HashSet<string> Demonstratives = ["this", "that", "these", "those"];
+
+    /// <summary>
+    ///     Nouns that only stand in for the referent: "give me that one", "take that thing". Resolving
+    ///     these to the object is exactly the resolver's job, so they never count as a determiner's noun.
+    /// </summary>
+    private static readonly HashSet<string> StandInNouns =
+        ["one", "ones", "thing", "things", "stuff", "item", "items", "object", "objects"];
+
+    /// <summary>
+    ///     Words that can follow a demonstrative used as a PRONOUN ("put that down", "give that to me",
+    ///     "that is mine", "drop that now"). None of them is a noun, so a demonstrative in front of one is
+    ///     not a determiner. Any other word (a noun or adjective) is what a determiner introduces.
+    /// </summary>
+    private static readonly HashSet<string> NotTheNounOfADeterminer =
+    [
+        // Prepositions and particles.
+        "about", "across", "after", "against", "along", "around", "aside", "at", "away", "back", "before",
+        "behind", "below", "beneath", "beside", "between", "by", "down", "for", "from", "in", "inside", "into",
+        "near", "off", "on", "onto", "out", "outside", "over", "through", "to", "toward", "towards", "under",
+        "underneath", "up", "upon", "with", "without",
+        // Conjunctions.
+        "and", "or", "but", "then", "so",
+        // Articles, possessives and the other determiners.
+        "the", "a", "an", "my", "your", "his", "her", "its", "our", "their", "this", "that", "these", "those",
+        "some", "any", "all", "every",
+        // Personal pronouns.
+        "i", "me", "you", "he", "him", "she", "it", "we", "us", "they", "them", "myself", "yourself",
+        // Auxiliaries.
+        "is", "was", "are", "were", "be", "been", "will", "would", "can", "could", "should", "must", "might",
+        "may", "do", "does", "did", "has", "have", "had",
+        // Words that trail a command.
+        "please", "now", "again", "here", "there", "too", "also", "instead", "together", "first", "open", "shut"
+    ];
+
+    /// <summary>
+    ///     True when the AI pronoun resolver read a demonstrative DETERMINER as a pronoun (issue #612).
+    ///     "that"/"this"/"these"/"those" are pronouns only on their own ("take that", "put that down"). In
+    ///     front of a noun ("give me that joke") they belong to that noun. The resolver binds them to the
+    ///     last object in context anyway and rewrites the command around it, deleting the player's noun
+    ///     ("give me diary") or putting the object in front of it ("drop diary act"). Everything downstream
+    ///     sees only the rewrite, so the command acts on an object the player never named.
+    ///     <para>
+    ///     The test is on the determiner's phrase, not on deleted words in general. The resolver is meant to
+    ///     rephrase ("put it on" -&gt; "wear X"), so a rewrite may drop words, but it may not lose or
+    ///     displace the noun a determiner introduces. The phrase is kept when its noun still follows the
+    ///     demonstrative, an article, or the word that came before the demonstrative ("take that lamp" -&gt;
+    ///     "take the lamp" or "take lamp"). When this fires, the rewrite is discarded and the player's own
+    ///     words go on; any "it"/"them" in them is still resolved by <see cref="ItProcessor" />.
+    ///     </para>
+    /// </summary>
+    private static bool ResolverReadADeterminerAsAPronoun(string original, string resolved)
+    {
+        var said = Words(original);
+        var rewrite = Words(resolved);
+
+        for (var i = 0; i < said.Length - 1; i++)
+        {
+            var noun = said[i + 1];
+            if (!Demonstratives.Contains(said[i]) || StandInNouns.Contains(noun) ||
+                NotTheNounOfADeterminer.Contains(noun))
+                continue;
+
+            string?[] mayComeBeforeTheNoun = [said[i], "the", "a", "an", i > 0 ? said[i - 1] : null];
+            var phraseKept = Enumerable.Range(0, rewrite.Length).Any(j =>
+                rewrite[j] == noun && mayComeBeforeTheNoun.Contains(j > 0 ? rewrite[j - 1] : null));
+
+            if (!phraseKept)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Lowercased words, with the punctuation that would weld itself to them ("floyd,") dropped.</summary>
+    private static string[] Words(string text)
+    {
+        return Regex.Matches(text.ToLowerInvariant(), @"[a-z0-9'-]+").Select(m => m.Value).ToArray();
     }
 
     public IContext RestoreGame(string data)
