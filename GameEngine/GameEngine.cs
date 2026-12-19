@@ -56,6 +56,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     private PronounOutcome? _pronounOutcome;
     private readonly Guid _turnCorrelationId = Guid.NewGuid();
     private readonly OpenAITakeAndDropListParser _openAITakeAndDropListParser;
+    private readonly JevTakeDropSelector? _jevTakeDrop;
     private readonly ConversationHandler _conversationHandler;
     private string? _currentInput;
     private TInfocomGame _gameInstance;
@@ -97,7 +98,9 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     /// <param name="logger">Where the engine logs.</param>
     /// <param name="secretsManager">Reads the game's prompts and keys.</param>
     /// <param name="parseConversation">Finds who the player is talking to.</param>
-    /// <param name="jevClient">Jev, for pronoun resolution; null leaves it to the GPT resolver.</param>
+    /// <param name="jevClient">
+    ///     Jev, for pronoun resolution and for choosing what take/drop commands mean; null leaves both to GPT.
+    /// </param>
     [ActivatorUtilitiesConstructor]
     public GameEngine(
         ILogger<GameEngine<TInfocomGame, TContext>> logger,
@@ -108,6 +111,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         _logger = logger;
         _secretsManager = secretsManager;
         _jevPronouns = jevClient is null ? null : new JevPronounResolver(jevClient);
+        _jevTakeDrop = jevClient is null ? null : new JevTakeDropSelector(jevClient);
         parseConversation.Logger = logger;
         _gameInstance = new TInfocomGame();
         Context = new TContext
@@ -131,7 +135,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         GenerationClient.OnGenerate += () => _lastResponseWasGenerated = true;
 
         _openAITakeAndDropListParser = new OpenAITakeAndDropListParser(logger);
-        _itemProcessorFactory = new ItemProcessorFactory(_openAITakeAndDropListParser);
+        _itemProcessorFactory = new ItemProcessorFactory(_openAITakeAndDropListParser, _jevTakeDrop);
         _parser = new IntentParser(_gameInstance.GetGlobalCommandFactory(), _logger);
         _conversationHandler = new ConversationHandler(_logger, parseConversation, GenerationClient,
             _gameInstance.TalkableCharacterTypes);
@@ -1072,10 +1076,10 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
                     GenerationClient
                 ),
 
-            TakeIntent takeIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser).Process(
+            TakeIntent takeIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser, _jevTakeDrop).Process(
                 takeIntent, Context, GenerationClient),
             
-            DropIntent dropIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser).Process(
+            DropIntent dropIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser, _jevTakeDrop).Process(
                 dropIntent, Context, GenerationClient),
             
             SimpleIntent simpleInteraction => await ProcessSimpleIntent(simpleInteraction),

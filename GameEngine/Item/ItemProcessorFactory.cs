@@ -5,7 +5,10 @@ using Model.Item;
 
 namespace GameEngine.Item;
 
-public class ItemProcessorFactory(IAITakeAndAndDropParser aiTakeAndAndDropParser) : IItemProcessorFactory
+/// <param name="aiTakeAndAndDropParser">The GPT take/drop list parser.</param>
+/// <param name="jevTakeDrop">Asked before the GPT parser when given; see <see cref="JevTakeDropSelector" />.</param>
+public class ItemProcessorFactory(IAITakeAndAndDropParser aiTakeAndAndDropParser,
+    JevTakeDropSelector? jevTakeDrop = null) : IItemProcessorFactory
 {
     public List<IVerbProcessor> GetProcessors(object item)
     {
@@ -18,12 +21,12 @@ public class ItemProcessorFactory(IAITakeAndAndDropParser aiTakeAndAndDropParser
         ];
 
         if (item is ICanBeTakenAndDropped)
-            result.Add(new TakeOrDropInteractionProcessor(aiTakeAndAndDropParser));
+            result.Add(new TakeOrDropInteractionProcessor(aiTakeAndAndDropParser, jevTakeDrop));
         else
             result.Add(new CannotBeTakenProcessor());
 
         if (item is ICanBeTakenAndDropped)
-            result.Add(new TakeOrDropInteractionProcessor(aiTakeAndAndDropParser));
+            result.Add(new TakeOrDropInteractionProcessor(aiTakeAndAndDropParser, jevTakeDrop));
 
         if (item is ICanBeRead)
             result.Add(new ReadInteractionProcessor());
