@@ -34,6 +34,11 @@ async function openPreferences(page: Page) {
     await expect(page.locator('[data-testid="preferences-dialog"]')).toBeVisible();
 }
 
+/** The dialog is in tabs; a setting can only be clicked once its tab is showing. */
+async function openTab(page: Page, name: 'Text' | 'Screen') {
+    await page.getByRole('tab', {name, exact: true}).click();
+}
+
 const transcriptStyle = (page: Page, property: string) =>
     page
         .locator(TRANSCRIPT)
@@ -47,7 +52,9 @@ test.describe('Preferences', () => {
     test('the Game menu opens the Preferences dialog', async ({page}) => {
         await closeWelcomeModal(page);
         await openPreferences(page);
+        await openTab(page, 'Text');
 
+        await expect(page.locator('[data-testid="font-size-medium"]')).toBeVisible();
         await expect(page.locator('[data-testid="font-size-medium"]')).toBeChecked();
     });
 
@@ -56,6 +63,7 @@ test.describe('Preferences', () => {
         const before = await transcriptStyle(page, 'font-size');
 
         await openPreferences(page);
+        await openTab(page, 'Text');
         await choose(page, 'transcript-font-size-xlarge');
 
         const after = await transcriptStyle(page, 'font-size');
@@ -66,6 +74,7 @@ test.describe('Preferences', () => {
         await closeWelcomeModal(page);
         await openPreferences(page);
 
+        await openTab(page, 'Text');
         await choose(page, 'transcript-font-storybook');
 
         expect(await transcriptStyle(page, 'font-family')).toContain('Georgia');
@@ -76,6 +85,7 @@ test.describe('Preferences', () => {
         const before = await transcriptStyle(page, 'line-height');
 
         await openPreferences(page);
+        await openTab(page, 'Text');
         await choose(page, 'line-spacing-roomy');
 
         const after = await transcriptStyle(page, 'line-height');
@@ -87,6 +97,7 @@ test.describe('Preferences', () => {
         // test cannot prove, since it never leaves the render.
         await closeWelcomeModal(page);
         await openPreferences(page);
+        await openTab(page, 'Text');
         await choose(page, 'transcript-font-typewriter');
         await page.locator('[data-testid="preferences-done"]').click();
 
@@ -101,6 +112,7 @@ test.describe('Preferences', () => {
         await expect(page.locator('button:has-text("Verbs")')).toBeVisible();
 
         await openPreferences(page);
+        await openTab(page, 'Screen');
         await choose(page, 'pref-verbs');
         await page.locator('[data-testid="preferences-done"]').click();
 
@@ -116,6 +128,7 @@ test.describe('Preferences', () => {
         await closeWelcomeModal(page);
         await openPreferences(page);
 
+        await openTab(page, 'Screen');
         await choose(page, 'pref-compass');
 
         // Sizing a hidden compass does nothing, so the control must not look live.
@@ -130,6 +143,7 @@ test.describe('Preferences', () => {
         await closeWelcomeModal(page);
         await openPreferences(page);
 
+        await openTab(page, 'Screen');
         await choose(page, 'compass-size-large');
         await page.locator('[data-testid="preferences-done"]').click();
 
@@ -146,6 +160,7 @@ test.describe('Preferences', () => {
         await closeWelcomeModal(page);
         await openPreferences(page);
 
+        await openTab(page, 'Screen');
         await choose(page, 'compass-size-xsmall');
         await page.locator('[data-testid="preferences-done"]').click();
 
@@ -159,6 +174,7 @@ test.describe('Preferences', () => {
         await closeWelcomeModal(page);
         await openPreferences(page);
 
+        await openTab(page, 'Screen');
         await choose(page, 'pref-animations');
 
         // Set on <html> rather than an app wrapper so it also covers portalled dialogs.
