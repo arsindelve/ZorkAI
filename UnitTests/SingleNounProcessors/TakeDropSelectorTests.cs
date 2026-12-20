@@ -1,4 +1,5 @@
 using GameEngine;
+using GameEngine.Item;
 using GameEngine.Item.ItemProcessor;
 using Model.AIGeneration;
 using Model.AIParsing;
@@ -71,6 +72,68 @@ public class TakeDropSelectorTests
         await new TakeDropSelector(jev).SelectToTake("take everything", context);
 
         questions.Should().ContainSingle().Which.Should().Contain("glass bottle");
+    }
+
+    [Test]
+    public async Task Should_NotOfferWhatIsInsideAContainerThePlayerHolds_When_Taking()
+    {
+        // "take all" leaves the contents of the player's own sack alone, and so must "take everything but the
+        // bottle": only what is in the room is offered, not the lunch and garlic in the open sack in their hands.
+        var context = InKitchen();
+        var sack = Repository.GetItem<BrownSack>();
+        ((ICanContainItems)context.CurrentLocation).RemoveItem(sack);
+        context.ItemPlacedHere(sack);
+        sack.IsOpen = true;
+
+        var questions = await QuestionsFor("take everything but the bottle", context, drop: false);
+
+        questions.Should().ContainSingle().Which.Should().Contain("glass bottle");
+    }
+
+    [Test]
+    public async Task Should_RefuseAFixedObjectThePlayerNames_When_TheyAskForItAmongOthers()
+    {
+        // "take the rug and the sword": the rug cannot be taken, but the player asked for it, so they hear why
+        // rather than a bare "Taken." for the sword. A fixed object is offered only when the command names it, so
+        // "take everything" still never sweeps it up.
+        var context = new ZorkIContext { CurrentLocation = Repository.GetLocation<LivingRoom>() };
+        var processor = new TakeOrDropInteractionProcessor(_gpt.Object,
+            new TakeDropSelector(SayingYesTo("rug", "sword")));
+
+        var (_, message) = await processor.Process(
+            new TakeIntent { OriginalInput = "take the rug and the sword", Noun = "rug" }, context,
+            Mock.Of<IGenerationClient>());
+
+        context.Items.Should().ContainSingle().Which.Should().BeOfType<Sword>();
+        message.Should().Contain(Repository.GetItem<Rug>().CannotBeTakenDescription);
+        (await QuestionsFor("take everything", context, drop: false)).Should().NotContain(q => q.Contains("rug"));
+    }
+
+    [Test]
+    public async Task Should_NameTheContainerAnItemIsIn_When_TheContainerHasNoName()
+    {
+        var context = InKitchen();
+        var crate = new UnnamedCrate { IsOpen = true };
+        ((ICanContainItems)context.CurrentLocation).ItemPlacedHere(crate);
+        var garlic = Repository.GetItem<Garlic>();
+        (garlic.CurrentLocation as ICanContainItems)?.RemoveItem(garlic);
+        crate.ItemPlacedHere(garlic);
+
+        var questions = await QuestionsFor("take the garlic", context, drop: false);
+
+        questions.Should().ContainSingle(q => q.Contains("garlic")).Which.Should().Contain(", in the crate?");
+    }
+
+    /// <summary>An open crate whose name is empty, so a description has to fall back to its noun.</summary>
+    private class UnnamedCrate : OpenAndCloseContainerBase
+    {
+        public override string[] NounsForMatching => ["crate"];
+
+        public override string Name => "";
+
+        public override void Init()
+        {
+        }
     }
 
     [Test]
@@ -186,6 +249,40 @@ public class TakeDropSelectorTests
 
         questions.Should().NotBeEmpty().And
             .AllSatisfy(q => q.Should().Contain("\"them\" means the brown sack and the bottle"));
+    }
+
+    [TestCase("take everything that is on the table")]
+    [TestCase("take that bottle and the sack")]
+    [TestCase("take those things")]
+    public async Task Should_SayNothingAboutPronouns_When_TheWordIsADeterminerOrStartsAClause(string command)
+    {
+        // The pronoun resolver leaves "that" in "everything that is" or "that bottle" as typed, so these are the
+        // commands that reach the selector with the word still in them. Telling Jev the word means the lamp the
+        // player just dropped would make it pick the lamp.
+        var context = InKitchen();
+        var lamp = Repository.GetItem<Lantern>();
+        ((ICanContainItems)context.CurrentLocation).ItemPlacedHere(lamp);
+        context.RememberAntecedentNoun(lamp.NounsForMatching[0]);
+
+        var questions = await QuestionsFor(command, context, drop: false);
+
+        questions.Should().NotBeEmpty().And.AllSatisfy(q => q.Should().NotContain(" means "));
+    }
+
+    [Test]
+    public async Task Should_TellJevItMeansTheObjectLastHandled_When_AnotherObjectSharesItsNoun()
+    {
+        // The ID card is remembered by its first noun, "card", which the kitchen access card also answers to. "it" is
+        // the ID card, the object whose own name that is, not whichever card comes first.
+        var context = InKitchen();
+        context.ItemPlacedHere(Repository.GetItem<Planetfall.Item.Kalamontee.Admin.KitchenAccessCard>());
+        var idCard = Repository.GetItem<Planetfall.Item.Feinstein.IdCard>();
+        context.ItemPlacedHere(idCard);
+        context.RememberAntecedentNoun(idCard.NounsForMatching[0]);
+
+        var questions = await QuestionsFor("drop it", context);
+
+        questions.Should().NotBeEmpty().And.AllSatisfy(q => q.Should().Contain("\"it\" means the card,"));
     }
 
     [Test]

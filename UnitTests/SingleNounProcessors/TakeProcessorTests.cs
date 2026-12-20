@@ -173,7 +173,7 @@ public class TakeProcessorTests : EngineTestsBase
     }
 
     [Test]
-    public async Task DropThem_ParserAnswersWithTheInventoryListing_DropsBoth()
+    public async Task Should_DropBoth_When_TheParserAnswersWithTheInventoryListing()
     {
         // Issue #626: asked about a bare "drop them", the list parser answers with the inventory listing's own
         // lines, "A brown sack" and "A glass bottle". Neither resolved with the article on, so both items were
@@ -200,7 +200,7 @@ public class TakeProcessorTests : EngineTestsBase
     }
 
     [Test]
-    public async Task TakeThem_ParserAnswersWithTheRoomListing_TakesBoth()
+    public async Task Should_TakeBoth_When_TheParserAnswersWithTheRoomListing()
     {
         // The same, the other way round: the room description's own lines.
         var target = GetTarget();

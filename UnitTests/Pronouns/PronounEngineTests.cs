@@ -100,7 +100,7 @@ public class PronounEngineTests : EngineTestsBase
     }
 
     [Test]
-    public async Task DropThem_AfterTakingTwoThings_DropsBoth()
+    public async Task Should_DropBoth_When_ThePlayerTakesTwoThingsThenSaysDropThem()
     {
         // Issue #626, with the answers Jev gave live: told only about the last turn ("take bottle"), its yes/no
         // questions say "them" is the bottle (0.85) and not the sack (0.03). One singular object can't be "them", so

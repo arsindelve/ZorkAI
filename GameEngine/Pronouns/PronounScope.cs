@@ -49,10 +49,16 @@ public static partial class PronounScope
                     Describe(nouns[0], nouns), false, nouns[0].EndsWith('s') && !nouns[0].EndsWith("ss")));
             }
 
+        // The game remembers each object by its first noun, which another object can also answer to: "card" is the
+        // ID card's first noun and one of the kitchen access card's. The object whose first noun it is comes first.
+        PronounCandidate? Remembered(string noun) =>
+            candidates.FirstOrDefault(c => c.Nouns.Count > 0 && c.Nouns[0] == noun) ??
+            candidates.FirstOrDefault(c => c.Nouns.Contains(noun));
+
         var lastNoun = context.LastNoun?.ToLowerInvariant().Trim();
         var lastActedOn = string.IsNullOrEmpty(lastNoun)
             ? null
-            : (candidates.FirstOrDefault(c => c.Nouns.Contains(lastNoun)) ??
+            : (Remembered(lastNoun) ??
                candidates.FirstOrDefault(c => c.Name.Equals(lastNoun, StringComparison.OrdinalIgnoreCase)))?.Id;
 
         // The last noun the player used can be something no item backs: "examine house", then "enter it". Offered
@@ -68,7 +74,7 @@ public static partial class PronounScope
         // resolver sees only the last turn, so "them" could only ever be the bottle.
         var group = (context.LastNouns ?? [])
             .Select(n => n.ToLowerInvariant().Trim())
-            .Select(n => candidates.FirstOrDefault(c => c.Nouns.Contains(n))?.Id)
+            .Select(n => Remembered(n)?.Id)
             .OfType<string>()
             .Distinct()
             .ToList();

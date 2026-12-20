@@ -203,10 +203,13 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
 
         var chosen = set.Where(p => p.Value >= SetThreshold).Select(p => p.Key).ToList();
 
-        // Issue #626: after "take sack. take bottle", Jev, seeing the last turn, says "them" is the bottle alone.
-        // When every object it picked is part of the run of takes or drops the game just recorded, "them" is that
-        // whole run (as the last-noun substitution had it before this resolver), not the part Jev happened to see.
-        if (group is { Count: >= 2 } && chosen.Count > 0 && chosen.All(group.Contains) &&
+        // Issue #626: after "take sack. take bottle", Jev, seeing the last turn, says "them" is the bottle alone. One
+        // singular object can never be "them", so when it is part of the run of takes or drops the game just
+        // recorded, "them" is that whole run (as the last-noun substitution had it before this resolver). A plural
+        // pick ("take candles. take book. light them": the candles) can be "them" on its own and stands, as does a
+        // set of several.
+        if (group is { Count: >= 2 } && chosen.Count == 1 && group.Contains(chosen[0]) &&
+            !offered.Single(o => o.Id == chosen[0]).Plural &&
             group.All(id => offered.Any(o => o.Id == id)))
             return (SlotResolution.Of(group, $"rule: '{s.Word}' is the run of takes/drops (jev picked " +
                                              $"{string.Join(", ", chosen)})"), true);

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using GameEngine.Pronouns;
 using Model.Interface;
 using Model.Item;
@@ -7,7 +8,7 @@ namespace GameEngine.Item.ItemProcessor;
 
 /// <summary>
 ///     Decides which objects a take or drop command means by asking Jev one yes/no question per object the
-///     player could actually mean: for take, what is in reach and not already held; for drop, what is held.
+///     player could actually mean: for take, what is in the room; for drop, what is held.
 ///     Unlike the GPT list parser, which reads a room description and writes noun phrases back, every answer
 ///     here is a real object in the game, so nothing can name fixed scenery from the prose or an item that
 ///     is not there.
@@ -27,27 +28,33 @@ public sealed class TakeDropSelector(IJevClient jev, string model = TakeDropSele
     public const double SelectAtOrAbove = 0.5;
 
     public Task<string[]?> SelectToTake(string command, IContext context) =>
-        Select(command, "take", TakeCandidates(context), context);
+        Select(command, "take", TakeCandidates(context, command), context);
 
     public Task<string[]?> SelectToDrop(string command, IContext context) =>
         Select(command, "drop", context.Items.ToList(), context);
 
     /// <summary>
-    ///     Everything in reach that could be picked up and is not already in the player's hands: the room, and open
-    ///     containers anywhere. Objects that can never be taken (a window, a table) are not offered: the game would
-    ///     refuse them anyway, and "take all" must not sweep them up. A command that names one still gets its own
-    ///     refusal, because an empty answer makes the caller look the player's noun up directly.
+    ///     What a take command could mean: what is in the room, open containers there included. Not what is inside a
+    ///     container the player carries: "take all" leaves the contents of their own sack alone, so "take everything
+    ///     but the sword" must too. A command that names such a thing ("take the lunch") gets an empty answer, and
+    ///     the caller then looks the player's noun up directly.
+    ///     <para>
+    ///     Objects that can never be taken (a window, a rug) are offered only when the command names them: "take all"
+    ///     must not sweep them up, but "take the rug and the sword" must still say why the rug stays, rather than
+    ///     answer a bare "Taken." for the sword.
+    ///     </para>
     /// </summary>
-    internal static List<IItem> TakeCandidates(IContext context)
+    internal static List<IItem> TakeCandidates(IContext context, string command)
     {
-        var items = new List<IItem>(context.GetAllItemsRecursively ?? []);
-        if (!context.ItIsDarkHere && context.CurrentLocation is ICanContainItems room)
-            items.AddRange(room.GetAllItemsRecursively ?? []);
+        if (context.ItIsDarkHere || context.CurrentLocation is not ICanContainItems room)
+            return [];
 
-        return items
+        var lower = command.ToLowerInvariant();
+        return (room.GetAllItemsRecursively ?? [])
             .Distinct()
-            .Where(item => item is ICanBeTakenAndDropped && !context.Items.Contains(item))
             .Where(item => item.NounsForMatching.Length > 0 && Repository.IsItemAccessible(item, context))
+            .Where(item => item is ICanBeTakenAndDropped || item.NounsForMatching.Any(noun =>
+                Regex.IsMatch(lower, $@"\b{Regex.Escape(noun.ToLowerInvariant())}\b")))
             .ToList();
     }
 
@@ -88,26 +95,36 @@ public sealed class TakeDropSelector(IJevClient jev, string model = TakeDropSele
     ///     and drops the player just made (<see cref="IContext.LastNouns" />), "it" the last object they handled
     ///     (<see cref="IContext.LastNoun" />). Only objects among the candidates are named; when none is, nothing is
     ///     said, rather than tell Jev a pronoun means something it cannot see.
+    ///     <para>
+    ///     Only "it" and "them". "this", "that", "these" and "those" are as often a determiner or the start of a
+    ///     clause ("that bottle", "everything that is on the table"), which the pronoun resolver leaves as typed, so
+    ///     those are the commands that arrive here with the word still in them. Saying it means the lamp the player
+    ///     just dropped would make Jev pick the lamp.
+    ///     </para>
     /// </summary>
     private static string WhatPronounsMean(string command, List<IItem> candidates, IContext context)
     {
         var said = PronounSlots.Find(command).Select(p => p.Word).ToHashSet();
         var meanings = new List<string>();
 
-        foreach (var word in said.Where(PronounSlots.Plural.Contains))
-            if (Named(context.LastNouns) is { Count: > 0 } them)
-                meanings.Add($"\"{word}\" means {Join(them)}");
+        if (said.Contains("them") && Named(context.LastNouns) is { Count: > 0 } them)
+            meanings.Add($"\"them\" means {Join(them)}");
 
-        foreach (var word in said.Where(w => w is "it" or "this" or "that"))
-            if (Named([context.LastNoun]) is { Count: > 0 } it)
-                meanings.Add($"\"{word}\" means {Join(it)}");
+        if (said.Contains("it") && Named([context.LastNoun]) is { Count: > 0 } it)
+            meanings.Add($"\"it\" means {Join(it)}");
 
         return meanings.Count == 0 ? "" : $" In this command, {string.Join(", and ", meanings)}, and nothing else.";
 
+        // The game remembers each object by its first noun, which another object can also answer to: "card" is the
+        // ID card's first noun and one of the kitchen access card's. The object whose first noun it is comes first.
         List<IItem> Named(IEnumerable<string?> nouns) =>
             nouns.Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n!.Trim())
                 .Select(n => candidates.FirstOrDefault(c =>
-                    c.NounsForMatching.Contains(n!.Trim(), StringComparer.OrdinalIgnoreCase)))
+                                 string.Equals(c.NounsForMatching.FirstOrDefault(), n,
+                                     StringComparison.OrdinalIgnoreCase))
+                             ?? candidates.FirstOrDefault(c =>
+                                 c.NounsForMatching.Contains(n, StringComparer.OrdinalIgnoreCase)))
                 .OfType<IItem>()
                 .Distinct()
                 .ToList();
@@ -120,7 +137,9 @@ public sealed class TakeDropSelector(IJevClient jev, string model = TakeDropSele
     }
 
     private static string NameOf(IItem item) =>
-        string.IsNullOrWhiteSpace(item.Name) ? item.NounsForMatching[0].ToLowerInvariant() : item.Name.ToLowerInvariant();
+        string.IsNullOrWhiteSpace(item.Name)
+            ? item.NounsForMatching.FirstOrDefault()?.ToLowerInvariant() ?? ""
+            : item.Name.ToLowerInvariant();
 
     /// <summary>"brass lantern (also called lamp, lantern), in the trophy case".</summary>
     private static string Describe(IItem item, IContext context)
@@ -131,7 +150,7 @@ public sealed class TakeDropSelector(IJevClient jev, string model = TakeDropSele
         var described = others.Count == 0 ? name : $"{name} (also called {string.Join(", ", others)})";
 
         if (item.CurrentLocation is IItem container)
-            return $"{described}, in the {container.Name?.ToLowerInvariant() ?? container.NounsForMatching.FirstOrDefault()}";
+            return $"{described}, in the {NameOf(container)}";
         return described;
     }
 

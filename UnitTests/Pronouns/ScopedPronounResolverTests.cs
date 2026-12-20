@@ -27,7 +27,7 @@ public class ScopedPronounResolverTests
         new ScopedPronounResolver(FakeJev.Answering(choice, confidence, gameThing, sets)).ResolveAsync(query);
 
     [Test]
-    public async Task ThemIsTheWholeRun_When_JevPicksPartOfIt()
+    public async Task Should_MakeThemTheWholeRun_When_JevPicksOneSingularPartOfIt()
     {
         // Issue #626: took the leaflet, then the mailbox (as a stand-in pair); Jev, seeing the last turn, says the
         // mailbox alone.
@@ -39,7 +39,19 @@ public class ScopedPronounResolverTests
     }
 
     [Test]
-    public async Task JevsSetStands_When_ItPicksSomethingOutsideTheRun()
+    public async Task Should_KeepJevsPluralPick_When_ItIsPartOfTheRun()
+    {
+        // "take candles. take leaflet. light them": the candles alone can be "them", so Jev's pick stands. The run
+        // rule is for a single singular pick, which can never be "them" on its own.
+        var query = Query("light them", Candles, Leaflet, Troll) with { LastGroup = ["candles", "leaflet"] };
+
+        var got = await Resolve(query, "candles", 0.9, 0.95, new Dictionary<string, double> { ["candles"] = 0.9 });
+
+        got!.Single().Value.Should().Be("candles");
+    }
+
+    [Test]
+    public async Task Should_KeepJevsSet_When_ItPicksSomethingOutsideTheRun()
     {
         var query = Query("kill them", Leaflet, Mailbox, Troll) with { LastGroup = ["leaflet", "mailbox"] };
 
