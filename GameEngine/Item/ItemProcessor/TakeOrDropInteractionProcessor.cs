@@ -17,7 +17,7 @@ namespace GameEngine.Item.ItemProcessor;
 /// considering various conditions such as whether the item is worn or if it requires special
 /// handling based on the current location.
 /// </summary>
-public class TakeOrDropInteractionProcessor : IVerbProcessor
+public partial class TakeOrDropInteractionProcessor : IVerbProcessor
 {
     private readonly IAITakeAndAndDropParser _itemParser;
     private readonly TakeDropSelector? _selector;
@@ -125,8 +125,8 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
             return null;
 
         var items = (_selector is null ? null : await _selector.SelectToDrop(action.OriginalInput, context))
-                    ?? await _itemParser.GetListOfItemsToDrop(action.OriginalInput,
-                        context.ItemListDescription(string.Empty + Environment.NewLine, null));
+                    ?? WithoutArticles(await _itemParser.GetListOfItemsToDrop(action.OriginalInput,
+                        context.ItemListDescription(string.Empty + Environment.NewLine, null)));
 
         // The parser did not see anything in the inventory that seemed like what we asked for
         if (!items.Any())
@@ -198,8 +198,8 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
             return null;
 
         var items = (_selector is null ? null : await _selector.SelectToTake(action.OriginalInput, context))
-                    ?? await _itemParser.GetListOfItemsToTake(action.OriginalInput,
-                        context.CurrentLocation!.GetDescriptionForGeneration(context));
+                    ?? WithoutArticles(await _itemParser.GetListOfItemsToTake(action.OriginalInput,
+                        context.CurrentLocation!.GetDescriptionForGeneration(context)));
 
         // The parser did not see anything in the room description that seemed like what we asked for
         if (!items.Any())
@@ -259,6 +259,18 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
 
         return new PositiveInteractionResult(await TakeEverythingProcessor.TakeAll(context, itemsWithFeedback, client));
     }
+
+    /// <summary>
+    /// Issue #626: the list parser reads a listing ("A brown sack", "The glass bottle") and sometimes answers with
+    /// those lines as written. No noun lookup matches a name with the article on, so every item came back as "you
+    /// aren't carrying that" and nothing was dropped. The article is not part of any item's name: take it off.
+    /// </summary>
+    private static string[] WithoutArticles(string[] names) =>
+        names.Select(name => ArticleRegex().Replace(name.Trim(), string.Empty)).ToArray();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(a|an|the)\s+",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex ArticleRegex();
 
     /// <summary>
     /// Issue #502: the AI take/drop list-parser only ever sees the room description (take) or the

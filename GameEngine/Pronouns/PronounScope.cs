@@ -64,7 +64,17 @@ public static partial class PronounScope
             candidates.Add(new PronounCandidate(lastActedOn, lastNoun, [lastNoun], lastNoun, false, false));
         }
 
-        return new PronounQuery(command, context.LastInput, context.LastResponse, candidates, lastActedOn);
+        // Issue #626: "take sack. take bottle. drop them". The game records that run of takes; without it the
+        // resolver sees only the last turn, so "them" could only ever be the bottle.
+        var group = (context.LastNouns ?? [])
+            .Select(n => n.ToLowerInvariant().Trim())
+            .Select(n => candidates.FirstOrDefault(c => c.Nouns.Contains(n))?.Id)
+            .OfType<string>()
+            .Distinct()
+            .ToList();
+
+        return new PronounQuery(command, context.LastInput, context.LastResponse, candidates, lastActedOn,
+            group.Count >= 2 ? group : null);
     }
 
     /// <summary>"mailbox", or "brass lantern (also called lamp, lantern)".</summary>

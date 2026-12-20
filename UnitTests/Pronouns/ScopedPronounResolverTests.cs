@@ -27,6 +27,29 @@ public class ScopedPronounResolverTests
         new ScopedPronounResolver(FakeJev.Answering(choice, confidence, gameThing, sets)).ResolveAsync(query);
 
     [Test]
+    public async Task ThemIsTheWholeRun_When_JevPicksPartOfIt()
+    {
+        // Issue #626: took the leaflet, then the mailbox (as a stand-in pair); Jev, seeing the last turn, says the
+        // mailbox alone.
+        var query = Query("drop them", Leaflet, Mailbox, Troll) with { LastGroup = ["leaflet", "mailbox"] };
+
+        var got = await Resolve(query, "mailbox", 0.9, 0.95, new Dictionary<string, double> { ["mailbox"] = 0.85 });
+
+        got!.Single().Value.Should().Be("leaflet+mailbox");
+    }
+
+    [Test]
+    public async Task JevsSetStands_When_ItPicksSomethingOutsideTheRun()
+    {
+        var query = Query("kill them", Leaflet, Mailbox, Troll) with { LastGroup = ["leaflet", "mailbox"] };
+
+        var got = await Resolve(query, "troll", 0.9, 0.95,
+            new Dictionary<string, double> { ["mailbox"] = 0.85, ["troll"] = 0.9 });
+
+        got!.Single().Value.Should().Be("mailbox+troll");
+    }
+
+    [Test]
     public async Task NamesTheObject_When_TheGateAndTheChoiceAgree()
     {
         var got = await Resolve(Query("read it", Leaflet, Mailbox), "leaflet", 0.95, 0.97);

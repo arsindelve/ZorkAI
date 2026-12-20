@@ -166,7 +166,7 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
         if (choice?.Choice is null)
             return SlotResolution.Leave("no answer from Jev");
 
-        var (answer, leaned) = Choose(s, offered, choice.Choice, choice.Confidence ?? 0, set);
+        var (answer, leaned) = Choose(s, offered, choice.Choice, choice.Confidence ?? 0, set, query.LastGroup);
         if (answer.Kind == ResolutionKind.Leave)
             return answer;
 
@@ -190,7 +190,7 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
     /// <summary>The object (or set) the choice names, or why it names none; and whether Jev leaned to an object.</summary>
     private static (SlotResolution Answer, bool Leaned) Choose(FoundPronoun s,
         IReadOnlyList<PronounCandidate> offered, string choice, double confidence,
-        IReadOnlyDictionary<string, double?>? set)
+        IReadOnlyDictionary<string, double?>? set, IReadOnlyList<string>? group)
     {
         var why = $"jev: {choice} {confidence:0.00}";
         var noObject = choice is NotAReference or Unclear;
@@ -202,6 +202,15 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             return (SlotResolution.Of([choice], why), true);
 
         var chosen = set.Where(p => p.Value >= SetThreshold).Select(p => p.Key).ToList();
+
+        // Issue #626: after "take sack. take bottle", Jev, seeing the last turn, says "them" is the bottle alone.
+        // When every object it picked is part of the run of takes or drops the game just recorded, "them" is that
+        // whole run (as the last-noun substitution had it before this resolver), not the part Jev happened to see.
+        if (group is { Count: >= 2 } && chosen.Count > 0 && chosen.All(group.Contains) &&
+            group.All(id => offered.Any(o => o.Id == id)))
+            return (SlotResolution.Of(group, $"rule: '{s.Word}' is the run of takes/drops (jev picked " +
+                                             $"{string.Join(", ", chosen)})"), true);
+
         if (chosen.Count == 0)
             return (SlotResolution.Ask("jev yes/no: no object"), true);
         if (chosen.Count == 1 && !offered.Single(o => o.Id == chosen[0]).Plural)

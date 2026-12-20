@@ -99,6 +99,27 @@ public class PronounEngineTests : EngineTestsBase
         target.Context.HasItem<Lantern>().Should().BeFalse();
     }
 
+    [Test]
+    public async Task DropThem_AfterTakingTwoThings_DropsBoth()
+    {
+        // Issue #626, with the answers Jev gave live: told only about the last turn ("take bottle"), its yes/no
+        // questions say "them" is the bottle (0.85) and not the sack (0.03). One singular object can't be "them", so
+        // the word was left as typed, nothing downstream could resolve it, and nothing was dropped. "them" is the
+        // run of takes the game recorded: the sack and the bottle.
+        var jev = FakeJev.Answering("bottle", 0.9, gameThing: 0.95,
+            sets: new Dictionary<string, double> { ["bottle"] = 0.85, ["sack"] = 0.03 });
+        _parser = new RecordingParser();
+        var target = GetTarget(_parser, jev);
+        target.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
+        await target.GetResponse("take sack");
+        await target.GetResponse("take bottle");
+
+        await target.GetResponse("drop them");
+
+        target.Context.HasItem<BrownSack>().Should().BeFalse();
+        target.Context.HasItem<Bottle>().Should().BeFalse();
+    }
+
     /// <summary>Records what reaches the parser, and counts calls to the GPT pronoun resolver (which declines).</summary>
     private sealed class RecordingParser() : TestParser(new ZorkOneGlobalCommandFactory())
     {

@@ -3,6 +3,8 @@ using GameEngine.Item;
 using GameEngine.Item.ItemProcessor;
 using Model.AIGeneration;
 using Model.Intent;
+using Model.Item;
+using Model.AIParsing;
 using Model.Interaction;
 using Model.Interface;
 using Planetfall.Item.Feinstein;
@@ -168,6 +170,50 @@ public class TakeProcessorTests : EngineTestsBase
         Repository.GetItem<Lantern>().IsOn = true;
         var result = await target.GetResponse("drop rope");
         result.Should().Contain("don't have that");
+    }
+
+    [Test]
+    public async Task DropThem_ParserAnswersWithTheInventoryListing_DropsBoth()
+    {
+        // Issue #626: asked about a bare "drop them", the list parser answers with the inventory listing's own
+        // lines, "A brown sack" and "A glass bottle". Neither resolved with the article on, so both items were
+        // reported as not carried and nothing was dropped.
+        Repository.Reset();
+        var context = new ZorkOne.ZorkIContext { CurrentLocation = Repository.GetLocation<Kitchen>() };
+        var kitchen = (ICanContainItems)context.CurrentLocation;
+        foreach (var item in new IItem[] { Repository.GetItem<BrownSack>(), Repository.GetItem<Bottle>() })
+        {
+            kitchen.RemoveItem(item);
+            context.ItemPlacedHere(item);
+        }
+
+        var parser = new Mock<IAITakeAndAndDropParser>();
+        parser.Setup(p => p.GetListOfItemsToDrop("drop them", It.IsAny<string>()))
+            .ReturnsAsync(["A brown sack", "A glass bottle"]);
+        var generation = new Mock<IGenerationClient>();
+
+        await new TakeOrDropInteractionProcessor(parser.Object).Process(
+            new DropIntent { OriginalInput = "drop them", Noun = "them" }, context, generation.Object);
+
+        context.Items.Should().BeEmpty();
+        kitchen.Items.Should().Contain(Repository.GetItem<BrownSack>()).And.Contain(Repository.GetItem<Bottle>());
+    }
+
+    [Test]
+    public async Task TakeThem_ParserAnswersWithTheRoomListing_TakesBoth()
+    {
+        // The same, the other way round: the room description's own lines.
+        var target = GetTarget();
+        target.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
+        var parser = new Mock<IAITakeAndAndDropParser>();
+        parser.Setup(p => p.GetListOfItemsToTake("take them", It.IsAny<string>()))
+            .ReturnsAsync(["An elongated brown sack", "The glass bottle"]);
+
+        await new TakeOrDropInteractionProcessor(parser.Object).Process(
+            new TakeIntent { OriginalInput = "take them", Noun = "them" }, target.Context,
+            Mock.Of<IGenerationClient>());
+
+        target.Context.Items.Should().Contain(Repository.GetItem<BrownSack>()).And.Contain(Repository.GetItem<Bottle>());
     }
 
     [Test]

@@ -29,12 +29,17 @@ public sealed record PronounCandidate(
 /// <param name="PreviousResponse">The game's reply to that command, if any.</param>
 /// <param name="Candidates">The objects in scope.</param>
 /// <param name="LastActedOn">The id of the candidate the game last handled, if it is one of them.</param>
+/// <param name="LastGroup">
+///     The ids of the run of takes or drops the player just made, when two or more of them are candidates: what the
+///     game means by "them" (issue #626). Null otherwise.
+/// </param>
 public sealed record PronounQuery(
     string Command,
     string? PreviousCommand,
     string? PreviousResponse,
     IReadOnlyList<PronounCandidate> Candidates,
-    string? LastActedOn);
+    string? LastActedOn,
+    IReadOnlyList<string>? LastGroup = null);
 
 public enum ResolutionKind
 {
