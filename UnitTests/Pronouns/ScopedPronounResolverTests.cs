@@ -27,22 +27,57 @@ public class ScopedPronounResolverTests
         new ScopedPronounResolver(FakeJev.Answering(choice, confidence, gameThing, sets)).ResolveAsync(query);
 
     [Test]
-    public async Task Should_MakeThemTheWholeRun_When_JevPicksOneSingularPartOfIt()
+    public async Task Should_MakeThemTheWholeRun_When_JevPicksTheRun()
     {
-        // Issue #626: took the leaflet, then the mailbox (as a stand-in pair); Jev, seeing the last turn, says the
-        // mailbox alone.
+        // Issue #626: took the leaflet, then the mailbox (as a stand-in pair). No one object is "them", so the run
+        // is an option of its own; the yes/no answers, which see only the last turn, don't matter once it is picked.
         var query = Query("drop them", Leaflet, Mailbox, Troll) with { LastGroup = ["leaflet", "mailbox"] };
 
-        var got = await Resolve(query, "mailbox", 0.9, 0.95, new Dictionary<string, double> { ["mailbox"] = 0.85 });
+        var got = await Resolve(query, "things_just_taken_or_dropped", 0.9, 0.95,
+            new Dictionary<string, double> { ["mailbox"] = 0.85, ["troll"] = 0.9 });
 
         got!.Single().Value.Should().Be("leaflet+mailbox");
+    }
+
+    [TestCase("drop them", true, true)]
+    [TestCase("drop it", true, false)]
+    [TestCase("drop them", false, false)]
+    public async Task Should_OfferTheRun_OnlyForAPluralWordAfterOne(string command, bool afterARun, bool offered)
+    {
+        var options = new List<string>();
+        var jev = new FakeJev((_, q) =>
+        {
+            if (q.Criteria is IReadOnlyDictionary<string, string> choices)
+                options.AddRange(choices.Values);
+            return null;
+        });
+        var query = Query(command, Leaflet, Mailbox) with { LastGroup = afterARun ? ["leaflet", "mailbox"] : null };
+
+        await new ScopedPronounResolver(jev).ResolveAsync(query);
+
+        options.Any(o => o.EndsWith("together: leaflet, mailbox")).Should().Be(offered);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Should_TellJevAboutTheRun_OnlyWhenThereIsOne(bool afterARun)
+    {
+        // Offered the run but not told it happened, Jev (live) still chose by the last command alone. With no run the
+        // state must stay exactly what the pronoun corpus was measured with.
+        var jev = FakeJev.Answering("mailbox", 0.9, 0.95);
+        var query = Query("drop them", Leaflet, Mailbox) with { LastGroup = afterARun ? ["leaflet", "mailbox"] : null };
+
+        await new ScopedPronounResolver(jev).ResolveAsync(query);
+
+        jev.States.Should().NotBeEmpty().And.AllSatisfy(s =>
+            s.Contains("\"things_just_taken_or_dropped\":\"leaflet, mailbox\"").Should().Be(afterARun));
     }
 
     [Test]
     public async Task Should_KeepJevsPluralPick_When_ItIsPartOfTheRun()
     {
-        // "take candles. take leaflet. light them": the candles alone can be "them", so Jev's pick stands. The run
-        // rule is for a single singular pick, which can never be "them" on its own.
+        // "take candles. take leaflet. light them": the candles alone can be "them", so Jev may pick them over
+        // the run.
         var query = Query("light them", Candles, Leaflet, Troll) with { LastGroup = ["candles", "leaflet"] };
 
         var got = await Resolve(query, "candles", 0.9, 0.95, new Dictionary<string, double> { ["candles"] = 0.9 });

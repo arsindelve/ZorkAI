@@ -1,5 +1,6 @@
 using GameEngine;
 using GameEngine.Item.ItemProcessor;
+using GameEngine.Pronouns;
 using Model.AIParsing;
 using Model.Interface;
 using Model.Item;
@@ -91,11 +92,174 @@ public class TakeDropSelectorTests
         yield return Drop("drop the paper", typeof(Leaflet));
     }
 
+    /// <summary>
+    ///     An open sack on the table, left out of "take all": its contents are still taken, as in the original, where
+    ///     TAKE looks inside open containers and BUT removes only the object named (gparser.zil, BUT-MERGE).
+    /// </summary>
+    [TestCase("take all but the sack")]
+    [TestCase("take everything except the sack")]
+    public async Task Jev_TakeAllButAnOpenContainer(string command)
+    {
+        var context = InRoom(typeof(Kitchen));
+        Repository.GetItem<BrownSack>().IsOpen = true;
+
+        Grade(command, await JevSelector().SelectToTake(command, context), [typeof(Bottle), typeof(Lunch), typeof(Garlic)]);
+    }
+
+    /// <summary>
+    ///     Issues #502 and #536: naming something that isn't there must choose nothing, never the one thing that is,
+    ///     even when it shares a word ("card"). The game acts on a single choice without checking the noun again.
+    /// </summary>
+    [TestCase("take the medicine", false)]
+    [TestCase("take the lantern", false)]
+    [TestCase("take the glass", false)]
+    [TestCase("take lower card", false)]
+    [TestCase("take the kitchen card", false)]
+    [TestCase("take the blue widget", false)]
+    [TestCase("take the rusty key", false)]
+    [TestCase("take the kitchen access card", false)]
+    [TestCase("drop the lunch", true)]
+    [TestCase("drop lower card", true)]
+    [TestCase("drop the kitchen card", true)]
+    [TestCase("drop the shuttle access card", true)]
+    [TestCase("drop the rope", true)]
+    public async Task Jev_NamingSomethingAbsentChoosesNothing(string command, bool drop)
+    {
+        // Held: the ID card (drop), or the ID card inside the open sack (take). In the room: the sword.
+        var context = InRoom(typeof(LivingRoom));
+        var idCard = Repository.GetItem<Planetfall.Item.Feinstein.IdCard>();
+        var sack = Repository.GetItem<BrownSack>();
+        // Elsewhere in the game.
+        Repository.GetItem<Planetfall.Item.Kalamontee.Admin.LowerElevatorAccessCard>();
+        Repository.GetItem<Planetfall.Item.Kalamontee.Admin.KitchenAccessCard>();
+        Repository.GetItem<Planetfall.Item.Kalamontee.Admin.ShuttleAccessCard>();
+        foreach (var item in (context.CurrentLocation as ICanContainItems)!.Items.Where(i => i is Lantern).ToList())
+            (context.CurrentLocation as ICanContainItems)!.RemoveItem(item);
+        if (drop)
+        {
+            context.ItemPlacedHere(idCard);
+        }
+        else
+        {
+            sack.CurrentLocation?.RemoveItem(sack);
+            sack.IsOpen = true;
+            sack.ItemPlacedHere(idCard);
+            context.ItemPlacedHere(sack);
+        }
+
+        Grade(command, drop
+            ? await JevSelector().SelectToDrop(command, context)
+            : await JevSelector().SelectToTake(command, context), []);
+    }
+
+    /// <summary>With the lower card elsewhere, plain "card" still means the ID card in hand.</summary>
+    [TestCase("drop the card")]
+    [TestCase("drop the id card")]
+    public async Task Jev_DropTheCardThatIsHeld(string command)
+    {
+        var context = InRoom(typeof(LivingRoom));
+        context.ItemPlacedHere(Repository.GetItem<Planetfall.Item.Feinstein.IdCard>());
+        context.ItemPlacedHere(Repository.GetItem<Sword>());
+        Repository.GetItem<Planetfall.Item.Kalamontee.Admin.LowerElevatorAccessCard>();
+
+        Grade(command, await JevSelector().SelectToDrop(command, context), [typeof(Planetfall.Item.Feinstein.IdCard)]);
+    }
+
+    /// <summary>The sack on its own must not bring its contents: they come along inside it.</summary>
+    [Test]
+    public async Task Jev_TakeAnOpenContainer()
+    {
+        var context = InRoom(typeof(Kitchen));
+        Repository.GetItem<BrownSack>().IsOpen = true;
+
+        Grade("take the sack", await JevSelector().SelectToTake("take the sack", context), [typeof(BrownSack)]);
+    }
+
+    /// <summary>The run is over ("examine sack" ended it): "them" is the sack, not everything held.</summary>
+    [Test]
+    public async Task Jev_DropThemAfterTheRunIsOver()
+    {
+        var context = AfterARun(dropped: false, alsoSword: true);
+        context.LastNouns = [];
+        context.LastNoun = "sack";
+        context.LastInput = "examine sack";
+        context.LastResponse = "The brown sack is closed. ";
+
+        Grade("drop them", await JevSelector().SelectToDrop("drop them", context), [typeof(BrownSack)]);
+    }
+
+    /// <summary>
+    ///     Issue #626 in Planetfall, through the pronoun resolver: the ID card in hand, then the upper elevator and
+    ///     kitchen cards taken. "them" is those two, though the ID card is a card as well.
+    /// </summary>
+    [TestCase("drop them")]
+    [TestCase("put them down")]
+    public async Task Jev_ThemIsTheRun_NotAnotherObjectLikeIt(string command)
+    {
+        var context = InRoom(typeof(Planetfall.Location.Kalamontee.StorageWest));
+        context.ItemPlacedHere(Repository.GetItem<Planetfall.Item.Feinstein.IdCard>());
+        foreach (var card in new IItem[]
+                 {
+                     Repository.GetItem<Planetfall.Item.Kalamontee.Admin.UpperElevatorAccessCard>(),
+                     Repository.GetItem<Planetfall.Item.Kalamontee.Admin.KitchenAccessCard>()
+                 })
+        {
+            context.ItemPlacedHere(card);
+            context.RememberAntecedentNoun(card.NounsForMatching[0]);
+        }
+
+        context.LastInput = "take kitchen card";
+        context.LastResponse = "Taken. ";
+
+        var answers = await new ScopedPronounResolver(LiveJev()).ResolveAsync(PronounScope.Build(command, context));
+
+        Assert.That(answers, Is.Not.Null, "no answer: check the key, the model and the logs");
+        Console.WriteLine($"'{command}' -> {answers!.Single().Value} ({answers!.Single().Why})");
+        answers!.Single().Objects.Should().BeEquivalentTo("upper_elevator_access_card", "kitchen_access_card");
+    }
+
+    /// <summary>The same, for the run in the issue itself, and for "it", which is only the last of them.</summary>
+    [TestCase("drop them", "brown_sack", "bottle")]
+    [TestCase("put them down", "brown_sack", "bottle")]
+    [TestCase("drop it", "bottle")]
+    public async Task Jev_PronounAfterTakingTwoThings(string command, params string[] expected)
+    {
+        var query = PronounScope.Build(command, AfterARun(dropped: false, alsoSword: true));
+
+        var answers = await new ScopedPronounResolver(LiveJev()).ResolveAsync(query);
+
+        Assert.That(answers, Is.Not.Null, "no answer: check the key, the model and the logs");
+        Console.WriteLine($"'{command}' -> {answers!.Single().Value} ({answers!.Single().Why})");
+        answers!.Single().Objects.Should().BeEquivalentTo(expected);
+    }
+
+    /// <summary>The run must not swallow a command that fits only part of it: the candles, or ask, never the leaflet.</summary>
+    [Test]
+    public async Task Jev_LightThem_IsNeverTheWholeRun()
+    {
+        var context = InRoom(typeof(Kitchen));
+        foreach (var item in new IItem[] { Repository.GetItem<Candles>(), Repository.GetItem<Leaflet>() })
+        {
+            item.CurrentLocation?.RemoveItem(item);
+            context.ItemPlacedHere(item);
+            context.RememberAntecedentNoun(item.NounsForMatching[0]);
+        }
+
+        context.LastInput = "take leaflet";
+        context.LastResponse = "Taken. ";
+
+        var answers = await new ScopedPronounResolver(LiveJev()).ResolveAsync(PronounScope.Build("light them", context));
+
+        Assert.That(answers, Is.Not.Null, "no answer: check the key, the model and the logs");
+        Console.WriteLine($"'light them' -> {answers!.Single().Value} ({answers!.Single().Why})");
+        answers!.Single().Objects.Should().NotContain("leaflet");
+    }
+
     [TestCaseSource(nameof(TakeCases))]
     public async Task Jev_Take(Type room, string command, Type[] expected)
     {
         var context = InRoom(room);
-        Grade(command, await JevSelector().SelectToTake(command, context), context, take: true, expected);
+        Grade(command, await JevSelector().SelectToTake(command, context), expected);
     }
 
     [TestCaseSource(nameof(TakeCases))]
@@ -110,7 +274,7 @@ public class TakeDropSelectorTests
     public async Task Jev_Drop(string command, Type[] expected)
     {
         var context = Carrying();
-        Grade(command, await JevSelector().SelectToDrop(command, context), context, take: false, expected);
+        Grade(command, await JevSelector().SelectToDrop(command, context), expected);
     }
 
     [TestCaseSource(nameof(DropCases))]
@@ -149,7 +313,7 @@ public class TakeDropSelectorTests
         var context = AfterARun(dropped, alsoSword);
         var selector = JevSelector();
         var names = dropped ? await selector.SelectToTake(command, context) : await selector.SelectToDrop(command, context);
-        Grade(command, names, context, take: dropped, expected);
+        Grade(command, names, expected);
     }
 
     [TestCaseSource(nameof(PronounCases))]
@@ -189,12 +353,20 @@ public class TakeDropSelectorTests
         return context;
     }
 
-    private static void Grade(string command, string[]? names, IContext context, bool take, Type[] expected)
+    /// <summary>Jev's answer is the objects themselves.</summary>
+    private static void Grade(string command, IReadOnlyList<IItem>? chosen, Type[] expected)
     {
-        Assert.That(names, Is.Not.Null, "no answer: check the key, the model and the logs");
-        Console.WriteLine($"'{command}' -> [{string.Join(", ", names!.Select(n => $"'{n}'"))}]");
+        Assert.That(chosen, Is.Not.Null, "no answer: check the key, the model and the logs");
+        Console.WriteLine($"'{command}' -> [{string.Join(", ", chosen!.Select(i => i.GetType().Name))}]");
+        chosen!.Select(i => i.GetType()).Should().BeEquivalentTo(expected);
+    }
 
-        var resolved = names!
+    /// <summary>GPT's answer is names, which the take/drop code looks up.</summary>
+    private static void Grade(string command, string[] names, IContext context, bool take, Type[] expected)
+    {
+        Console.WriteLine($"'{command}' -> [{string.Join(", ", names.Select(n => $"'{n}'"))}]");
+
+        var resolved = names
             .Select(n => take ? Repository.GetItemInScope(n, context) : Repository.GetItemInInventory(n, context))
             .Select(item => item?.GetType())
             .ToList();
@@ -202,15 +374,17 @@ public class TakeDropSelectorTests
         resolved.Should().BeEquivalentTo(expected, "each name must resolve to exactly the intended objects");
     }
 
-    private static TakeDropSelector JevSelector()
+    private static TakeDropSelector JevSelector() =>
+        new(LiveJev(), Environment.GetEnvironmentVariable("JEV_MODEL") ?? TakeDropSelector.Model);
+
+    private static JevClient LiveJev()
     {
         var key = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
         if (string.IsNullOrWhiteSpace(key))
             Assert.Ignore($"{JevApiKey.EnvironmentVariable} is not set");
 
-        return new TakeDropSelector(
-            new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, () => Task.FromResult<string?>(key)),
-            Environment.GetEnvironmentVariable("JEV_MODEL") ?? TakeDropSelector.Model);
+        return new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+            () => Task.FromResult<string?>(key));
     }
 
     private static IAITakeAndAndDropParser Gpt() => new OpenAITakeAndDropListParser(null);

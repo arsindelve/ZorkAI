@@ -12,12 +12,16 @@ internal sealed class FakeJev(Func<string, JevQuestion, JevAnswer?> answer) : IJ
 
     public List<string> Models { get; } = [];
 
+    /// <summary>The state sent with each request, as JSON.</summary>
+    public List<string> States { get; } = [];
+
     public Task<IReadOnlyDictionary<string, JevAnswer>?> AskAsync(string feature, object state,
         IReadOnlyDictionary<string, JevQuestion> questions, string? model = null,
         CancellationToken cancellationToken = default)
     {
         Requests++;
         Models.Add(model ?? "");
+        States.Add(System.Text.Json.JsonSerializer.Serialize(state));
         var answers = questions.ToDictionary(q => q.Key, q => answer(q.Key, q.Value));
         return Task.FromResult<IReadOnlyDictionary<string, JevAnswer>?>(answers.Values.Any(a => a is null)
             ? null

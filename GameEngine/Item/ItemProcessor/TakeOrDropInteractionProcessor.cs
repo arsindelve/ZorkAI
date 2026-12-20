@@ -119,14 +119,61 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
         return (result, result.InteractionMessage);
     }
 
+    /// <summary>
+    /// Takes exactly what the selector chose. These are the objects themselves, each judged on its own against the
+    /// whole command, so none of the second-guessing the list parser's names need applies.
+    /// </summary>
+    private static async Task<InteractionResult> TakeChosen(IContext context, SimpleIntent action,
+        IReadOnlyList<IItem> chosen, IGenerationClient client) => chosen.Count switch
+    {
+        0 => TakeSomethingNotOffered(context, action),
+        1 => TakeIt(context, chosen[0]),
+        _ => new PositiveInteractionResult(await TakeEverythingProcessor.TakeAll(context, WithNames(chosen), client))
+    };
+
+    /// <summary>Drops exactly what the selector chose; see <see cref="TakeChosen"/>.</summary>
+    private static async Task<InteractionResult> DropChosen(IContext context, SimpleIntent action,
+        IReadOnlyList<IItem> chosen, IGenerationClient client) => chosen.Count switch
+    {
+        0 => DropSomethingNotOffered(context, action),
+        1 => DropIt(context, chosen[0]),
+        _ => new PositiveInteractionResult(await DropEverythingProcessor.DropAll(context, WithNames(chosen), client))
+    };
+
+    private static List<(string noun, IItem? item)> WithNames(IReadOnlyList<IItem> items) =>
+        items.Select(item => (item.Name, (IItem?)item)).ToList();
+
+    /// <summary>
+    /// The selector is only asked about what could be taken from the room. A command for one object it wasn't asked
+    /// about still deserves its own answer: the lunch in the sack in hand, "You already have that!", or the dark.
+    /// </summary>
+    private static InteractionResult TakeSomethingNotOffered(IContext context, SimpleIntent action)
+    {
+        if (NounMatch.NamesASingleObject(action.Noun, action.OriginalInput))
+            return TakeIt(context, StrictlyNamedItem(action, noun => Repository.GetItemInScope(noun, context)));
+
+        return context.ItIsDarkHere
+            ? new PositiveInteractionResult("It's too dark to see! ")
+            : new NoNounMatchInteractionResult();
+    }
+
+    /// <summary>The same for drop, where the selector is only asked about what is held: "You don't have that!"</summary>
+    private static InteractionResult DropSomethingNotOffered(IContext context, SimpleIntent action) =>
+        NounMatch.NamesASingleObject(action.Noun, action.OriginalInput)
+            ? DropIt(context, StrictlyNamedItem(action,
+                noun => Repository.GetItemInInventory(noun, context) ?? Repository.GetItem(noun)))
+            : new NoNounMatchInteractionResult();
+
     private async Task<InteractionResult?> GetItemsToDrop(IContext context, SimpleIntent action, IGenerationClient client)
     {
         if (string.IsNullOrEmpty(action.OriginalInput))
             return null;
 
-        var items = (_selector is null ? null : await _selector.SelectToDrop(action.OriginalInput, context))
-                    ?? WithoutArticles(await _itemParser.GetListOfItemsToDrop(action.OriginalInput,
-                        context.ItemListDescription(string.Empty + Environment.NewLine, null)));
+        if (_selector is not null && await _selector.SelectToDrop(action.OriginalInput, context) is { } chosen)
+            return await DropChosen(context, action, chosen, client);
+
+        var items = WithoutArticles(await _itemParser.GetListOfItemsToDrop(action.OriginalInput,
+            context.ItemListDescription(string.Empty + Environment.NewLine, null)));
 
         // The parser did not see anything in the inventory that seemed like what we asked for
         if (!items.Any())
@@ -197,9 +244,11 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
         if (string.IsNullOrEmpty(action.OriginalInput))
             return null;
 
-        var items = (_selector is null ? null : await _selector.SelectToTake(action.OriginalInput, context))
-                    ?? WithoutArticles(await _itemParser.GetListOfItemsToTake(action.OriginalInput,
-                        context.CurrentLocation!.GetDescriptionForGeneration(context)));
+        if (_selector is not null && await _selector.SelectToTake(action.OriginalInput, context) is { } chosen)
+            return await TakeChosen(context, action, chosen, client);
+
+        var items = WithoutArticles(await _itemParser.GetListOfItemsToTake(action.OriginalInput,
+            context.CurrentLocation!.GetDescriptionForGeneration(context)));
 
         // The parser did not see anything in the room description that seemed like what we asked for
         if (!items.Any())

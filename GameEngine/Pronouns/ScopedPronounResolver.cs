@@ -19,7 +19,8 @@ namespace GameEngine.Pronouns;
 ///         </item>
 ///         <item>
 ///             Which object: a choice over the candidates that keeps <c>not_a_reference</c> and <c>unclear</c>.
-///             Plural words then get one yes/no question per candidate, so "them" can be a set.
+///             A plural word is also offered everything the player just took or dropped, as one option, and gets
+///             one yes/no question per candidate, so "them" can be a set.
 ///         </item>
 ///         <item>
 ///             Never guess: an unsure answer asks the player only for "it"/"them" when Jev leaned to an object and
@@ -52,6 +53,9 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
 
     private const string NotAReference = "not_a_reference";
     private const string Unclear = "unclear";
+
+    /// <summary>The option that stands for every object in <see cref="PronounQuery.LastGroup" /> at once.</summary>
+    private const string LastRun = "things_just_taken_or_dropped";
     private const string GameThing = "game_thing";
 
     private const string NotAReferenceDescription =
@@ -97,6 +101,8 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             var s = found[k];
             var marked = PronounSlots.Marked(query.Command, s);
             var options = plans[k].Offered.ToDictionary(o => o.Id, o => o.Description);
+            if (IsLastRunOffered(query, s, plans[k].Offered))
+                options[LastRun] = DescribeLastRun(query);
             options[NotAReference] = NotAReferenceDescription;
             options[Unclear] = UnclearDescription;
             choice[$"s{k}"] = JevQuestion.Choice(
@@ -198,21 +204,12 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             return (SlotResolution.Leave(why), false);
         if (noObject || confidence < ChoiceThreshold)
             return (SlotResolution.Ask(why), !noObject);
+        if (choice == LastRun)
+            return (SlotResolution.Of(group!, why), true);
         if (set is null)
             return (SlotResolution.Of([choice], why), true);
 
         var chosen = set.Where(p => p.Value >= SetThreshold).Select(p => p.Key).ToList();
-
-        // Issue #626: after "take sack. take bottle", Jev, seeing the last turn, says "them" is the bottle alone. One
-        // singular object can never be "them", so when it is part of the run of takes or drops the game just
-        // recorded, "them" is that whole run (as the last-noun substitution had it before this resolver). A plural
-        // pick ("take candles. take book. light them": the candles) can be "them" on its own and stands, as does a
-        // set of several.
-        if (group is { Count: >= 2 } && chosen.Count == 1 && group.Contains(chosen[0]) &&
-            !offered.Single(o => o.Id == chosen[0]).Plural &&
-            group.All(id => offered.Any(o => o.Id == id)))
-            return (SlotResolution.Of(group, $"rule: '{s.Word}' is the run of takes/drops (jev picked " +
-                                             $"{string.Join(", ", chosen)})"), true);
 
         if (chosen.Count == 0)
             return (SlotResolution.Ask("jev yes/no: no object"), true);
@@ -222,13 +219,40 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             true);
     }
 
-    private static Dictionary<string, string?> State(PronounQuery query) => new()
+    /// <summary>
+    ///     Issue #626: after "take sack. take bottle", "them" is both, which no single object among the options can
+    ///     be. So a plural word is also offered the run of takes or drops the game recorded, as one option. Jev can
+    ///     still pick another: after "take candles. take book", "light them" is the candles.
+    /// </summary>
+    private static bool IsLastRunOffered(PronounQuery query, FoundPronoun s, IReadOnlyList<PronounCandidate> offered) =>
+        PronounSlots.Plural.Contains(s.Word) && query.LastGroup is { Count: >= 2 } group &&
+        group.All(id => offered.Any(o => o.Id == id));
+
+    private static string DescribeLastRun(PronounQuery query) =>
+        $"all the things the player has just taken or dropped, together: {LastRunNames(query)}";
+
+    private static string LastRunNames(PronounQuery query) =>
+        string.Join(", ", query.LastGroup!.Select(id => query.Candidates.Single(o => o.Id == id).Name));
+
+    /// <summary>
+    ///     What just happened. The previous command is only the end of a run of takes or drops, so the run is sent too
+    ///     when there is one; every other command sends exactly what the pronoun corpus was measured with.
+    /// </summary>
+    private static Dictionary<string, string?> State(PronounQuery query)
     {
-        ["previous_command"] = string.IsNullOrEmpty(query.PreviousCommand) ? null : query.PreviousCommand,
-        ["game_response"] = string.IsNullOrEmpty(query.PreviousResponse) ? null : query.PreviousResponse,
-        ["command"] = query.Command,
-        ["last_thing_acted_on"] = query.Candidates.FirstOrDefault(o => o.Id == query.LastActedOn)?.Description
-    };
+        var state = new Dictionary<string, string?>
+        {
+            ["previous_command"] = string.IsNullOrEmpty(query.PreviousCommand) ? null : query.PreviousCommand,
+            ["game_response"] = string.IsNullOrEmpty(query.PreviousResponse) ? null : query.PreviousResponse,
+            ["command"] = query.Command,
+            ["last_thing_acted_on"] = query.Candidates.FirstOrDefault(o => o.Id == query.LastActedOn)?.Description
+        };
+
+        if (query.LastGroup is { Count: >= 2 })
+            state["things_just_taken_or_dropped"] = LastRunNames(query);
+
+        return state;
+    }
 
     private async Task<IReadOnlyDictionary<string, JevAnswer>?> Ask(Dictionary<string, JevQuestion> questions,
         object state, CancellationToken cancellationToken) =>
