@@ -20,6 +20,13 @@ public interface ITextToSpeechClient
     Task<NarrationAudio?> Synthesize(string text, CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     As <see cref="Synthesize" />, but in a character's voice rather than the narrator's. The voice id
+    ///     comes from the server's own configuration, never from a caller.
+    /// </summary>
+    Task<NarrationAudio?> SynthesizeInVoice(string text, string voiceId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     ///     A token proving this server produced <paramref name="response" /> in <paramref name="locationName" />,
     ///     or <c>null</c> when narration is unavailable (in which case the client never asks to narrate).
     /// </summary>

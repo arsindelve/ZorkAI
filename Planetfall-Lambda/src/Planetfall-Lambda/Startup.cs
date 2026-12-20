@@ -1,4 +1,5 @@
-﻿using GameEngine;
+﻿using System.Text.RegularExpressions;
+using GameEngine;
 using GameEngine.Hints;
 using GameEngine.Web;
 using Model.Hints;
@@ -34,7 +35,23 @@ public class Startup
         services.AddHostedService<GameEngineInitializer>();
         ServicesHelper.ConfigureCommonServices(services);
         ServicesHelper.ConfigureNarratorVoice(services, NarratorVoiceId);
+        ServicesHelper.ConfigureCharacterVoices(services, CharacterVoiceCast);
     }
+
+    /// <summary>
+    ///     The characters who speak in their own voices. Only Blather and the Ambassador for now: Floyd's
+    ///     lines stay with the narrator until there is a Floyd voice worth hearing - adding him is one
+    ///     entry here. Anyone else in quotes (Veldina, recordings, signs) is always the narrator.
+    /// </summary>
+    public static readonly CharacterVoice[] CharacterVoiceCast =
+    [
+        new("blather", "uAbzYqkMBSR3yqMOgcm1",
+            "Ensign First Class Blather, the pompous, bullying Stellar Patrol officer who hands out demerits.",
+            new Regex(@"\bBlather\b")),
+        new("ambassador", "gGmrA6cpTi4XbO0hbhYx",
+            "The alien ambassador from Blow'k-bibben-Gordo, who speaks through a mechanical translator.",
+            new Regex(@"\bambassador\b", RegexOptions.IgnoreCase))
+    ];
 
     /// <summary>
     ///     The ElevenLabs voice designed for the Planetfall narrator ("Planetfall" in the ElevenLabs

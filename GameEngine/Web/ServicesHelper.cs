@@ -142,6 +142,23 @@ public static class ServicesHelper
     }
 
     /// <summary>
+    ///     Registers character voices for a game whose narrator voice is already configured (see
+    ///     <see cref="ConfigureNarratorVoice" />): the given characters' quoted lines are spoken in their own
+    ///     voices, decided by <see cref="SpeakerClassifier" /> over the shared <see cref="IJevClient" />
+    ///     that <see cref="ConfigureCommonServices" /> registers. Without a TypeSafe key every turn is read by
+    ///     the narrator, as before.
+    /// </summary>
+    public static void ConfigureCharacterVoices(IServiceCollection services, params CharacterVoice[] characters)
+    {
+        services.AddSingleton<ISpeakerClassifier>(sp =>
+            new SpeakerClassifier(sp.GetRequiredService<IJevClient>()));
+
+        services.AddSingleton(sp => new CharacterVoices(characters,
+            sp.GetRequiredService<ISpeakerClassifier>(),
+            sp.GetService<ILogger<CharacterVoices>>()));
+    }
+
+    /// <summary>
     ///     Registers a game's engine, wiring <c>CloudLoggingEnabled</c> from the self-hosted setting.
     ///     <para>
     ///     Each Startup used to register the engine by type — <c>AddScoped&lt;IGameEngine,

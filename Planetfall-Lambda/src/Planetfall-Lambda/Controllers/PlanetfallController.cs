@@ -20,7 +20,9 @@ public class PlanetfallController(
     IHintOracle hintOracle,
     // Optional so a game host without a narrator voice still constructs; every GameResponse is
     // signed through it so the narrate endpoint only ever speaks text this server produced.
-    ITextToSpeechClient? narrator = null
+    ITextToSpeechClient? narrator = null,
+    // Optional for the same reason: Blather's and the Ambassador's quoted lines in their own voices.
+    CharacterVoices? characterVoices = null
 )
     : ControllerBase
 {
@@ -37,7 +39,7 @@ public class PlanetfallController(
     public async Task<IActionResult> Narrate([FromBody] NarrationRequest request,
         [FromServices] ITextToSpeechClient textToSpeech, CancellationToken cancellationToken)
     {
-        var result = await Narration.Speak(textToSpeech, request, cancellationToken);
+        var result = await Narration.Speak(textToSpeech, request, cancellationToken, characterVoices);
         if (!result.Authorized)
             return StatusCode(StatusCodes.Status403Forbidden);
 
