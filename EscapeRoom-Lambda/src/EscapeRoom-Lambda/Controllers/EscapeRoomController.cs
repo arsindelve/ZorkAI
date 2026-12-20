@@ -16,7 +16,7 @@ public class EscapeRoomController(
 )
     : ControllerBase
 {
-    private const string SaveGameTableName = "escaperoom_savegame";
+    private const string SaveGameTableName = EscapeRoomSavedGamesController.TableName;
     private const string SessionTableName = "escaperoom_session";
 
     [HttpPost]
@@ -76,25 +76,8 @@ public class EscapeRoomController(
         return await engine.GenerateSaveGameNarration();
     }
 
-    [HttpGet]
-    [Route("saveGame")]
-    public async Task<List<SavedGame>> GetAllSavedGames([FromQuery] string sessionId)
-    {
-        var results = await savedGameRepository.GetSavedGames(sessionId, SaveGameTableName);
-        return results
-            .OrderByDescending(s => s.SavedOn)
-            .Select(s => new SavedGame(s.Id, s.Name, s.SavedOn))
-            .ToList();
-    }
-
-    [HttpDelete]
-    [Route("saveGame/{id}")]
-    public async Task<IActionResult> DeleteSavedGame(string id, [FromQuery] string sessionId)
-    {
-        await engine.InitializeEngine();
-        await savedGameRepository.DeleteSavedGameAsync(id, sessionId, SaveGameTableName);
-        return Ok();
-    }
+    // Listing and deleting saved games are on EscapeRoomSavedGamesController: they never touch the game
+    // world, and taking this controller's engine would put them behind GameWorldLock with every turn.
 
     [HttpGet]
     public async Task<GameResponse> Index([FromQuery] string sessionId)

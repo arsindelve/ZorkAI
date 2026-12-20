@@ -1,4 +1,7 @@
+using System.Reflection;
 using GameEngine.Web;
+using Microsoft.AspNetCore.Mvc;
+using Model.Interface;
 
 namespace UnitTests.Engine;
 
@@ -15,6 +18,43 @@ namespace UnitTests.Engine;
 public class GameWorldLockTests
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    private static readonly Assembly[] Backends =
+    [
+        typeof(global::Lambda.Startup).Assembly,
+        typeof(global::Planetfall_Lambda.Startup).Assembly,
+        typeof(global::Stationfall_Lambda.Startup).Assembly,
+        typeof(global::EscapeRoom_Lambda.Startup).Assembly
+    ];
+
+    /// <summary>
+    ///     A controller marked <see cref="DoesNotUseTheGameWorldAttribute" /> skips the lock, so it must never
+    ///     build an engine: building one resets the shared world, and MVC builds a controller's dependencies
+    ///     before any action runs. One engine parameter would let every request it serves write the world
+    ///     while another player's turn is using it.
+    /// </summary>
+    [Test]
+    public void Should_NeverLetAControllerThatSkipsTheLockTakeAnEngine()
+    {
+        var skipping = Backends
+            .SelectMany(backend => backend.GetTypes())
+            .Where(type => typeof(ControllerBase).IsAssignableFrom(type)
+                           && type.GetCustomAttribute<DoesNotUseTheGameWorldAttribute>() is not null)
+            .ToList();
+
+        skipping.Should().NotBeEmpty("narration and the saved-game list skip the lock in every backend");
+
+        foreach (var controller in skipping)
+        {
+            var parameters = controller.GetConstructors()
+                .SelectMany(constructor => constructor.GetParameters())
+                .Concat(controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                    .SelectMany(action => action.GetParameters()));
+
+            parameters.Should().NotContain(parameter => typeof(IGameEngine).IsAssignableFrom(parameter.ParameterType),
+                $"{controller.Name} skips the game-world lock, so it must not build an engine");
+        }
+    }
 
     [Test]
     public async Task Should_KeepASecondRequestOut_Until_TheFirstHasFinished()

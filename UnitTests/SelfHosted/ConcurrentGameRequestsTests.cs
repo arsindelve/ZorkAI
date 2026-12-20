@@ -77,11 +77,12 @@ public class ConcurrentGameRequestsTests
     ];
 
     private static readonly Backend Zork = new("Zork", "/ZorkOne", "West Of House", "zork1_session",
-        web => web.UseStartup<ZorkStartup>());
+        web => web.UseStartup<ZorkStartup>(), Narrates: true);
 
     private static readonly Backend Planetfall = new("Planetfall", "/Planetfall", "Deck Nine", "planetfall_session",
         web => web.UseStartup<PlanetfallStartup>(),
-        new GameClock(ProductionEngine<PlanetfallGame, PlanetfallContext>, Repository.GetItem<PlanetfallChronometer>));
+        new GameClock(ProductionEngine<PlanetfallGame, PlanetfallContext>, Repository.GetItem<PlanetfallChronometer>),
+        Narrates: true);
 
     private static readonly Backend Stationfall = new("Stationfall", "/Stationfall", "Deck Twelve", "stationfall_session",
         web => web.UseStartup<StationfallStartup>(),
@@ -134,6 +135,12 @@ public class ConcurrentGameRequestsTests
     private static IEnumerable<Backend> BackendsThatKeepTime()
     {
         return AllBackends().Where(backend => backend.Clock is not null);
+    }
+
+    /// <summary>The games with a narrator voice, and so a <c>narrate</c> endpoint.</summary>
+    private static IEnumerable<Backend> BackendsThatNarrate()
+    {
+        return AllBackends().Where(backend => backend.Narrates);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -246,6 +253,74 @@ public class ConcurrentGameRequestsTests
         }
 
         (await turn.WaitAsync(Patience)).Status.Should().Be(HttpStatusCode.OK);
+    }
+
+    /// <summary>
+    ///     Narrating a response calls the voice provider, which can take seconds (its client allows 15), and
+    ///     never touches the game world. The web client asks for it right after every response, so if it
+    ///     held the world, the player's next turn, and every other player's, would wait for the voice.
+    /// </summary>
+    [TestCaseSource(nameof(BackendsThatNarrate))]
+    public async Task Should_LeaveTheWorldFree_When_ANarrationIsInProgress(Backend backend)
+    {
+        var narrator = new HoldingNarrator();
+        await using var host = await GameHost.Start(backend, _saveDirectory,
+            services => services.AddSingleton<ITextToSpeechClient>(narrator));
+
+        var hold = narrator.HoldWhileSpeaking();
+        var narration = host.Narrate(new NarrationRequest("You are standing in an open field.", null,
+            HoldingNarrator.Token));
+
+        await TheWorldIsFreeWhileHeld(host, hold, narration);
+    }
+
+    /// <summary>
+    ///     Listing a session's saved games reads storage and never touches the game world, so it must not hold
+    ///     the world while it waits on that storage.
+    /// </summary>
+    [TestCaseSource(nameof(AllBackends))]
+    public async Task Should_LeaveTheWorldFree_When_ListingSavedGames(Backend backend)
+    {
+        var savedGames = new HoldingSavedGames();
+        await using var host = await GameHost.Start(backend, _saveDirectory,
+            services => services.AddSingleton<ISavedGameRepository>(savedGames));
+
+        var hold = savedGames.HoldWhileListing();
+        await TheWorldIsFreeWhileHeld(host, hold, host.ListSavedGames("a"));
+    }
+
+    /// <summary>The same, deleting a saved game.</summary>
+    [TestCaseSource(nameof(AllBackends))]
+    public async Task Should_LeaveTheWorldFree_When_DeletingASavedGame(Backend backend)
+    {
+        var savedGames = new HoldingSavedGames();
+        await using var host = await GameHost.Start(backend, _saveDirectory,
+            services => services.AddSingleton<ISavedGameRepository>(savedGames));
+
+        var hold = savedGames.HoldWhileDeleting();
+        await TheWorldIsFreeWhileHeld(host, hold, host.DeleteSavedGame("a", "save-1"));
+    }
+
+    /// <summary>
+    ///     A request held part-way through work that has nothing to do with the game world must not be
+    ///     holding the world, and another player's turn must run to the end meanwhile.
+    /// </summary>
+    private static async Task TheWorldIsFreeWhileHeld(GameHost host, Hold hold, Task<Reply> heldRequest)
+    {
+        await hold.Reached.WaitAsync(Patience);
+        try
+        {
+            GameWorldLock.IsHeld.Should().BeFalse(
+                "a request that never touches the game world must not keep players' turns waiting");
+
+            (await host.Post("player", "look").WaitAsync(Patience)).Status.Should().Be(HttpStatusCode.OK);
+        }
+        finally
+        {
+            hold.Release();
+        }
+
+        (await heldRequest.WaitAsync(Patience)).Status.Should().Be(HttpStatusCode.OK);
     }
 
     /// <summary>
@@ -444,7 +519,8 @@ public class ConcurrentGameRequestsTests
         string StartingRoom,
         string SessionTable,
         Action<IWebHostBuilder> UseStartup,
-        GameClock? Clock = null)
+        GameClock? Clock = null,
+        bool Narrates = false)
     {
         public override string ToString()
         {
@@ -529,6 +605,21 @@ public class ConcurrentGameRequestsTests
         {
             return Send(() => _client.PostAsJsonAsync(_backend.Route,
                 new GameRequest(input, sessionId, NoGeneratedResponses: true)));
+        }
+
+        public Task<Reply> Narrate(NarrationRequest request)
+        {
+            return Send(() => _client.PostAsJsonAsync($"{_backend.Route}/narrate", request));
+        }
+
+        public Task<Reply> ListSavedGames(string sessionId)
+        {
+            return Send(() => _client.GetAsync($"{_backend.Route}/saveGame?sessionId={sessionId}"));
+        }
+
+        public Task<Reply> DeleteSavedGame(string sessionId, string savedGameId)
+        {
+            return Send(() => _client.DeleteAsync($"{_backend.Route}/saveGame/{savedGameId}?sessionId={sessionId}"));
         }
 
         /// <summary>
@@ -631,6 +722,88 @@ public class ConcurrentGameRequestsTests
         {
             var hold = new Hold();
             _holds[sessionId] = hold;
+            return hold;
+        }
+    }
+
+    /// <summary>
+    ///     A narrator voice that signs every response with one token and can hold a narration while it is
+    ///     "speaking", the slow call to the voice provider.
+    /// </summary>
+    private sealed class HoldingNarrator : ITextToSpeechClient
+    {
+        public const string Token = "signed-by-this-server";
+
+        private Hold? _hold;
+
+        public async Task<NarrationAudio?> Synthesize(string text, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref _hold, null) is { } hold)
+                await hold.Wait();
+
+            return new NarrationAudio([1, 2, 3], "audio/mpeg");
+        }
+
+        public Task<string?> CreateNarrationToken(string response, string? locationName)
+        {
+            return Task.FromResult<string?>(Token);
+        }
+
+        public Task<bool> IsNarrationTokenValid(string response, string? locationName, string? token)
+        {
+            return Task.FromResult(token == Token);
+        }
+
+        public Hold HoldWhileSpeaking()
+        {
+            var hold = new Hold();
+            _hold = hold;
+            return hold;
+        }
+    }
+
+    /// <summary>Saved-game storage with no saves in it, able to hold a listing or a deletion.</summary>
+    private sealed class HoldingSavedGames : ISavedGameRepository
+    {
+        private Hold? _deleting;
+        private Hold? _listing;
+
+        public Task<string?> GetSavedGame(string id, string sessionId, string tableName)
+        {
+            return Task.FromResult<string?>(null);
+        }
+
+        public Task<string> SaveGame(string? id, string clientId, string name, string gameData, string tableName)
+        {
+            return Task.FromResult(id ?? "save-1");
+        }
+
+        public async Task<List<(string Id, string Name, DateTime SavedOn)>> GetSavedGames(string sessionId,
+            string tableName)
+        {
+            if (Interlocked.Exchange(ref _listing, null) is { } hold)
+                await hold.Wait();
+
+            return [];
+        }
+
+        public async Task DeleteSavedGameAsync(string id, string sessionId, string tableName)
+        {
+            if (Interlocked.Exchange(ref _deleting, null) is { } hold)
+                await hold.Wait();
+        }
+
+        public Hold HoldWhileListing()
+        {
+            var hold = new Hold();
+            _listing = hold;
+            return hold;
+        }
+
+        public Hold HoldWhileDeleting()
+        {
+            var hold = new Hold();
+            _deleting = hold;
             return hold;
         }
     }

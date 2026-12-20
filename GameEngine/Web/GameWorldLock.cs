@@ -29,6 +29,12 @@ namespace GameEngine.Web;
 ///     the "/" health check never queues behind a slow turn.
 ///     </para>
 ///     <para>
+///     <b>Not for work that never touches the world.</b> Narration (seconds on the voice provider, asked
+///     for after every response) and listing or deleting saved games live on controllers marked
+///     <see cref="DoesNotUseTheGameWorldAttribute" />, which take no engine and skip the lock, so they never
+///     hold up a turn.
+///     </para>
+///     <para>
 ///     <b>Static on purpose.</b> Its scope has to be the scope of what it protects, and the Repository
 ///     belongs to the process, not to a host or a DI container: two hosts in one process (as in the
 ///     tests) share one world, so they must share one lock.
@@ -47,6 +53,9 @@ public static class GameWorldLock
 
     /// <summary>How many callers are waiting for the lock right now. For tests and diagnostics.</summary>
     internal static int Waiting => Volatile.Read(ref _waiting);
+
+    /// <summary>Whether a request is using the world right now. For tests and diagnostics.</summary>
+    internal static bool IsHeld => Gate.CurrentCount == 0;
 
     /// <summary>
     ///     Runs <paramref name="work" /> once no other game request is using the world, and keeps every
