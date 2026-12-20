@@ -9,6 +9,10 @@ command.
 |---|---|---|---|
 | `Corpus/synthetic.json` | 658 | 697 | Constructed cases, one family per known trap. Exact answers (`strict`). |
 | `Corpus/real-zork1.json` | 1,637 | 1,753 | Real turns from production Zork I, from 841 players, labelled by people. |
+| `Corpus/play.json` | 641 | | Whole sessions typed into the real engine: see "Play sessions". |
+
+**"them" is not understood yet.** The game answers "You'll have to specify what you mean by "them"." Every case and
+session that uses the word stays here, and is skipped, until the game can work it out.
 
 ## Tests
 
@@ -28,6 +32,18 @@ TYPESAFE_API_KEY=... dotnet test IntegrationTests --filter "TestCategory=reactio
 The first runs everything (a name filter such as `FullyQualifiedName~PronounCorpusEngineTests` skips the explicit
 fixture). The second runs one family. Every case carries its categories and its source (`real` or `synthetic`)
 as test categories.
+
+### Play sessions
+
+`PronounPlayCorpusTests` (`[Explicit]`, needs `TYPESAFE_API_KEY` and an OpenAI key) types each session of `play.json`
+into the whole engine, with live Jev and the live OpenAI command parser, and checks what the player is left holding and
+what is open, lit or inside something. Only the narrator is a stand-in. `PronounPlayCorpusIntegrityTests` keeps the
+file sound, in CI.
+
+```
+TYPESAFE_API_KEY=... dotnet test IntegrationTests --filter "TestCategory=PronounPlay"
+TYPESAFE_API_KEY=... dotnet test IntegrationTests --filter "TestCategory=PronounPlay&TestCategory=which-one"
+```
 
 ### Grading
 
@@ -83,7 +99,7 @@ case's candidates as the scope.
 - `earlier`: up to two turns before the previous one, for resolvers that look further back.
 - `lastActedOn`: the engine's last-handled object, when there was one.
 - `candidates`: the objects in scope. `animate` marks creatures and people (the only candidates for him/her),
-  `plural` a single object that is plural (candles, boards).
+  `plural` a single object that is plural (candles, boards; not used while "them" is not understood).
 - `slots`: one per pronoun, in command order. `index` counts every word from 0, `start` is the character
   offset, and `word` drops any contraction (`that's` is `that`).
 - `accept`: every right answer. An object id; several ids joined by `+`, sorted, for a set; `LEAVE` when the

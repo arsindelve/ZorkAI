@@ -404,13 +404,13 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
         if (castItem is IAmClothing { BeingWorn: true })
             return new PositiveInteractionResult("You'll have to take it off, first. ");
 
+        // "it" is the last object handled, also in "drop rope and knife" (issue #341).
+        context.LastNoun = castItem.NounsForMatching.FirstOrDefault() ?? context.LastNoun;
+
         if (context.CurrentLocation is IDropSpecialLocation specialLocation)
             return specialLocation.DropSpecial(castItem, context);
 
         context.Drop(castItem);
-        // Record this item as part of the "them" antecedent so a following "drop/take them" spans
-        // a contiguous run of individual takes/drops (issue #248).
-        context.RememberAntecedentNoun(castItem.NounsForMatching.FirstOrDefault(), "drop");
         return new PositiveInteractionResult("Dropped");
     }
 
@@ -452,7 +452,7 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
             return new NoNounMatchInteractionResult();
 
         context.Take(castItem);
-        context.RememberAntecedentNoun(castItem.NounsForMatching.FirstOrDefault(), "take");
+        context.LastNoun = castItem.NounsForMatching.FirstOrDefault() ?? context.LastNoun;
 
         var onTakenText = takeItem.OnBeingTaken(context, container);
         container?.OnItemRemovedFromHere(castItem, context);

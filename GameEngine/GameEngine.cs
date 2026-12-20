@@ -48,7 +48,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     private readonly IIntentParser _parser;
     private readonly ISecretsManager _secretsManager;
 
-    // Issue #612: Jev decides what "it", "them", "him", "that"... stand for. Null without a Jev client, and
+    // Issue #612: Jev decides what "it", "him", "that"... stand for. Null without a Jev client, and
     // then (as when Jev gives no answer) the GPT resolver and ItProcessor work as they always have.
     private readonly ScopedPronounResolver? _scopedPronouns;
 
@@ -594,16 +594,20 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // Resolve pronouns from recent player input and game response (BEFORE ItProcessor), UNLESS a
         // just-completed move left the deterministic engine holding a still-carried antecedent for
         // this pronoun. After a move, LastInput is the movement command ("north") and LastResponse is
-        // the destination room's description, so the AI resolver would re-bind "it"/"them" to a noun
+        // the destination room's description, so the AI resolver would re-bind "it" to a noun
         // in the NEW room and lose the carried-item antecedent that MoveEngine deliberately preserved
         // across the move (issues #248 / #275). In that case we defer to the deterministic ItProcessor
-        // below, which resolves the pronoun from the preserved LastNoun/LastNouns.
+        // below, which resolves the pronoun from the preserved LastNoun.
         // A move that did not go through MoveEngine (a room's own script, e.g. praying at the altar) has
         // not forgotten what was left behind, so do it here for every move (issue #248).
         if (LastCommandChangedRoom(Context))
             ForgetAntecedentsLeftBehind(Context);
 
-        if (!MoveJustClobberedPronounContext(_currentInput!, Context))
+        // The game does not work out what "them" means; it says so below, once it is clear the player is not talking
+        // to someone.
+        var saysThem = PronounSlots.Find(_currentInput!).Any(pronoun => pronoun.Word == "them");
+
+        if (!saysThem && !MoveJustClobberedPronounContext(_currentInput!, Context))
         {
             // Jev first (issue #612). Its decision stands even when it leaves a word as typed: "I knew it" must not
             // become "I knew leaflet" further down.
@@ -714,6 +718,9 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         // 6. ------- Complex parsed commands. These require a parser to break them down into their noun(s) and verb.
 
+        if (saysThem)
+            return PostProcessing(PronounOutcome.Specify("them"));
+
         // if the user referenced an object using "it", let's see if we can handle that. When Jev decided the
         // pronouns, its decision replaces ItProcessor's last-noun substitution: settled means leave the command
         // alone, and an unclear word is asked about (one pronoun) or reported (two or more).
@@ -789,12 +796,12 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
     /// <summary>
     ///     True when the immediately preceding command was a movement and the player's current command
-    ///     uses "it"/"them" with a still-carried antecedent that <see cref="MoveEngine" /> preserved
+    ///     uses "it" with a still-carried antecedent that <see cref="MoveEngine" /> preserved
     ///     across that move (issue #248). When this holds we must NOT run the AI pronoun resolver: right
     ///     after a move its only context is the movement command (LastInput) and the destination room's
     ///     description (LastResponse), so it re-binds the pronoun to a noun in the NEW room and the
     ///     carried-item antecedent is lost (issue #275 — "the invisible gangway"). The deterministic
-    ///     <see cref="ItProcessor" /> downstream resolves the pronoun from LastNoun/LastNouns instead.
+    ///     <see cref="ItProcessor" /> downstream resolves the pronoun from LastNoun instead.
     ///
     ///     The check is deliberately scoped to the post-move case so the AI resolver keeps its value for
     ///     every other turn — semantic rewrites like "put it on" -> "wear X", resolving from response
@@ -812,14 +819,11 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         if (!LastCommandChangedRoom(context) && !DirectionParser.IsDirection(context.LastInput, out _))
             return false;
 
-        // Only "it"/"them" are resolved deterministically from LastNoun/LastNouns; for any other
+        // Only "it" is resolved deterministically from LastNoun; for any other
         // pronoun (him, her, that, ...) the AI resolver is the only thing that can help, so let it run.
         if (Regex.IsMatch(input, @"\bit\b", RegexOptions.IgnoreCase))
             return !string.IsNullOrEmpty(context.LastNoun) &&
                    context.HasMatchingNoun(context.LastNoun).HasItem;
-
-        if (Regex.IsMatch(input, @"\bthem\b", RegexOptions.IgnoreCase))
-            return context.LastNouns.Concat(context.EarlierNouns).Any(noun => context.HasMatchingNoun(noun).HasItem);
 
         return false;
     }
@@ -836,7 +840,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         && context.LastInputLocationKey != LocationKey(context.CurrentLocation);
 
     /// <summary>
-    ///     After a move, "it"/"them" may only point at things the player still carries or can reach here.
+    ///     After a move, "it" may only point at things the player still carries or can reach here.
     ///     MoveEngine does this for the moves it makes; this covers the rest (room scripts, sub-locations).
     /// </summary>
     private static void ForgetAntecedentsLeftBehind(IContext context)
@@ -846,7 +850,6 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         if (!string.IsNullOrEmpty(context.LastNoun) && !StillReachable(context.LastNoun))
             context.LastNoun = "";
-        context.KeepAntecedentNouns(StillReachable);
     }
 
     /// <summary>
@@ -854,8 +857,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     ///     e.g. "drop it" -&gt; "drop rope and knife" (issue #341). This happens after a multi-object
     ///     action like "take all": the resolver's only context is the previous command/response naming
     ///     every object that was handled, so it conflates "it" with the whole set instead of the one
-    ///     object the player actually meant. "them" is the collection pronoun (issue #248) and is not
-    ///     affected - this guard only fires when the ORIGINAL command used singular "it". When it fires,
+    ///     object the player actually meant. When this fires,
     ///     the rewrite is discarded and the deterministic <see cref="ItProcessor" /> downstream resolves
     ///     "it" from the single last-handled antecedent instead.
     /// </summary>

@@ -34,10 +34,8 @@ public class MultiNounEngine : IIntentEngine
         if (context.ItIsDarkHere)
             return (null, "It's too dark to see! ");
 
-        // After a multi-noun interaction, we lose the ability to understand "it". It isn't a
-        // take/drop either, so it also ends any "them" group (issue #248).
+        // After a multi-noun interaction, we lose the ability to understand "it".
         context.LastNoun = "";
-        context.ForgetAntecedentNouns();
 
         var requireDisambiguation = CheckDisambiguation(interaction, context, interaction.MatchNounOne);
         if (requireDisambiguation is not null)

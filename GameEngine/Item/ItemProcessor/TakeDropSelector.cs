@@ -179,19 +179,14 @@ public sealed partial class TakeDropSelector(IJevClient jev, string model = Take
     }
 
     /// <summary>
-    ///     Issue #626: whether each pronoun means this object, said outright. Told only "drop them" and what the player
-    ///     holds, Jev reads "them" as everything held. Said object by object because a name would not do: "it" can be the
-    ///     ID card, whose name "card" the kitchen card next to it also goes by.
+    ///     Whether each pronoun means this object, said outright. Said object by object because a name would not do: "it"
+    ///     can be the ID card, whose name "card" the kitchen card next to it also goes by.
     /// </summary>
     private static string WhatPronounsMean(IItem item, PronounMeanings? pronouns) =>
         string.Concat((pronouns?.Objects ?? new Dictionary<string, IReadOnlyList<IItem>>())
-            .Select(p => $" In this command, \"{p.Key}\" " + (p.Value.Contains(item), p.Value.Count - 1) switch
-            {
-                (false, _) => "does not mean this object.",
-                (true, 0) => "means this object.",
-                (true, 1) => "means this object and 1 other.",
-                (true, var n) => $"means this object and {n} others."
-            }));
+            .Select(p => $" In this command, \"{p.Key}\" " + (p.Value.Contains(item)
+                ? "means this object."
+                : "does not mean this object.")));
 
     /// <summary>
     ///     Issues #502 and #536: told only of the ID card, Jev takes "drop lower card" for it: it cannot know that name

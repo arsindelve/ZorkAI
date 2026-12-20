@@ -1,21 +1,12 @@
-using ChatLambda;
-using CloudWatch;
-using CloudWatch.Model;
 using GameEngine;
-using GameEngine.Item;
-using Model.AIGeneration;
 using Model.AIGeneration.Requests;
-using Model.AIParsing;
 using Model.Interface;
 using Model.Item;
 using Model.Location;
-using Moq;
 using Planetfall;
 using Planetfall.Item.Feinstein;
 using Planetfall.Item.Kalamontee.Admin;
 using Planetfall.Location.Kalamontee;
-using ZorkAI.Jev;
-using ZorkAI.OpenAI;
 using ZorkOne;
 using ZorkOne.Item;
 using Kitchen = ZorkOne.Location.Kitchen;
@@ -39,49 +30,14 @@ public class TakeDropPlayThroughTests
         where TContext : Context<TGame>, new()
         where TRoom : class, ILocation, new()
     {
-        var key = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
-        if (string.IsNullOrWhiteSpace(key))
-            Assert.Ignore($"{JevApiKey.EnvironmentVariable} is not set");
-        var jev = new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, () => Task.FromResult<string?>(key));
-
-        var narrator = new Mock<IGenerationClient>();
-        narrator.Setup(c => c.GenerateNarration(It.IsAny<Request>(), It.IsAny<string>()))
-            .ReturnsAsync((Request request, string _) => $"NARRATOR ({request.GetType().Name})");
-
-        var conversation = new Mock<IParseConversation>();
-        conversation.Setup(c => c.ParseAsync(It.IsAny<string>())).ReturnsAsync((false, string.Empty));
-
-        // Strict: a call to the GPT list parser means Jev did not answer, and the case proved nothing.
-        Repository.Reset();
-        var engine = new GameEngine<TGame, TContext>(
-            new ItemProcessorFactory(Mock.Of<IAITakeAndAndDropParser>(MockBehavior.Strict)),
-            new IntentParser(new OpenAIParser(null), new TGame().GetGlobalCommandFactory()),
-            narrator.Object, Mock.Of<ISecretsManager>(), Mock.Of<ICloudWatchLogger<TurnLog>>(),
-            conversation.Object, jev);
+        var engine = LiveGame.Start<TGame, TContext>();
         engine.Context.CurrentLocation = Repository.GetLocation<TRoom>();
         return engine;
     }
 
-    private static async Task<string> Play(IGameEngine game, params string[] commands)
-    {
-        var response = "";
-        foreach (var command in commands)
-        {
-            response = await game.GetResponse(command) ?? "";
-            Console.WriteLine($"> {command}\n{response.Trim()}\n");
-        }
+    private static Task<string> Play(IGameEngine game, params string[] commands) => LiveGame.Play(game, commands);
 
-        return response;
-    }
-
-    private static void Hold(IContext context, params IItem[] items)
-    {
-        foreach (var item in items)
-        {
-            item.CurrentLocation?.RemoveItem(item);
-            context.ItemPlacedHere(item);
-        }
-    }
+    private static void Hold(IContext context, params IItem[] items) => LiveGame.Put(context, items);
 
     [TestCase(new[] { "take sack", "take bottle", "drop them" }, new[] { typeof(Lantern) })]
     [TestCase(new[] { "take sack", "take bottle", "drop it" }, new[] { typeof(Lantern), typeof(BrownSack) })]

@@ -5,10 +5,10 @@ namespace UnitTests.Pronouns;
 public class PronounOutcomeTests
 {
     private static readonly PronounCandidate Lantern =
-        new("lantern", "lamp", ["lantern", "lamp", "light", "brass lantern"], "lamp", false, false);
+        new("lantern", "lamp", ["lantern", "lamp", "light", "brass lantern"], "lamp", false);
 
     private static readonly PronounCandidate Sword =
-        new("sword", "sword", ["sword", "glamdring", "orcrist", "elvish"], "sword", false, false);
+        new("sword", "sword", ["sword", "glamdring", "orcrist", "elvish"], "sword", false);
 
     private static PronounOutcome Apply(string command, params SlotResolution[] answers) =>
         PronounOutcome.From(new PronounQuery(command, null, null, [Lantern, Sword], null), answers);
@@ -67,6 +67,6 @@ public class PronounOutcomeTests
     {
         var got = Apply("give it to him", SlotResolution.Ask("test"), SlotResolution.Leave("test"));
         got.Handling.Should().Be(PronounHandling.DontKnow);
-        got.DontKnowMessage.Should().Be("I don't know what you mean by \"it\".\n");
+        got.DontKnowMessage.Should().Be("You'll have to specify what you mean by \"it\".\n");
     }
 }

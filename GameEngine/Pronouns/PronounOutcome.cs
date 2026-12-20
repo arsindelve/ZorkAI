@@ -14,7 +14,7 @@ public enum PronounHandling
     /// <summary>The command's only pronoun needs asking about: the existing "What item are you referring to?".</summary>
     AskWhich,
 
-    /// <summary>One of two or more pronouns needs asking about: "I don't know what you mean by 'it'."</summary>
+    /// <summary>The player has to say it another way: one of two or more pronouns is unclear, or means several things.</summary>
     DontKnow
 }
 
@@ -27,7 +27,9 @@ public sealed record PronounOutcome(string Command, PronounHandling Handling, st
     PronounMeanings? Meanings = null)
 {
     /// <summary>The engine's answer for <see cref="PronounHandling.DontKnow" />.</summary>
-    public string DontKnowMessage => $"I don't know what you mean by \"{UnclearWord}\".\n";
+    public string DontKnowMessage => Specify(UnclearWord!);
+
+    public static string Specify(string word) => $"You'll have to specify what you mean by \"{word}\".\n";
 
     /// <summary>
     ///     Applies the resolver's answers to the command. A pronoun is replaced only by the noun the game knows its
@@ -41,7 +43,7 @@ public sealed record PronounOutcome(string Command, PronounHandling Handling, st
 
         var asked = found.Zip(answers).FirstOrDefault(x => x.Second.Kind == ResolutionKind.Ask).First;
         if (asked is not null)
-            return found.Count == 1
+            return found.Count == 1 && asked.Word == "it"
                 ? new PronounOutcome(query.Command, PronounHandling.AskWhich)
                 : new PronounOutcome(query.Command, PronounHandling.DontKnow, asked.Word);
 

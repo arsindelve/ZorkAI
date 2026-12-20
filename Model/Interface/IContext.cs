@@ -65,45 +65,6 @@ public interface IContext : ICanContainItems
     string LastNoun { get; set; }
 
     /// <summary>
-    ///     The set of nouns the player most recently referred to as a group — populated by "take all",
-    ///     "drop all", "take/drop X and Y", or several consecutive individual takes/drops.
-    /// </summary>
-    /// <remarks>
-    ///     This is the antecedent for the plural pronoun "them", which a single <see cref="LastNoun" />
-    ///     string cannot represent. Without it, a command like "take all. drop them" dead-ends because
-    ///     a collection of distinct singular items has no single plural noun to resolve against (issue #248).
-    /// </remarks>
-    List<string> LastNouns { get; set; }
-
-    /// <summary>
-    ///     The run of the other kind before <see cref="LastNouns" />, less what has been handled since: what the player
-    ///     took and still has when they last dropped something, or what they dropped when they last took something.
-    /// </summary>
-    List<string> EarlierNouns { get; set; }
-
-    /// <summary>What the player did to the <see cref="LastNouns" />: "take" or "drop".</summary>
-    string LastNounsAction { get; set; }
-
-    /// <summary>Drops from both runs whatever the player can no longer reach, after they have moved.</summary>
-    void KeepAntecedentNouns(Func<string, bool> stillReachable);
-
-    /// <summary>Ends both runs: the player has done something that is neither a take nor a drop.</summary>
-    void ForgetAntecedentNouns();
-
-    /// <summary>
-    ///     Appends a noun to the <see cref="LastNouns" /> antecedent set (case-insensitive, de-duplicated).
-    ///     Used as individual items are taken/dropped so a following "them" spans the whole run.
-    ///     A different action ("take", "drop"), or the same one on another visit to a room, starts a new set.
-    /// </summary>
-    void RememberAntecedentNoun(string? noun, string action);
-
-    /// <summary>
-    ///     Replaces the <see cref="LastNouns" /> antecedent set wholesale (case-insensitive, de-duplicated),
-    ///     ignoring empties. Used by batch take/drop ("take all", "take X and Y").
-    /// </summary>
-    void RememberAntecedentNouns(IEnumerable<string?> nouns, string action);
-
-    /// <summary>
     ///     Tracks the last player input for pronoun resolution.
     /// </summary>
     /// <remarks>
@@ -350,7 +311,7 @@ public interface IContext : ICanContainItems
     PendingDisambiguation? PendingDisambiguation { get; set; }
 
     /// <summary>
-    ///     The original command awaiting a noun after an "it"/"them" pronoun could not be resolved and the
+    ///     The original command awaiting a noun after an "it" could not be resolved and the
     ///     engine asked "What item are you referring to?" (e.g. <c>"take it"</c>), or null when no such
     ///     clarification is pending. Persisted on the Context for the same reason as
     ///     <see cref="PendingDisambiguation" /> — the "it"-clarification path uses the identical in-memory

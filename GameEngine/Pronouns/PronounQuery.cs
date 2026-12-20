@@ -8,7 +8,6 @@ namespace GameEngine.Pronouns;
 /// <param name="Nouns">Every noun the game accepts for it, lower case.</param>
 /// <param name="Description">How the object is described to the resolver.</param>
 /// <param name="Animate">A creature or person: the only candidates for "him" and "her".</param>
-/// <param name="Plural">One thing that is plural (candles, leaves): a single answer for "them" or "those".</param>
 /// <param name="Item">The object itself; null for scenery and other words no item backs.</param>
 public sealed record PronounCandidate(
     string Id,
@@ -16,7 +15,6 @@ public sealed record PronounCandidate(
     IReadOnlyList<string> Nouns,
     string Description,
     bool Animate,
-    bool Plural,
     IItem? Item = null)
 {
     /// <summary>
@@ -38,14 +36,7 @@ public sealed record PronounQuery(
     string? PreviousCommand,
     string? PreviousResponse,
     IReadOnlyList<PronounCandidate> Candidates,
-    string? LastActedOn)
-{
-    /// <summary>The ids of what the player has just taken and still has (issue #626).</summary>
-    public IReadOnlyList<string> JustTaken { get; init; } = [];
-
-    /// <summary>The ids of what the player has just dropped and not picked up again.</summary>
-    public IReadOnlyList<string> JustDropped { get; init; } = [];
-}
+    string? LastActedOn);
 
 public enum ResolutionKind
 {
@@ -59,17 +50,13 @@ public enum ResolutionKind
     Ask
 }
 
-/// <summary>
-///     The resolver's answer for one pronoun, and why it gave it. A word can be left as typed and still have an object:
-///     "them" for one sack is not worth rewriting, but it does mean the sack.
-/// </summary>
+/// <summary>The resolver's answer for one pronoun, and why it gave it.</summary>
 public sealed record SlotResolution(ResolutionKind Kind, IReadOnlyList<string> Objects, string Why)
 {
     public const string LeaveValue = "LEAVE";
     public const string AskValue = "ASK";
 
-    public static SlotResolution Leave(string why, params string[] objects) =>
-        new(ResolutionKind.Leave, objects, why);
+    public static SlotResolution Leave(string why) => new(ResolutionKind.Leave, [], why);
 
     public static SlotResolution Ask(string why) => new(ResolutionKind.Ask, [], why);
 

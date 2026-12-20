@@ -56,7 +56,7 @@ public class PronounScopeTests : EngineTestsBase
     }
 
     [Test]
-    public void MarksCreaturesAndPluralThings()
+    public void MarksCreatures()
     {
         var target = GetLitTargetAt<TrollRoom>();
         target.Context.Take(Repository.GetItem<Candles>());
@@ -65,7 +65,6 @@ public class PronounScopeTests : EngineTestsBase
 
         candidates.Single(c => c.Id == "troll").Animate.Should().BeTrue();
         candidates.Single(c => c.Id == "troll").Description.Should().Contain("a creature");
-        candidates.Single(c => c.Id == "candles").Plural.Should().BeTrue();
         candidates.Single(c => c.Id == "lantern").Animate.Should().BeFalse();
     }
 
@@ -101,19 +100,17 @@ public class PronounScopeTests : EngineTestsBase
     public void Should_FindTheObjectWhoseOwnNameWasRemembered_When_AnotherObjectSharesTheNoun()
     {
         // The ID card is remembered by its first noun, "card", which the kitchen access card (held first) also
-        // answers to. Both "it" and the run of takes must mean the ID card, not whichever card comes first.
+        // answers to. "It" must mean the ID card, not whichever card comes first.
         var target = GetLitTargetAt<Kitchen>();
         target.Context.ItemPlacedHere(Repository.GetItem<Planetfall.Item.Kalamontee.Admin.KitchenAccessCard>());
         var idCard = Repository.GetItem<Planetfall.Item.Feinstein.IdCard>();
         target.Context.ItemPlacedHere(idCard);
-        target.Context.RememberAntecedentNoun("sack", "take");
-        target.Context.RememberAntecedentNoun(idCard.NounsForMatching[0], "take");
+        target.Context.LastNoun = idCard.NounsForMatching[0];
 
-        var query = PronounScope.Build("drop them", target.Context);
+        var query = PronounScope.Build("drop it", target.Context);
 
         var idCardId = query.Candidates.Single(c => c.Name == "card").Id;
         query.LastActedOn.Should().Be(idCardId);
-        query.JustTaken.Should().Contain(idCardId).And.HaveCount(2);
     }
 
     [Test]

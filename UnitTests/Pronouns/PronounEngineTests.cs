@@ -69,7 +69,7 @@ public class PronounEngineTests : EngineTestsBase
 
         var response = await target.GetResponse("give it to him");
 
-        response.Should().Contain("I don't know what you mean by \"it\".");
+        response.Should().Contain("You'll have to specify what you mean by \"it\".");
         target.Context.PendingClarificationCommand.Should().BeNull();
     }
 
@@ -99,24 +99,53 @@ public class PronounEngineTests : EngineTestsBase
         target.Context.HasItem<Lantern>().Should().BeFalse();
     }
 
-    [Test]
-    public async Task Should_DropBoth_When_ThePlayerTakesTwoThingsThenSaysDropThem()
+    /// <summary>The game does not work out what "them" means. It says so and does nothing.</summary>
+    [TestCase("drop them")]
+    [TestCase("put them down")]
+    [TestCase("drop all of them")]
+    [TestCase("Drop them but not the sword")]
+    [TestCase("put them in the trophy case")]
+    public async Task Should_AskThePlayerToSpecify_When_TheySayThem(string command)
     {
-        // Issue #626: no single object can be "them" here, so "them" was left as typed, nothing downstream could
-        // resolve it, and nothing was dropped. Jev is now also offered the run of takes the game recorded, the sack
-        // and the bottle, and picks it.
-        var jev = FakeJev.Answering("things_just_taken", 0.9, gameThing: 0.95,
-            sets: new Dictionary<string, double> { ["bottle"] = 0.85, ["sack"] = 0.03 });
-        _parser = new RecordingParser();
-        var target = GetTarget(_parser, jev);
-        target.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
-        await target.GetResponse("take sack");
-        await target.GetResponse("take bottle");
+        foreach (var jev in new[] { FakeJev.Answering("sword", 0.95, gameThing: 0.95), new FakeJev((_, _) => null) })
+        {
+            var target = InLivingRoomAfterExaminingTheLamp(jev);
+            target.Context.Take(Repository.GetItem<Lantern>());
+            target.Context.Take(Repository.GetItem<Sword>());
 
-        await target.GetResponse("drop them");
+            var response = await target.GetResponse(command);
 
-        target.Context.HasItem<BrownSack>().Should().BeFalse();
-        target.Context.HasItem<Bottle>().Should().BeFalse();
+            response.Should().Contain("You'll have to specify what you mean by \"them\".");
+            target.Context.Items.Select(i => i.GetType()).Should().BeEquivalentTo([typeof(Lantern), typeof(Sword)]);
+            target.Context.PendingClarificationCommand.Should().BeNull();
+            jev.Requests.Should().Be(0);
+            _parser.GptCalls.Should().Be(0);
+        }
+    }
+
+    /// <summary>"Those" and "these" on their own are "them" by another name.</summary>
+    [TestCase("drop those", "those")]
+    [TestCase("put these down", "these")]
+    public async Task Should_AskThePlayerToSpecify_When_JevSaysTheyMeanThings(string command, string word)
+    {
+        var target = InLivingRoomAfterExaminingTheLamp(FakeJev.Answering("sword", 0.95, gameThing: 0.95));
+        target.Context.Take(Repository.GetItem<Lantern>());
+        target.Context.Take(Repository.GetItem<Sword>());
+
+        var response = await target.GetResponse(command);
+
+        response.Should().Contain($"You'll have to specify what you mean by \"{word}\".");
+        target.Context.Items.Should().HaveCount(2);
+    }
+
+    [Test]
+    public async Task Should_CarryOn_When_ThoseOnlyPointsAtTheNextWord()
+    {
+        var target = InLivingRoomAfterExaminingTheLamp(
+            FakeJev.Answering("not_a_reference", 0.95, gameThing: 0.95));
+
+        (await target.GetResponse("take those swords")).Should().NotContain("You'll have to specify");
+        _parser.Parsed.Should().Contain("take those swords");
     }
 
     /// <summary>Records what reaches the parser, and counts calls to the GPT pronoun resolver (which declines).</summary>

@@ -203,7 +203,6 @@ public class TakeDropSelectorTests
         {
             kitchen.RemoveItem(item);
             context.ItemPlacedHere(item);
-            context.RememberAntecedentNoun(item.NounsForMatching[0], "take");
         }
 
         context.LastInput = "take bottle";
@@ -229,24 +228,6 @@ public class TakeDropSelectorTests
 
     private static PronounMeanings Meaning(string command, string word, params IItem[] items) =>
         new(command, new Dictionary<string, IReadOnlyList<IItem>> { [word] = items });
-
-    [Test]
-    public async Task Should_TellJevWhichObjectsThemMeans_When_TheResolverKnows()
-    {
-        // Issue #626: "take sack. take bottle. drop them" with a lamp in hand. Told only "drop them" and what the
-        // player holds, Jev reads "them" as everything held, and the lamp goes too.
-        var context = HoldingLampAfterTakingSackThenBottle();
-
-        // The command has nouns where the pronouns were; Jev is shown what the player typed.
-        var questions = await QuestionsFor("drop sack and bottle", context, pronouns: Meaning("drop them", "them",
-            Repository.GetItem<BrownSack>(), Repository.GetItem<Bottle>()));
-
-        questions.Should().HaveCount(3);
-        questions.Should().ContainSingle(q => q.Contains("lantern")).Which.Should()
-            .Contain("\"them\" does not mean this object");
-        questions.Where(q => !q.Contains("lantern")).Should()
-            .AllSatisfy(q => q.Should().Contain("\"them\" means this object and 1 other"));
-    }
 
     [Test]
     public async Task Should_TellJevWhichOfTwoCardsItMeans_When_TheyShareANoun()

@@ -30,20 +30,12 @@ internal sealed class FakeJev(Func<string, JevQuestion, JevAnswer?> answer) : IJ
 
     /// <summary>
     ///     The usual fake: the gate says how sure it is the word is a game thing; the choice picks the first option
-    ///     whose key contains <paramref name="choice" /> (or the literal key), at <paramref name="confidence" />; each
-    ///     plural yes/no is looked up in <paramref name="sets" /> by a part of the option key.
+    ///     whose key contains <paramref name="choice" /> (or the literal key), at
+    ///     <paramref name="confidence" />.
     /// </summary>
-    public static FakeJev Answering(string choice, double confidence, double gameThing,
-        Dictionary<string, double>? sets = null) =>
+    public static FakeJev Answering(string choice, double confidence, double gameThing) =>
         new((key, q) =>
         {
-            if (q.Type == "noul")
-            {
-                var id = key.Split("__")[1];
-                var p = sets?.FirstOrDefault(s => id.Contains(s.Key)).Value ?? 0;
-                return new JevAnswer("noul", p, null, null, null, "{}");
-            }
-
             var options = (IReadOnlyDictionary<string, string>)q.Criteria;
             if (options.ContainsKey("game_thing"))
                 return new JevAnswer("choice", null, gameThing >= 0.5 ? "game_thing" : "not_a_thing",

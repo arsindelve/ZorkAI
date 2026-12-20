@@ -35,7 +35,6 @@ public class TakeEverythingProcessor : IGlobalCommand
     public static string TakeAll(IContext context, List<IItem?> items)
     {
         var sb = new StringBuilder();
-        var taken = new List<string?>();
         foreach (var item in items.OfType<IItem>())
         {
             var result = TakeOrDropInteractionProcessor.TakeIt(context, item);
@@ -45,12 +44,8 @@ public class TakeEverythingProcessor : IGlobalCommand
                 continue;
 
             sb.AppendLine($"{item.Name}: {result.InteractionMessage.Trim()}");
-            if (context.Items.Contains(item))
-                taken.Add(item.NounsForMatching.FirstOrDefault());
         }
 
-        // The items just taken become the "them" antecedent, so "take all. drop them" works (issue #248).
-        context.RememberAntecedentNouns(taken, "take");
         return sb.ToString();
     }
 

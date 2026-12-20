@@ -19,11 +19,9 @@ namespace GameEngine.Pronouns;
 ///         </item>
 ///         <item>
 ///             Which object: a choice over the candidates that keeps <c>not_a_reference</c> and <c>unclear</c>.
-///             A plural word is also offered everything the player just took, and everything they just dropped, as
-///             one option each, and gets one yes/no question per candidate, so "them" can be a set.
 ///         </item>
 ///         <item>
-///             Never guess: an unsure answer asks the player only for "it"/"them" when Jev leaned to an object and
+///             Never guess: an unsure answer asks the player only for "it" when Jev leaned to an object and
 ///             the clause names nothing; otherwise the word is left as typed.
 ///         </item>
 ///     </list>
@@ -48,17 +46,8 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
     /// <summary>P(game_thing) the gate needs before any object is named.</summary>
     public const double GateThreshold = 0.8;
 
-    /// <summary>A candidate joins a plural set when its yes/no answer is at least this.</summary>
-    public const double SetThreshold = 0.5;
-
     private const string NotAReference = "not_a_reference";
     private const string Unclear = "unclear";
-
-    /// <summary>The option that stands for every object in <see cref="PronounQuery.JustTaken" /> at once.</summary>
-    private const string JustTaken = "things_just_taken";
-
-    /// <summary>The option that stands for every object in <see cref="PronounQuery.JustDropped" /> at once.</summary>
-    private const string JustDropped = "things_just_dropped";
 
     private const string GameThing = "game_thing";
 
@@ -96,7 +85,6 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
 
         var choice = new Dictionary<string, JevQuestion>();
         var gate = new Dictionary<string, JevQuestion>();
-        var sets = new Dictionary<string, JevQuestion>();
         for (var k = 0; k < found.Count; k++)
         {
             if (plans[k].Rule is not null)
@@ -105,8 +93,6 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             var s = found[k];
             var marked = PronounSlots.Marked(query.Command, s);
             var options = plans[k].Offered.ToDictionary(o => o.Id, o => o.Description);
-            foreach (var (option, run) in RunsOffered(query, s, plans[k].Offered))
-                options[option] = $"all the {option.Replace('_', ' ')} by the player, together: {NamesOf(query, run)}";
             options[NotAReference] = NotAReferenceDescription;
             options[Unclear] = UnclearDescription;
             choice[$"s{k}"] = JevQuestion.Choice(
@@ -117,31 +103,20 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             gate[$"s{k}"] = JevQuestion.Choice(
                 $"The player typed: \"{marked}\". What kind of thing does the bracketed word '{s.Word}' stand for?",
                 GateOptions);
-            if (PronounSlots.Plural.Contains(s.Word))
-                foreach (var o in plans[k].Offered)
-                    sets[$"s{k}__{o.Id}"] = JevQuestion.Noul(
-                        $"The player typed: \"{marked}\". Does the bracketed word '{s.Word}' refer to, or include, " +
-                        $"the {o.Name}?",
-                        $"'{s.Word}' refers to or includes the {o.Name}",
-                        $"'{s.Word}' does not refer to the {o.Name}, or does not refer to anything");
         }
 
         var state = State(query);
         var choiceTask = Ask(choice, state, cancellationToken);
         var gateTask = Ask(gate, state, cancellationToken);
-        var setTask = Ask(sets, state, cancellationToken);
-        await Task.WhenAll(choiceTask, gateTask, setTask);
+        await Task.WhenAll(choiceTask, gateTask);
 
         // Half an answer is no answer: deciding on the choice without the gate would undo the gate.
-        if (choiceTask.Result is not { } choices || gateTask.Result is not { } gates || setTask.Result is not { } yesNo)
+        if (choiceTask.Result is not { } choices || gateTask.Result is not { } gates)
             return null;
 
-        return found.Select((s, k) => plans[k].Rule ?? Decide(query, s, plans[k].Offered,
+        return found.Select((s, k) => plans[k].Rule ?? Decide(query, s,
             choices.GetValueOrDefault($"s{k}"),
-            gates.GetValueOrDefault($"s{k}"),
-            PronounSlots.Plural.Contains(s.Word)
-                ? plans[k].Offered.ToDictionary(o => o.Id, o => yesNo.GetValueOrDefault($"s{k}__{o.Id}")?.Noul)
-                : null)).ToList();
+            gates.GetValueOrDefault($"s{k}"))).ToList();
     }
 
     /// <summary>The candidates Jev is offered for one word, or the rule that settles it without Jev.</summary>
@@ -170,14 +145,14 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             : (null, offered);
     }
 
-    private static SlotResolution Decide(PronounQuery query, FoundPronoun s, IReadOnlyList<PronounCandidate> offered,
-        JevAnswer? choice, JevAnswer? gate, IReadOnlyDictionary<string, double?>? set)
+    private static SlotResolution Decide(PronounQuery query, FoundPronoun s, JevAnswer? choice,
+        JevAnswer? gate)
     {
         if (choice?.Choice is null)
             return SlotResolution.Leave("no answer from Jev");
 
-        var (answer, leaned) = Choose(s, offered, choice.Choice, choice.Confidence ?? 0, set, Runs(query));
-        if (answer.Kind == ResolutionKind.Leave && answer.Objects.Count == 0)
+        var (answer, leaned) = Choose(choice.Choice, choice.Confidence ?? 0);
+        if (answer.Kind == ResolutionKind.Leave)
             return answer;
 
         var gameThing = gate is null
@@ -186,84 +161,40 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
         if (gameThing is null || gameThing < GateThreshold)
             return SlotResolution.Leave($"gate: not a game thing ({gameThing:0.00}); the choice said {answer.Value}");
 
+        // Only Jev can tell "drop those" from "go down those passages"; the first means several things, like "them".
+        if (s.Word is "these" or "those")
+            return SlotResolution.Ask($"{answer.Why}; '{s.Word}' can be several things");
+
         if (answer.Kind == ResolutionKind.Ask)
         {
             var clauseNamesObject =
                 query.Candidates.Any(o => PronounSlots.Names(PronounSlots.ClauseOf(query.Command, s), o));
-            if (s.Word is not ("it" or "them") || clauseNamesObject || !leaned)
+            if (s.Word != "it" || clauseNamesObject || !leaned)
                 return SlotResolution.Leave($"{answer.Why}; not worth asking");
         }
 
         return answer;
     }
 
-    /// <summary>The object (or set) the choice names, or why it names none; and whether Jev leaned to an object.</summary>
-    private static (SlotResolution Answer, bool Leaned) Choose(FoundPronoun s,
-        IReadOnlyList<PronounCandidate> offered, string choice, double confidence,
-        IReadOnlyDictionary<string, double?>? set, IReadOnlyDictionary<string, IReadOnlyList<string>> runs)
+    /// <summary>The object the choice names, or why it names none; and whether Jev leaned to an object.</summary>
+    private static (SlotResolution Answer, bool Leaned) Choose(string choice, double confidence)
     {
         var why = $"jev: {choice} {confidence:0.00}";
         var noObject = choice is NotAReference or Unclear;
         if (choice == NotAReference && confidence >= ChoiceThreshold)
             return (SlotResolution.Leave(why), false);
-        if (noObject || confidence < ChoiceThreshold)
-            return (SlotResolution.Ask(why), !noObject);
-        if (runs.TryGetValue(choice, out var run))
-            return (SlotResolution.Of(run, why), true);
-        if (set is null)
-            return (SlotResolution.Of([choice], why), true);
-
-        var chosen = set.Where(p => p.Value >= SetThreshold).Select(p => p.Key).ToList();
-
-        if (chosen.Count == 0)
-            return (SlotResolution.Ask("jev yes/no: no object"), true);
-        if (chosen.Count == 1 && !offered.Single(o => o.Id == chosen[0]).Plural)
-            return (SlotResolution.Leave($"rule: '{s.Word}' needs a plural ({chosen[0]} is singular)", chosen[0]),
-                true);
-        return (SlotResolution.Of(chosen, "jev yes/no: " + string.Join(", ", chosen.Select(o => $"{o} {set[o]:0.00}"))),
-            true);
+        return noObject || confidence < ChoiceThreshold
+            ? (SlotResolution.Ask(why), !noObject)
+            : (SlotResolution.Of([choice], why), true);
     }
 
-    /// <summary>
-    ///     Issue #626: after "take sack. take bottle", "them" is both, which no single object among the options can
-    ///     be. So a plural word is also offered each run the game recorded, takes and drops, as one option. Jev can
-    ///     still pick another: after "take candles. take book", "light them" is the candles.
-    /// </summary>
-    private static IEnumerable<KeyValuePair<string, IReadOnlyList<string>>> RunsOffered(PronounQuery query,
-        FoundPronoun s, IReadOnlyList<PronounCandidate> offered) =>
-        Runs(query).Where(run => PronounSlots.Plural.Contains(s.Word) && run.Value.Count >= 2 &&
-                                 run.Value.All(id => offered.Any(o => o.Id == id)));
-
-    private static IReadOnlyDictionary<string, IReadOnlyList<string>> Runs(PronounQuery query) =>
-        new Dictionary<string, IReadOnlyList<string>>
-        {
-            [JustTaken] = query.JustTaken,
-            [JustDropped] = query.JustDropped
-        };
-
-    private static string NamesOf(PronounQuery query, IEnumerable<string> ids) =>
-        string.Join(", ", ids.Select(id => query.Candidates.Single(o => o.Id == id).Name));
-
-    /// <summary>
-    ///     What just happened. The previous command is only the end of a run of takes or drops, so the run is sent too
-    ///     when there is one; every other command sends exactly what the pronoun corpus was measured with.
-    /// </summary>
-    private static Dictionary<string, string?> State(PronounQuery query)
+    private static Dictionary<string, string?> State(PronounQuery query) => new()
     {
-        var state = new Dictionary<string, string?>
-        {
-            ["previous_command"] = string.IsNullOrEmpty(query.PreviousCommand) ? null : query.PreviousCommand,
-            ["game_response"] = string.IsNullOrEmpty(query.PreviousResponse) ? null : query.PreviousResponse,
-            ["command"] = query.Command,
-            ["last_thing_acted_on"] = query.Candidates.FirstOrDefault(o => o.Id == query.LastActedOn)?.Description
-        };
-
-        if (query.JustTaken.Count + query.JustDropped.Count >= 2)
-            foreach (var (name, run) in Runs(query).Where(run => run.Value.Count > 0))
-                state[name] = NamesOf(query, run);
-
-        return state;
-    }
+        ["previous_command"] = string.IsNullOrEmpty(query.PreviousCommand) ? null : query.PreviousCommand,
+        ["game_response"] = string.IsNullOrEmpty(query.PreviousResponse) ? null : query.PreviousResponse,
+        ["command"] = query.Command,
+        ["last_thing_acted_on"] = query.Candidates.FirstOrDefault(o => o.Id == query.LastActedOn)?.Description
+    };
 
     private async Task<IReadOnlyDictionary<string, JevAnswer>?> Ask(Dictionary<string, JevQuestion> questions,
         object state, CancellationToken cancellationToken) =>

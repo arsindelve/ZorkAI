@@ -35,7 +35,7 @@ public static partial class PronounScope
             var name = string.IsNullOrWhiteSpace(item.Name) ? nouns[0] : item.Name;
             var description = Describe(name, nouns) + (animate ? ", a creature" : "") + Where(item, context);
             candidates.Add(new PronounCandidate(UniqueId(Id(item.GetType().Name), ids), name, nouns, description,
-                animate, item is IPluralNoun, item));
+                animate, item));
         }
 
         if (lit && context.CurrentLocation is LocationBase location)
@@ -46,19 +46,16 @@ public static partial class PronounScope
                     continue;
 
                 candidates.Add(new PronounCandidate(UniqueId(Id(nouns[0]), ids), nouns[0], nouns,
-                    Describe(nouns[0], nouns), false, nouns[0].EndsWith('s') && !nouns[0].EndsWith("ss")));
+                    Describe(nouns[0], nouns), false));
             }
 
         // The game remembers each object by its first noun, which another object can also answer to: "card" is the
         // ID card's first noun and one of the kitchen access card's. The object whose first noun it is comes first.
-        PronounCandidate? Remembered(string noun) =>
-            candidates.FirstOrDefault(c => c.Nouns.Count > 0 && c.Nouns[0] == noun) ??
-            candidates.FirstOrDefault(c => c.Nouns.Contains(noun));
-
         var lastNoun = context.LastNoun?.ToLowerInvariant().Trim();
         var lastActedOn = string.IsNullOrEmpty(lastNoun)
             ? null
-            : (Remembered(lastNoun) ??
+            : (candidates.FirstOrDefault(c => c.Nouns.Count > 0 && c.Nouns[0] == lastNoun) ??
+               candidates.FirstOrDefault(c => c.Nouns.Contains(lastNoun)) ??
                candidates.FirstOrDefault(c => c.Name.Equals(lastNoun, StringComparison.OrdinalIgnoreCase)))?.Id;
 
         // The last noun the player used can be something no item backs: "examine house", then "enter it". Offered
@@ -67,26 +64,10 @@ public static partial class PronounScope
         if (lastActedOn is null && !string.IsNullOrEmpty(lastNoun))
         {
             lastActedOn = UniqueId(Id(lastNoun), ids);
-            candidates.Add(new PronounCandidate(lastActedOn, lastNoun, [lastNoun], lastNoun, false, false));
+            candidates.Add(new PronounCandidate(lastActedOn, lastNoun, [lastNoun], lastNoun, false));
         }
 
-        // Issue #626: "take sack. take bottle. drop them". The game records the runs of takes and drops; without them the
-        // resolver sees only the last turn, so "them" could only ever be the bottle.
-        var latest = IdsOf(context.LastNouns);
-        var earlier = IdsOf(context.EarlierNouns);
-        var droppedLast = context.LastNounsAction == "drop";
-
-        return new PronounQuery(command, context.LastInput, context.LastResponse, candidates, lastActedOn)
-        {
-            JustTaken = droppedLast ? earlier : latest,
-            JustDropped = droppedLast ? latest : earlier
-        };
-
-        List<string> IdsOf(List<string>? nouns) => (nouns ?? [])
-            .Select(n => Remembered(n.ToLowerInvariant().Trim())?.Id)
-            .OfType<string>()
-            .Distinct()
-            .ToList();
+        return new PronounQuery(command, context.LastInput, context.LastResponse, candidates, lastActedOn);
     }
 
     /// <summary>"mailbox", or "brass lantern (also called lamp, lantern)".</summary>

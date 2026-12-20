@@ -137,9 +137,8 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   answer. No answer falls back to the GPT `OpenAITakeAndDropListParser`. Rerun `IntegrationTests/TakeDropSelectorTests`
   (both models on the same game state) and `TakeDropPlayThroughTests` (the whole engine, live command parser included)
   before changing it or its model.
-- **"them"**: the game records what was just taken and what was just dropped as two runs (`IContext.LastNouns` and
-  `EarlierNouns`). Taking or dropping in another room, or on another visit, starts that run again; walking alone
-  doesn't. Jev is offered each run as one option. Test "them" across rooms, not only in one.
+- **"them"**: not understood, on purpose: the game answers "You'll have to specify what you mean by "them"." So
+  are "these" and "those", when Jev says they stand for things. The sessions that use them wait, skipped, in the unit tests and in `IntegrationTests/Pronouns`.
 - **Replies to "which one do you mean?"**: `GameEngine/IntentEngine/WhichOneReply` asks which one the reply names and
   whether it is really a new command ("examine the brass lantern" must not drop it). With no answer,
   `DisambiguationProcessor` matches words, and a reply with a different verb is a new command, as in the original.

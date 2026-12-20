@@ -385,7 +385,6 @@ public class PlanetfallContext : Context<PlanetfallGame>, ITimeBasedContext, IGo
         // must not follow the player uphill, while carried objects remain valid after the move.
         if (!HasMatchingNoun(LastNoun).HasItem)
             LastNoun = "";
-        KeepAntecedentNouns(noun => HasMatchingNoun(noun).HasItem);
 
         // Move them the way the game moves anyone, so the destination's entry hooks run and they can
         // see where they've been put. AfterEnterLocation is the one part we can't run - it's async and
