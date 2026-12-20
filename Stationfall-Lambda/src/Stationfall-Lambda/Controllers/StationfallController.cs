@@ -16,7 +16,7 @@ public class StationfallController(
 )
     : ControllerBase
 {
-    private const string SaveGameTableName = "stationfall_savegame";
+    private const string SaveGameTableName = StationfallSavedGamesController.TableName;
 
     // Must match StationfallGame.SessionTableName — the engine and this controller both name the table.
     private const string SessionTableName = "stationfall_session";
@@ -82,25 +82,8 @@ public class StationfallController(
         return await engine.GenerateSaveGameNarration();
     }
 
-    [HttpGet]
-    [Route("saveGame")]
-    public async Task<List<SavedGame>> GetAllSavedGames([FromQuery] string sessionId)
-    {
-        var results = await savedGameRepository.GetSavedGames(sessionId, SaveGameTableName);
-        return results
-            .OrderByDescending(s => s.SavedOn)
-            .Select(s => new SavedGame(s.Id, s.Name, s.SavedOn))
-            .ToList();
-    }
-
-    [HttpDelete]
-    [Route("saveGame/{id}")]
-    public async Task<IActionResult> DeleteSavedGame(string id, [FromQuery] string sessionId)
-    {
-        await engine.InitializeEngine();
-        await savedGameRepository.DeleteSavedGameAsync(id, sessionId, SaveGameTableName);
-        return Ok();
-    }
+    // Listing and deleting saved games are on StationfallSavedGamesController: they never touch the game
+    // world, and taking this controller's engine would put them behind GameWorldLock with every turn.
 
     [HttpGet]
     public async Task<GameResponse> Index([FromQuery] string sessionId)

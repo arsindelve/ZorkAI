@@ -322,22 +322,23 @@ public class ZorkOneControllerTests
         }
     }
 
+    /// <summary>
+    ///     Listing and deleting saves live on <see cref="ZorkOneSavedGamesController" />, which takes no engine
+    ///     so they never wait behind a turn for the game world.
+    /// </summary>
     [TestFixture]
     public class GetAllSavedGamesMethod : ZorkOneControllerTests
     {
+        private ZorkOneSavedGamesController SavedGames => new(_mockSavedGameRepository.Object);
+
         [Test]
-        public async Task Should_InitializeEngine_When_Called()
+        public async Task Should_DeleteFromZorksSaveTable_When_DeletingASave()
         {
-            // Arrange
-            var sessionId = "test-session";
-            _mockSavedGameRepository.Setup(r => r.GetSavedGames(sessionId, "zork1_savegame"))
-                .ReturnsAsync(new List<(string Id, string Name, DateTime SavedOn)>());
+            var result = await SavedGames.DeleteSavedGame("save1", "test-session");
 
-            // Act
-            await _controller.GetAllSavedGames(sessionId);
-
-            // Assert
-            _mockEngine.Verify(e => e.InitializeEngine(), Times.Once);
+            result.Should().BeOfType<OkResult>();
+            _mockSavedGameRepository.Verify(r => r.DeleteSavedGameAsync("save1", "test-session", "zork1_savegame"),
+                Times.Once);
         }
 
         [Test]
@@ -354,7 +355,7 @@ public class ZorkOneControllerTests
                 .ReturnsAsync(savedGames);
 
             // Act
-            var result = await _controller.GetAllSavedGames(sessionId);
+            var result = await SavedGames.GetAllSavedGames(sessionId);
 
             // Assert
             result.Should().HaveCount(2);
@@ -445,9 +446,15 @@ public class ZorkOneControllerTests
         }
     }
 
+    /// <summary>
+    ///     Narration lives on <see cref="ZorkOneNarrationController" />, which takes no engine at all, so it
+    ///     cannot touch the game or wait behind a turn for the world (GameWorldLockTests holds it to that).
+    /// </summary>
     [TestFixture]
     public class NarrateMethod : ZorkOneControllerTests
     {
+        private readonly ZorkOneNarrationController _narration = new();
+
         private static Mock<ITextToSpeechClient> Narrator(NarrationAudio? audio)
         {
             var tts = new Mock<ITextToSpeechClient>();
@@ -462,7 +469,7 @@ public class ZorkOneControllerTests
         {
             var tts = Narrator(new NarrationAudio([1, 2, 3], "audio/mpeg"));
 
-            var result = await _controller.Narrate(new NarrationRequest("You are in a room.", null, "good"),
+            var result = await _narration.Narrate(new NarrationRequest("You are in a room.", null, "good"),
                 tts.Object, CancellationToken.None);
 
             var ok = result.Should().BeOfType<OkObjectResult>().Subject;
@@ -476,7 +483,7 @@ public class ZorkOneControllerTests
         {
             var tts = Narrator(null);
 
-            var result = await _controller.Narrate(new NarrationRequest("Taken.", null, "good"), tts.Object,
+            var result = await _narration.Narrate(new NarrationRequest("Taken.", null, "good"), tts.Object,
                 CancellationToken.None);
 
             result.Should().BeOfType<NoContentResult>();
@@ -487,23 +494,11 @@ public class ZorkOneControllerTests
         {
             var tts = Narrator(new NarrationAudio([1], "audio/mpeg"));
 
-            var result = await _controller.Narrate(new NarrationRequest("Anything at all.", null, "forged"),
+            var result = await _narration.Narrate(new NarrationRequest("Anything at all.", null, "forged"),
                 tts.Object, CancellationToken.None);
 
             result.Should().BeOfType<StatusCodeResult>().Which.StatusCode.Should().Be(403);
             tts.Verify(t => t.Synthesize(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        }
-
-        [Test]
-        public async Task Should_NotTouchTheEngine_When_Narrating()
-        {
-            var tts = Narrator(new NarrationAudio([1], "audio/mpeg"));
-
-            await _controller.Narrate(new NarrationRequest("Taken.", null, "good"), tts.Object,
-                CancellationToken.None);
-
-            _mockEngine.Verify(e => e.InitializeEngine(), Times.Never);
-            _mockSessionRepository.VerifyNoOtherCalls();
         }
     }
 

@@ -146,7 +146,6 @@ The solution is organized into logical groups:
 - **Web clients**: React/TypeScript SPAs for browser gameplay
   - `zorkweb.client/` - Zork One web interface
   - `planetfallweb.client/` - Planetfall web interface
-  - `ZorkWeb.Server/` - ASP.NET Core server for web clients
 
 ## Technical Highlights
 
@@ -374,6 +373,18 @@ This Lambda integration demonstrates how the core game engine's excellent archit
   door's `CurrentLocation` becomes the pod). Scope checks (`Repository.GetItemInScope`) then reject the
   object in the *earlier* room. Watch `Init()` order when wiring a shared door/object across rooms; if a
   force verb on such an object yields a blank line, this scope rejection is the usual cause.
+- **One world per process — web hosts serialize game requests**: `Repository` is static, so every engine in
+  a process shares one world. AWS Lambda sends an instance one request at a time; a Kestrel host (the
+  docker-compose backends, `dotnet run`) does not, so every backend Startup takes
+  `GameEngine/Web/GameWorldLock` around each controller request (middleware between `UseRouting` and
+  `UseEndpoints`), from building the engine to writing the response. Work that never touches the world
+  (narration, listing/deleting saved games) lives on separate controllers marked `[DoesNotUseTheGameWorld]`,
+  which skip the lock and must never take an `IGameEngine` (`GameWorldLockTests` checks), so a slow voice
+  call cannot hold up a turn. A new game backend must do the same,
+  and anything else that builds an engine or touches the Repository in a host (e.g.
+  `GameEngineInitializer`) must run inside `GameWorldLock.RunExclusiveAsync`. Without it, concurrent
+  sessions crash building the world ("An item with the same key has already been added") or save and
+  report each other's world. Proof: `UnitTests/SelfHosted/ConcurrentGameRequestsTests`.
 
 ### Randomness Pattern (IRandomChooser)
 - **Never use `Random` directly** in game code - always use `IRandomChooser` interface

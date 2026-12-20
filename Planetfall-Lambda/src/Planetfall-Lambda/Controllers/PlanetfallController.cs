@@ -24,25 +24,8 @@ public class PlanetfallController(
 )
     : ControllerBase
 {
-    private const string SaveGameTableName = "planetfall_savegame";
+    private const string SaveGameTableName = PlanetfallSavedGamesController.TableName;
     private const string SessionTableName = "planetfall_session";
-
-    /// <summary>
-    ///     Speaks a game response in the narrator's voice, for the client's optional narrator-voice
-    ///     preference. See <see cref="Narration" />. Only a response this server signed is spoken (403
-    ///     otherwise); 204 when there is nothing to say or narration is unavailable.
-    /// </summary>
-    [HttpPost]
-    [Route("narrate")]
-    public async Task<IActionResult> Narrate([FromBody] NarrationRequest request,
-        [FromServices] ITextToSpeechClient textToSpeech, CancellationToken cancellationToken)
-    {
-        var result = await Narration.Speak(textToSpeech, request, cancellationToken);
-        if (!result.Authorized)
-            return StatusCode(StatusCodes.Status403Forbidden);
-
-        return result.Audio is null ? NoContent() : Ok(result.Audio);
-    }
 
     /// <summary>
     ///     Read-only hint endpoint. Loads the session's game state, runs the hint engine, and returns a
@@ -139,25 +122,9 @@ public class PlanetfallController(
         return await engine.GenerateSaveGameNarration();
     }
 
-    [HttpGet]
-    [Route("saveGame")]
-    public async Task<List<SavedGame>> GetAllSavedGames([FromQuery] string sessionId)
-    {
-        var results = await savedGameRepository.GetSavedGames(sessionId, SaveGameTableName);
-        return results
-            .OrderByDescending(s => s.SavedOn)
-            .Select(s => new SavedGame(s.Id, s.Name, s.SavedOn))
-            .ToList();
-    }
-
-    [HttpDelete]
-    [Route("saveGame/{id}")]
-    public async Task<IActionResult> DeleteSavedGame(string id, [FromQuery] string sessionId)
-    {
-        await engine.InitializeEngine();
-        await savedGameRepository.DeleteSavedGameAsync(id, sessionId, SaveGameTableName);
-        return Ok();
-    }
+    // Listing and deleting saved games, and narrating, are on PlanetfallSavedGamesController and
+    // PlanetfallNarrationController: they never touch the game world, and taking this controller's engine
+    // would put them behind GameWorldLock with every turn.
 
     [HttpGet]
     public async Task<GameResponse> Index([FromQuery] string sessionId)

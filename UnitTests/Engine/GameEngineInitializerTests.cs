@@ -66,6 +66,43 @@ public class GameEngineInitializerTests
     }
 
     [Test]
+    public async Task StartAsync_Should_BuildTheEngine_OnlyWhileHoldingTheGameWorldLock()
+    {
+        // Building an engine writes the static Repository, the one world every game request in the
+        // process shares, so warming one must wait for any request that is using it.
+        var engine = new Mock<IGameEngine>();
+        engine.Setup(e => e.InitializeEngine()).Returns(Task.CompletedTask);
+
+        var built = false;
+        var services = new ServiceCollection();
+        services.AddScoped(_ =>
+        {
+            built = true;
+            return engine.Object;
+        });
+        await using var provider = services.BuildServiceProvider();
+
+        var requestInProgress = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = GameWorldLock.RunExclusiveAsync(() => requestInProgress.Task);
+        try
+        {
+            var starting = Create(provider).StartAsync(CancellationToken.None);
+            await GameWorldLock.WhenWaiting(1).WaitAsync(TimeSpan.FromSeconds(30));
+
+            built.Should().BeFalse("the engine must not be built while a game request holds the world");
+
+            requestInProgress.SetResult();
+            await starting.WaitAsync(TimeSpan.FromSeconds(30));
+            built.Should().BeTrue();
+        }
+        finally
+        {
+            requestInProgress.TrySetResult();
+            await request;
+        }
+    }
+
+    [Test]
     public async Task StopAsync_Should_CompleteSuccessfully()
     {
         var engine = new Mock<IGameEngine>();

@@ -1,5 +1,6 @@
 ﻿using GameEngine;
 using GameEngine.Web;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Model.Interface;
 using ZorkOne;
 
@@ -44,6 +45,23 @@ public class Startup
         app.UseSwagger();
         app.UseHttpsRedirection();
         app.UseRouting();
+
+        // One game request at a time in this process, from building the engine to writing the response:
+        // the game world (Repository) is static, so requests from different sessions in flight together
+        // would share it. Controller actions only - they are what build an engine - so "/" never queues
+        // behind a slow turn; and not a controller marked [DoesNotUseTheGameWorld] (narration, the saved-game
+        // list), which takes no engine, so a slow voice call never holds up a turn. Uncontended under
+        // Lambda, which sends one request at a time. See GameWorldLock.
+        app.Use((context, next) =>
+        {
+            var endpoint = context.GetEndpoint();
+            var usesTheGameWorld = endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>() is not null
+                                   && endpoint.Metadata.GetMetadata<DoesNotUseTheGameWorldAttribute>() is null;
+
+            return usesTheGameWorld
+                ? GameWorldLock.RunExclusiveAsync(() => next(context), context.RequestAborted)
+                : next(context);
+        });
 
         app.UseEndpoints(endpoints =>
         {

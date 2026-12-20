@@ -227,6 +227,10 @@ run `docker compose --profile bundled-ollama up -d` to get a containerized Ollam
 Remember that the model is doing the parsing: with nothing listening at the endpoint, movement and
 the global commands still work, but anything needing the AI parser will not.
 
+Each backend plays one turn at a time: the engine keeps the game world in one process-wide store, so
+turns from different players queue rather than run side by side. With a slow local model, a second
+player's turn waits for the first player's to finish.
+
 ---
 
 ## Why This Exists

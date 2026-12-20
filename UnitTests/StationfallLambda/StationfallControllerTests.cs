@@ -293,23 +293,23 @@ public class StationfallControllerTests
         }
     }
 
+    /// <summary>
+    ///     Listing and deleting saves live on <see cref="StationfallSavedGamesController" />, which takes no
+    ///     engine so they never wait behind a turn for the game world.
+    /// </summary>
     [TestFixture]
     public class GetAllSavedGamesMethod : StationfallControllerTests
     {
+        private StationfallSavedGamesController SavedGames => new(_mockSavedGameRepository.Object);
+
         [Test]
-        [Ignore("GetAllSavedGames method does not initialize engine in Stationfall controller")]
-        public async Task Should_InitializeEngine_When_Called()
+        public async Task Should_DeleteFromStationfallsSaveTable_When_DeletingASave()
         {
-            // Arrange
-            var sessionId = "test-session";
-            _mockSavedGameRepository.Setup(r => r.GetSavedGames(sessionId, "stationfall_savegame"))
-                .ReturnsAsync(new List<(string Id, string Name, DateTime SavedOn)>());
+            var result = await SavedGames.DeleteSavedGame("save1", "test-session");
 
-            // Act
-            await _controller.GetAllSavedGames(sessionId);
-
-            // Assert
-            _mockEngine.Verify(e => e.InitializeEngine(), Times.Once);
+            result.Should().BeOfType<Microsoft.AspNetCore.Mvc.OkResult>();
+            _mockSavedGameRepository.Verify(
+                r => r.DeleteSavedGameAsync("save1", "test-session", "stationfall_savegame"), Times.Once);
         }
 
         [Test]
@@ -326,7 +326,7 @@ public class StationfallControllerTests
                 .ReturnsAsync(savedGames);
 
             // Act
-            var result = await _controller.GetAllSavedGames(sessionId);
+            var result = await SavedGames.GetAllSavedGames(sessionId);
 
             // Assert
             result.Should().HaveCount(2);
