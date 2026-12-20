@@ -11,7 +11,7 @@ namespace UnitTests.Engine;
 ///     stubbed here.
 /// </summary>
 [TestFixture]
-public class JevSpeakerClassifierTests
+public class SpeakerClassifierTests
 {
     private static readonly Dictionary<string, string> Candidates = new() { ["blather"] = "Ensign Blather" };
 
@@ -47,11 +47,11 @@ public class JevSpeakerClassifierTests
     {
         JevAnswers(TwoAnswers);
 
-        await new JevSpeakerClassifier(_jev.Object).Classify(
+        await new SpeakerClassifier(_jev.Object).Classify(
             "Blather barks, \"Move it!\" A sign reads \"Deck Nine.\"", ["Move it!", "Deck Nine."], Candidates);
 
         var call = _jev.Invocations.Single();
-        call.Arguments[0].Should().Be(JevSpeakerClassifier.Feature);
+        call.Arguments[0].Should().Be(SpeakerClassifier.Feature);
         ((string)call.Arguments[1]).Should().StartWith("Blather barks");
         call.Arguments[3].Should().Be("jev-1.13.0", "the classifier pins its own model, whatever the shared default");
 
@@ -69,7 +69,7 @@ public class JevSpeakerClassifierTests
     {
         JevAnswers(TwoAnswers);
 
-        var verdicts = await new JevSpeakerClassifier(_jev.Object)
+        var verdicts = await new SpeakerClassifier(_jev.Object)
             .Classify("passage", ["Move it!", "Deck Nine."], Candidates);
 
         verdicts.Should().Equal(new SpeakerVerdict("blather", 0.97), new SpeakerVerdict("none", 0.88));
@@ -80,7 +80,7 @@ public class JevSpeakerClassifierTests
     {
         JevAnswers(null);
 
-        var verdicts = await new JevSpeakerClassifier(_jev.Object).Classify("passage", ["Move it!"], Candidates);
+        var verdicts = await new SpeakerClassifier(_jev.Object).Classify("passage", ["Move it!"], Candidates);
 
         verdicts.Should().BeNull();
     }
@@ -90,7 +90,7 @@ public class JevSpeakerClassifierTests
     {
         JevAnswers(new Dictionary<string, JevAnswer> { ["q0"] = Choice("blather", 0.97) });
 
-        var verdicts = await new JevSpeakerClassifier(_jev.Object)
+        var verdicts = await new SpeakerClassifier(_jev.Object)
             .Classify("passage", ["Move it!", "Deck Nine."], Candidates);
 
         verdicts.Should().BeNull();
@@ -99,7 +99,7 @@ public class JevSpeakerClassifierTests
     [Test]
     public async Task Should_NotCallJev_When_ThereAreNoQuotes()
     {
-        var verdicts = await new JevSpeakerClassifier(_jev.Object).Classify("passage", [], Candidates);
+        var verdicts = await new SpeakerClassifier(_jev.Object).Classify("passage", [], Candidates);
 
         verdicts.Should().BeEmpty();
         _jev.Invocations.Should().BeEmpty();

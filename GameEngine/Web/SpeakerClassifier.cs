@@ -13,7 +13,7 @@ namespace GameEngine.Web;
 ///     <see cref="IJevClient" />'s job.
 ///     </para>
 /// </summary>
-public class JevSpeakerClassifier(IJevClient jev) : ISpeakerClassifier
+public class SpeakerClassifier(IJevClient jev) : ISpeakerClassifier
 {
     /// <summary>Names this caller in the Jev client's failure reports.</summary>
     public const string Feature = "speaker-classifier";

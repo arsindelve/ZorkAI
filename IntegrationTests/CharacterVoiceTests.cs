@@ -36,7 +36,7 @@ public class CharacterVoiceTests
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
 
         var voices = new CharacterVoices(Startup.CharacterVoiceCast,
-            new JevSpeakerClassifier(new JevClient(new HttpClient(), () => Task.FromResult<string?>(key))),
+            new SpeakerClassifier(new JevClient(new HttpClient(), () => Task.FromResult<string?>(key))),
             // Generous here: this measures the decisions, not the network.
             classifierTimeout: TimeSpan.FromSeconds(30));
         var speakerOf = Startup.CharacterVoiceCast.ToDictionary(c => c.VoiceId, c => c.Key);
