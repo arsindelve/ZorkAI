@@ -16,7 +16,7 @@ namespace GameEngine.Item.ItemProcessor;
 ///     before.
 ///     </para>
 /// </summary>
-public sealed class JevTakeDropSelector(IJevClient jev, string model = JevTakeDropSelector.Model)
+public sealed class TakeDropSelector(IJevClient jev, string model = TakeDropSelector.Model)
 {
     public const string Feature = "take-drop-selector";
 

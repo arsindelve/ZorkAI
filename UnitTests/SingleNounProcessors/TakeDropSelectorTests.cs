@@ -9,9 +9,9 @@ using UnitTests.Pronouns;
 using ZorkAI.Jev;
 using ZorkOne;
 
-namespace UnitTests.Jev;
+namespace UnitTests.SingleNounProcessors;
 
-public class JevTakeDropSelectorTests
+public class TakeDropSelectorTests
 {
     private Mock<IAITakeAndAndDropParser> _gpt = null!;
 
@@ -47,7 +47,7 @@ public class JevTakeDropSelectorTests
             return new JevAnswer("noul", 0.1, null, null, null, "{}");
         });
 
-        await new JevTakeDropSelector(jev).SelectToTake("take everything", InKitchen());
+        await new TakeDropSelector(jev).SelectToTake("take everything", InKitchen());
 
         questions.Should().HaveCount(2);
         questions.Should().ContainSingle(q => q.Contains("brown sack"));
@@ -68,7 +68,7 @@ public class JevTakeDropSelectorTests
             return new JevAnswer("noul", 0.9, null, null, null, "{}");
         });
 
-        await new JevTakeDropSelector(jev).SelectToTake("take everything", context);
+        await new TakeDropSelector(jev).SelectToTake("take everything", context);
 
         questions.Should().ContainSingle().Which.Should().Contain("glass bottle");
     }
@@ -78,7 +78,7 @@ public class JevTakeDropSelectorTests
     {
         var context = InKitchen();
 
-        var names = await new JevTakeDropSelector(SayingYesTo("brown sack", "glass bottle")).SelectToTake("take all", context);
+        var names = await new TakeDropSelector(SayingYesTo("brown sack", "glass bottle")).SelectToTake("take all", context);
 
         names!.Select(n => Repository.GetItemInScope(n, context)).Should()
             .BeEquivalentTo(new IItem[] { Repository.GetItem<BrownSack>(), Repository.GetItem<Bottle>() });
@@ -91,7 +91,7 @@ public class JevTakeDropSelectorTests
         var jev = new FakeJev((_, q) =>
             new JevAnswer("noul", q.Instructions.Contains("brown sack") ? p : 0.0, null, null, null, "{}"));
 
-        var names = await new JevTakeDropSelector(jev).SelectToTake("take the sack", InKitchen());
+        var names = await new TakeDropSelector(jev).SelectToTake("take the sack", InKitchen());
 
         names.Should().HaveCount(chosen ? 1 : 0);
     }
@@ -104,7 +104,7 @@ public class JevTakeDropSelectorTests
         context.ItemPlacedHere(leaflet);
         context.ItemPlacedHere(Repository.GetItem<Sword>());
 
-        var names = await new JevTakeDropSelector(SayingYesTo("leaflet")).SelectToDrop("drop the paper", context);
+        var names = await new TakeDropSelector(SayingYesTo("leaflet")).SelectToDrop("drop the paper", context);
 
         names.Should().ContainSingle().Which.Should().Match(n => Repository.GetItemInInventory(n, context) == leaflet);
     }
@@ -114,7 +114,7 @@ public class JevTakeDropSelectorTests
     {
         var jev = SayingYesTo();
 
-        var names = await new JevTakeDropSelector(jev).SelectToDrop("drop everything", InKitchen());
+        var names = await new TakeDropSelector(jev).SelectToDrop("drop everything", InKitchen());
 
         names.Should().BeEmpty();
         jev.Requests.Should().Be(0);
@@ -150,7 +150,7 @@ public class JevTakeDropSelectorTests
             return new JevAnswer("noul", 0.1, null, null, null, "{}");
         });
 
-        var selector = new JevTakeDropSelector(jev);
+        var selector = new TakeDropSelector(jev);
         await (drop ? selector.SelectToDrop(command, context) : selector.SelectToTake(command, context));
         return questions;
     }
@@ -194,7 +194,7 @@ public class JevTakeDropSelectorTests
         // Issue #626, through the processor: Jev picks the sack and the bottle; both go, the lamp stays.
         var context = HoldingLampAfterTakingSackThenBottle();
         var processor = new TakeOrDropInteractionProcessor(_gpt.Object,
-            new JevTakeDropSelector(SayingYesTo("brown sack (", "the bottle (")));
+            new TakeDropSelector(SayingYesTo("brown sack (", "the bottle (")));
 
         var (_, message) = await processor.Process(new DropIntent { OriginalInput = "drop them", Noun = "them" },
             context, Mock.Of<IGenerationClient>());
@@ -230,16 +230,16 @@ public class JevTakeDropSelectorTests
     {
         var jev = SayingYesTo("brown sack");
 
-        await new JevTakeDropSelector(jev).SelectToTake("take the sack", InKitchen());
+        await new TakeDropSelector(jev).SelectToTake("take the sack", InKitchen());
 
         jev.Requests.Should().Be(1);
-        jev.Models.Should().Equal(JevTakeDropSelector.Model);
+        jev.Models.Should().Equal(TakeDropSelector.Model);
     }
 
     [Test]
     public async Task Should_ReturnNull_When_JevGivesNoAnswer()
     {
-        (await new JevTakeDropSelector(NoAnswer()).SelectToTake("take the sack", InKitchen())).Should().BeNull();
+        (await new TakeDropSelector(NoAnswer()).SelectToTake("take the sack", InKitchen())).Should().BeNull();
     }
 
     [Test]
@@ -247,7 +247,7 @@ public class JevTakeDropSelectorTests
     {
         var context = InKitchen();
         var processor = new TakeOrDropInteractionProcessor(_gpt.Object,
-            new JevTakeDropSelector(SayingYesTo("brown sack", "glass bottle")));
+            new TakeDropSelector(SayingYesTo("brown sack", "glass bottle")));
 
         await processor.Process(new TakeIntent { OriginalInput = "take everything", Noun = "everything" }, context,
             Mock.Of<IGenerationClient>());
@@ -261,7 +261,7 @@ public class JevTakeDropSelectorTests
     {
         var context = InKitchen();
         _gpt.Setup(p => p.GetListOfItemsToTake("take the sack", It.IsAny<string>())).ReturnsAsync(["brown sack"]);
-        var processor = new TakeOrDropInteractionProcessor(_gpt.Object, new JevTakeDropSelector(NoAnswer()));
+        var processor = new TakeOrDropInteractionProcessor(_gpt.Object, new TakeDropSelector(NoAnswer()));
 
         await processor.Process(new TakeIntent { OriginalInput = "take the sack", Noun = "sack" }, context,
             Mock.Of<IGenerationClient>());
@@ -278,7 +278,7 @@ public class JevTakeDropSelectorTests
         var sword = Repository.GetItem<Sword>();
         context.ItemPlacedHere(leaflet);
         context.ItemPlacedHere(sword);
-        var processor = new TakeOrDropInteractionProcessor(_gpt.Object, new JevTakeDropSelector(SayingYesTo("leaflet")));
+        var processor = new TakeOrDropInteractionProcessor(_gpt.Object, new TakeDropSelector(SayingYesTo("leaflet")));
 
         await processor.Process(new DropIntent { OriginalInput = "drop the leaflet", Noun = "leaflet" }, context,
             Mock.Of<IGenerationClient>());

@@ -129,9 +129,9 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   to the GPT `PronounResolver` and `ItProcessor`. `IntegrationTests/Pronouns/` is its regression corpus (2,295
   cases, real and synthetic): rerun it before changing the resolver or its model. Any other pronoun resolver
   should be run against it through `IPronounCorpusResolver`.
-- **Take/drop**: `GameEngine/Item/ItemProcessor/JevTakeDropSelector` picks what a take/drop command means with one
+- **Take/drop**: `GameEngine/Item/ItemProcessor/TakeDropSelector` picks what a take/drop command means with one
   yes/no per object the player could mean (takeable things in reach, or what they hold), pinned to `jev-1.16.0`. No
-  answer falls back to the GPT `OpenAITakeAndDropListParser`. `IntegrationTests/JevTakeDropSelectorTests` runs both
+  answer falls back to the GPT `OpenAITakeAndDropListParser`. `IntegrationTests/TakeDropSelectorTests` runs both
   on the same live game state: rerun it before changing the selector or its model.
 
 ### Game Content

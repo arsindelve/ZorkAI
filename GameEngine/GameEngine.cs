@@ -56,7 +56,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     private PronounOutcome? _pronounOutcome;
     private readonly Guid _turnCorrelationId = Guid.NewGuid();
     private readonly OpenAITakeAndDropListParser _openAITakeAndDropListParser;
-    private readonly JevTakeDropSelector? _jevTakeDrop;
+    private readonly TakeDropSelector? _takeDropSelector;
     private readonly ConversationHandler _conversationHandler;
     private string? _currentInput;
     private TInfocomGame _gameInstance;
@@ -111,7 +111,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         _logger = logger;
         _secretsManager = secretsManager;
         _jevPronouns = jevClient is null ? null : new JevPronounResolver(jevClient);
-        _jevTakeDrop = jevClient is null ? null : new JevTakeDropSelector(jevClient);
+        _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
         parseConversation.Logger = logger;
         _gameInstance = new TInfocomGame();
         Context = new TContext
@@ -135,7 +135,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         GenerationClient.OnGenerate += () => _lastResponseWasGenerated = true;
 
         _openAITakeAndDropListParser = new OpenAITakeAndDropListParser(logger);
-        _itemProcessorFactory = new ItemProcessorFactory(_openAITakeAndDropListParser, _jevTakeDrop);
+        _itemProcessorFactory = new ItemProcessorFactory(_openAITakeAndDropListParser, _takeDropSelector);
         _parser = new IntentParser(_gameInstance.GetGlobalCommandFactory(), _logger);
         _conversationHandler = new ConversationHandler(_logger, parseConversation, GenerationClient,
             _gameInstance.TalkableCharacterTypes);
@@ -1076,10 +1076,10 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
                     GenerationClient
                 ),
 
-            TakeIntent takeIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser, _jevTakeDrop).Process(
+            TakeIntent takeIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser, _takeDropSelector).Process(
                 takeIntent, Context, GenerationClient),
             
-            DropIntent dropIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser, _jevTakeDrop).Process(
+            DropIntent dropIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser, _takeDropSelector).Process(
                 dropIntent, Context, GenerationClient),
             
             SimpleIntent simpleInteraction => await ProcessSimpleIntent(simpleInteraction),

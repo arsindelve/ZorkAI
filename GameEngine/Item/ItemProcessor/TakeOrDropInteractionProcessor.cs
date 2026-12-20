@@ -20,20 +20,20 @@ namespace GameEngine.Item.ItemProcessor;
 public class TakeOrDropInteractionProcessor : IVerbProcessor
 {
     private readonly IAITakeAndAndDropParser _itemParser;
-    private readonly JevTakeDropSelector? _jev;
+    private readonly TakeDropSelector? _selector;
 
     /// <summary>
     /// Processes interactions related to taking or dropping items in a gaming context.
     /// </summary>
     /// <param name="itemParser">The GPT list parser: reads the room or inventory description.</param>
-    /// <param name="jev">
+    /// <param name="selector">
     /// Asked first when given: picks from the objects actually in reach. When it gives no answer the GPT
     /// list parser is used instead, exactly as before.
     /// </param>
-    public TakeOrDropInteractionProcessor(IAITakeAndAndDropParser itemParser, JevTakeDropSelector? jev = null)
+    public TakeOrDropInteractionProcessor(IAITakeAndAndDropParser itemParser, TakeDropSelector? selector = null)
     {
         _itemParser = itemParser;
-        _jev = jev;
+        _selector = selector;
     }
 
     /// <summary>
@@ -124,7 +124,7 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
         if (string.IsNullOrEmpty(action.OriginalInput))
             return null;
 
-        var items = (_jev is null ? null : await _jev.SelectToDrop(action.OriginalInput, context))
+        var items = (_selector is null ? null : await _selector.SelectToDrop(action.OriginalInput, context))
                     ?? await _itemParser.GetListOfItemsToDrop(action.OriginalInput,
                         context.ItemListDescription(string.Empty + Environment.NewLine, null));
 
@@ -197,7 +197,7 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
         if (string.IsNullOrEmpty(action.OriginalInput))
             return null;
 
-        var items = (_jev is null ? null : await _jev.SelectToTake(action.OriginalInput, context))
+        var items = (_selector is null ? null : await _selector.SelectToTake(action.OriginalInput, context))
                     ?? await _itemParser.GetListOfItemsToTake(action.OriginalInput,
                         context.CurrentLocation!.GetDescriptionForGeneration(context));
 

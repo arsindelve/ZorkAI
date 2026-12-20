@@ -15,7 +15,7 @@ namespace IntegrationTests;
 
 /// <summary>
 ///     Which objects a take or drop command means, decided in real game state: once by Jev
-///     (<see cref="JevTakeDropSelector" />) and once by the GPT list parser the game falls back to, from the same
+///     (<see cref="TakeDropSelector" />) and once by the GPT list parser the game falls back to, from the same
 ///     room or inventory. Each answer is graded by the objects its names resolve to in the game, the way
 ///     <see cref="TakeOrDropInteractionProcessor" /> uses it: exactly the intended objects, nothing extra.
 ///     <para>
@@ -25,7 +25,7 @@ namespace IntegrationTests;
 [TestFixture]
 [Explicit("Calls Jev and OpenAI")]
 [NonParallelizable] // every case rebuilds the static Repository
-public class JevTakeDropSelectorTests
+public class TakeDropSelectorTests
 {
     private static readonly Type[] Inventory =
         [typeof(Rope), typeof(NastyKnife), typeof(Lantern), typeof(Sword), typeof(Bottle), typeof(BrownSack), typeof(Leaflet)];
@@ -202,15 +202,15 @@ public class JevTakeDropSelectorTests
         resolved.Should().BeEquivalentTo(expected, "each name must resolve to exactly the intended objects");
     }
 
-    private static JevTakeDropSelector JevSelector()
+    private static TakeDropSelector JevSelector()
     {
         var key = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
         if (string.IsNullOrWhiteSpace(key))
             Assert.Ignore($"{JevApiKey.EnvironmentVariable} is not set");
 
-        return new JevTakeDropSelector(
+        return new TakeDropSelector(
             new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, () => Task.FromResult<string?>(key)),
-            Environment.GetEnvironmentVariable("JEV_MODEL") ?? JevTakeDropSelector.Model);
+            Environment.GetEnvironmentVariable("JEV_MODEL") ?? TakeDropSelector.Model);
     }
 
     private static IAITakeAndAndDropParser Gpt() => new OpenAITakeAndDropListParser(null);
