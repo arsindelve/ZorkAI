@@ -9,10 +9,104 @@ namespace IntegrationTests;
 [Parallelizable(ParallelScope.Children)]
 public class ParseConversationTests
 {
+    /// <summary>
+    ///     The classifier under test. Defaults to production (the Floyd Lambda); subclass and override to run
+    ///     every case here against another implementation, e.g. a decision model such as Jev, for a
+    ///     like-for-like comparison.
+    /// </summary>
+    protected virtual IParseConversation CreateTarget()
+    {
+        return new ParseConversation(null, Mock.Of<ILogger<ParseConversation>>());
+    }
+
+    // Speech aimed at a character. The rewrite must keep the substance (keyword) and drop the addressee.
+    [Test]
+    [TestCase("floyd, go north", "north")]
+    [TestCase("Floyd, do you like me?", "like")]
+    [TestCase("floyd, pick up the key", "key")]
+    [TestCase("floyd what is your favorite game", "game")]
+    [TestCase("wait here, floyd", "wait")]
+    [TestCase("tell floyd to wait here", "wait")]
+    [TestCase("tell floyd to follow me", "follow")]
+    [TestCase("ask floyd about the lab", "lab")]
+    [TestCase("ask floyd for help", "help")]
+    [TestCase("ask the robot what happened", "happened")]
+    [TestCase("whisper to floyd that I'm scared", "scared")]
+    [TestCase("say hello to floyd", "hello")]
+    [TestCase("tell blather I'm sorry about the mess", "sorry")]
+    [TestCase("ask the ambassador about the celery", "celery")]
+    public async Task ParseConversation_IsConversational(string input, string keyword)
+    {
+        var result = await CreateTarget().ParseAsync(input);
+        Console.WriteLine($"Input: {input}");
+        Console.WriteLine($"Is Conversational: {result.isConversational}");
+        Console.WriteLine($"Response: '{result.response}'");
+
+        Assert.That(result.isConversational, Is.True, "Speech directed at a character should be conversational");
+        Assert.That(result.response.ToLowerInvariant(), Does.Contain(keyword), "Rewrite should keep the substance");
+        Assert.That(result.response.ToLowerInvariant(), Does.Not.StartWith("floyd"),
+            "Rewrite should drop the addressee");
+    }
+
+    // Social verbs aimed at a character with no quoted words still count as speech: the character
+    // answers. Taken from real player inputs the production classifier rejected.
+    [Test]
+    [TestCase("talk to floyd")]
+    [TestCase("talk to the robot")]
+    [TestCase("talk to blather")]
+    [TestCase("talk to the alien ambassador")]
+    [TestCase("speak with the ambassador")]
+    [TestCase("greet floyd")]
+    [TestCase("greet blather")]
+    [TestCase("insult Blather")]
+    public async Task ParseConversation_SocialVerbWithNoWords_IsConversational(string input)
+    {
+        var result = await CreateTarget().ParseAsync(input);
+        Console.WriteLine($"Input: {input}");
+        Console.WriteLine($"Is Conversational: {result.isConversational}");
+        Console.WriteLine($"Response: '{result.response}'");
+
+        Assert.That(result.isConversational, Is.True, "Talking to, greeting or insulting a character is speech");
+        Assert.That(result.response, Is.Not.Empty, "The character needs something to respond to");
+
+        // The rewrite is the line the character hears, so it must be something said to them, not the
+        // player's command echoed back ("talk to Floyd", "greet him").
+        var line = result.response.ToLowerInvariant();
+        foreach (var echo in new[] { "talk to", "speak with", "greet", "insult", "floyd", "blather", "robot", "ambassador" })
+            Assert.That(line, Does.Not.Contain(echo), "Rewrite should be spoken words, not the command");
+    }
+
+    // Physical actions on a character, and ordinary commands: these must go to the command parser.
+    [Test]
+    [TestCase("examine floyd")]
+    [TestCase("look at the robot")]
+    [TestCase("give the key to floyd")]
+    [TestCase("show the card to floyd")]
+    [TestCase("search floyd")]
+    [TestCase("turn on floyd")]
+    [TestCase("follow floyd")]
+    [TestCase("push floyd")]
+    [TestCase("go north")]
+    [TestCase("take the lamp")]
+    [TestCase("inventory")]
+    [TestCase("put the lamp in the trophy case")]
+    [TestCase("read the sign")]
+    [TestCase("tell me about this room")]
+    [TestCase("I wonder where the key is")]
+    public async Task ParseConversation_IsNotConversational(string input)
+    {
+        var result = await CreateTarget().ParseAsync(input);
+        Console.WriteLine($"Input: {input}");
+        Console.WriteLine($"Is Conversational: {result.isConversational}");
+        Console.WriteLine($"Response: '{result.response}'");
+
+        Assert.That(result.isConversational, Is.False, "Not speech to a character; should not be conversational");
+    }
+
     [Test]
     public async Task ParseConversation_ReturnsNo_WhenNotCommunication()
     {
-        var target = new ParseConversation(null, Mock.Of<ILogger<ParseConversation>>());
+        var target = CreateTarget();
         var result = await target.ParseAsync("kick Floyd");
         Console.WriteLine($"Input: kick Floyd");
         Console.WriteLine($"Is Conversational: {result.isConversational}");
@@ -25,7 +119,7 @@ public class ParseConversationTests
     [Test]
     public async Task ParseConversation_ReturnsRewrittenMessage_WhenCommunication()
     {
-        var target = new ParseConversation(null, Mock.Of<ILogger<ParseConversation>>());
+        var target = CreateTarget();
         var result = await target.ParseAsync("tell Floyd I love him");
         Console.WriteLine($"Input: tell Floyd I love him");
         Console.WriteLine($"Is Conversational: {result.isConversational}");
@@ -38,7 +132,7 @@ public class ParseConversationTests
     [Test]
     public async Task ParseConversation_ReturnsRewrittenMessage_WhenDirectSpeech()
     {
-        var target = new ParseConversation(null, Mock.Of<ILogger<ParseConversation>>());
+        var target = CreateTarget();
         var result = await target.ParseAsync("Floyd, you're such a good friend!");
         Console.WriteLine($"Input: Floyd, you're such a good friend!");
         Console.WriteLine($"Is Conversational: {result.isConversational}");
@@ -51,7 +145,7 @@ public class ParseConversationTests
     [Test]
     public async Task ParseConversation_ReturnsNo_WhenInternalState()
     {
-        var target = new ParseConversation(null, Mock.Of<ILogger<ParseConversation>>());
+        var target = CreateTarget();
         var result = await target.ParseAsync("I'm bored");
         Console.WriteLine($"Input: I'm bored");
         Console.WriteLine($"Is Conversational: {result.isConversational}");
@@ -64,7 +158,7 @@ public class ParseConversationTests
     [Test]
     public async Task ParseConversation_ReturnsRewrittenMessage_WhenYelling()
     {
-        var target = new ParseConversation(null, Mock.Of<ILogger<ParseConversation>>());
+        var target = CreateTarget();
         var result = await target.ParseAsync("yell at Floyd to go slowly and be careful");
         Console.WriteLine($"Input: yell at Floyd to go slowly and be careful");
         Console.WriteLine($"Is Conversational: {result.isConversational}");
@@ -77,7 +171,7 @@ public class ParseConversationTests
     [Test]
     public async Task ParseConversation_ReturnsRewrittenMessage_WhenAskingAboutTopic()
     {
-        var target = new ParseConversation(null, Mock.Of<ILogger<ParseConversation>>());
+        var target = CreateTarget();
         var result = await target.ParseAsync("ask ambassador about his home planet");
         Console.WriteLine($"Input: ask ambassador about his home planet");
         Console.WriteLine($"Is Conversational: {result.isConversational}");
@@ -87,5 +181,18 @@ public class ParseConversationTests
         Assert.That(result.response, Is.Not.Empty, "Response should contain rewritten message about the topic");
         Assert.That(result.response.ToLowerInvariant(), Does.Contain("about"),
             "Response should preserve the 'about [topic]' pattern");
+    }
+}
+/// <summary>
+///     The same cases against <see cref="LocalParseConversation" />: the direct-OpenAI (gpt-4o-mini)
+///     classifier used in self-hosted play, as the OpenAI baseline alongside the production Lambda.
+/// </summary>
+[TestFixture]
+[Explicit]
+public class LocalParseConversationTests : ParseConversationTests
+{
+    protected override IParseConversation CreateTarget()
+    {
+        return new LocalParseConversation();
     }
 }

@@ -55,6 +55,16 @@ export type {GameHeaderProps, HeaderStat} from './components/GameHeader';
 export {default as GameAppContent} from './components/GameAppContent';
 export type {DialogServer, GameAppContentProps} from './components/GameAppContent';
 export {default as PreferencesModal} from './modal/PreferencesModal';
+export {default as MediaChoiceDialog} from './modal/MediaChoiceDialog';
+export type {MediaChoiceDialogProps} from './modal/MediaChoiceDialog';
+export {
+    MEDIA_CHOICES,
+    MEDIA_CHOICE_SETTINGS,
+    MEDIA_CHOICE_STORAGE_KEY,
+    loadMediaChoice,
+    saveMediaChoice,
+} from './preferences/MediaChoice';
+export type {MediaChoice, MediaChoiceAnswer} from './preferences/MediaChoice';
 export {
     TRANSCRIPT_FONT_SIZES,
     TRANSCRIPT_FONT_SIZE_LABELS,

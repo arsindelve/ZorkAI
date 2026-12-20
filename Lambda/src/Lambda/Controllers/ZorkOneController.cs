@@ -20,7 +20,7 @@ public class ZorkOneController(
 )
     : ControllerBase
 {
-    private const string SaveGameTableName = "zork1_savegame";
+    private const string SaveGameTableName = ZorkOneSavedGamesController.TableName;
     private const string SessionTableName = "zork1_session";
     private const string SessionStepsTableName = "zork1_session_steps";
 
@@ -81,45 +81,9 @@ public class ZorkOneController(
         return await engine.GenerateSaveGameNarration();
     }
 
-    [HttpGet]
-    [Route("saveGame")]
-    public async Task<List<SavedGame>> GetAllSavedGames([FromQuery] string sessionId)
-    {
-        await engine.InitializeEngine();
-        var results = await savedGameRepository.GetSavedGames(sessionId, SaveGameTableName);
-        return results
-            .OrderByDescending(s => s.SavedOn)
-            .Select(s => new SavedGame(s.Id, s.Name, s.SavedOn))
-            .ToList();
-    }
-
-    [HttpDelete]
-    [Route("saveGame/{id}")]
-    public async Task<IActionResult> DeleteSavedGame(string id, [FromQuery] string sessionId)
-    {
-        await engine.InitializeEngine();
-        await savedGameRepository.DeleteSavedGameAsync(id, sessionId, SaveGameTableName);
-        return Ok();
-    }
-
-    /// <summary>
-    ///     Speaks a game response in the narrator's voice, for the client's optional narrator-voice
-    ///     preference. See <see cref="Narration" />. Only a response this server signed (its
-    ///     <see cref="GameResponse.NarrationToken" />) is spoken - anything else is 403, so the public
-    ///     endpoint cannot be used to make the narrator say arbitrary text on the account's credits.
-    ///     Returns 204 when there is nothing to say or narration is unavailable, so the client stays silent.
-    /// </summary>
-    [HttpPost]
-    [Route("narrate")]
-    public async Task<IActionResult> Narrate([FromBody] NarrationRequest request,
-        [FromServices] ITextToSpeechClient textToSpeech, CancellationToken cancellationToken)
-    {
-        var result = await Narration.Speak(textToSpeech, request, cancellationToken);
-        if (!result.Authorized)
-            return StatusCode(StatusCodes.Status403Forbidden);
-
-        return result.Audio is null ? NoContent() : Ok(result.Audio);
-    }
+    // Listing and deleting saved games, and narrating, are on ZorkOneSavedGamesController and
+    // ZorkOneNarrationController: they never touch the game world, and taking this controller's engine
+    // would put them behind GameWorldLock with every turn.
 
     [HttpGet]
     public async Task<GameResponse> Index([FromQuery] string sessionId)

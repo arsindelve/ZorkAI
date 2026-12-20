@@ -84,6 +84,37 @@ test.describe('Game Dialogs', () => {
         await expect(page.locator('[data-testid="welcome-modal"]')).not.toBeVisible();
     });
 
+    test('First visit - after the welcome, asks how to play and applies the answer', async ({
+        page,
+    }) => {
+        // The one spec that lets the question appear; closeWelcomeModal answers it in
+        // advance so it cannot cover what the other specs click.
+        await blockLocationArtwork(page);
+        await page.goto('/');
+        await page.waitForSelector('[data-testid="welcome-modal"]', {state: 'visible'});
+        await page.locator('[data-testid="welcome-modal-close-button"]').click();
+
+        await expect(page.locator('[data-testid="media-choice-dialog"]')).toBeVisible();
+        await page.locator('[data-testid="media-choice-narration"]').click();
+        await expect(page.locator('[data-testid="media-choice-dialog"]')).not.toBeVisible();
+
+        // Preferences, where the dialog says the answer can be changed, shows it.
+        await page.locator('[data-testid="game-button"]').click();
+        await page.locator('#game-menu li:has-text("Preferences")').click();
+        await expect(page.getByRole('tab', {name: 'Sound & pictures'})).toHaveAttribute(
+            'aria-selected',
+            'true',
+        );
+        await expect(page.locator('[data-testid="toggle-narrator-voice"]')).toBeChecked();
+        await expect(page.locator('[data-testid="toggle-location-images"]')).not.toBeChecked();
+
+        // Answered once, never asked again.
+        await page.locator('[data-testid="preferences-done"]').click();
+        await page.reload();
+        await expect(page.locator('[data-testid="game-responses-container"]')).toBeVisible();
+        await expect(page.locator('[data-testid="media-choice-dialog"]')).toHaveCount(0);
+    });
+
     test('Video dialog - video dialog can be opened from About menu and closed', async ({page}) => {
         // Close the welcome modal using the helper function
         await closeWelcomeModal(page);

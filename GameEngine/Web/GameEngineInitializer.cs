@@ -33,10 +33,15 @@ public class GameEngineInitializer(
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        using var scope = scopeFactory.CreateScope();
-        var engine = scope.ServiceProvider.GetRequiredService<IGameEngine>();
+        // Building an engine writes the process-wide game world, so this takes the lock every game
+        // request takes rather than relying on hosted services finishing before the server accepts one.
+        await GameWorldLock.RunExclusiveAsync(async () =>
+        {
+            using var scope = scopeFactory.CreateScope();
+            var engine = scope.ServiceProvider.GetRequiredService<IGameEngine>();
 
-        await engine.InitializeEngine();
+            await engine.InitializeEngine();
+        }, cancellationToken);
 
         logger.LogInformation("GameEngine initialized.");
     }

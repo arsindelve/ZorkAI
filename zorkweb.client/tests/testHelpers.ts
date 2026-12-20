@@ -26,12 +26,27 @@ export async function blockLocationArtwork(page: Page) {
 }
 
 /**
+ * Answer the first-run "How would you like to play?" question before the page loads.
+ *
+ * On a first visit the game asks it the moment the welcome modal closes, and that open
+ * dialog would sit over everything a test goes on to click. Marking it dismissed leaves
+ * the narrator off and artwork on, the defaults every other spec was written against.
+ * `dialogs.spec.ts` covers the question itself.
+ */
+export async function skipMediaChoice(page: Page) {
+    await page.addInitScript(() =>
+        window.localStorage.setItem('preferences.mediaChoice', 'dismissed'),
+    );
+}
+
+/**
  * Helper function to close the welcome modal
  * This function navigates to the application, waits for the welcome modal to be visible,
  * and then closes it by clicking the close button.
  */
 export async function closeWelcomeModal(page: Page) {
     await blockLocationArtwork(page);
+    await skipMediaChoice(page);
 
     // Navigate to the application
     await page.goto('/');

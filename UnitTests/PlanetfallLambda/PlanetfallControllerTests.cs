@@ -295,23 +295,23 @@ public class PlanetfallControllerTests
         }
     }
 
+    /// <summary>
+    ///     Listing and deleting saves live on <see cref="PlanetfallSavedGamesController" />, which takes no
+    ///     engine so they never wait behind a turn for the game world.
+    /// </summary>
     [TestFixture]
     public class GetAllSavedGamesMethod : PlanetfallControllerTests
     {
+        private PlanetfallSavedGamesController SavedGames => new(_mockSavedGameRepository.Object);
+
         [Test]
-        [Ignore("GetAllSavedGames method does not initialize engine in Planetfall controller")]
-        public async Task Should_InitializeEngine_When_Called()
+        public async Task Should_DeleteFromPlanetfallsSaveTable_When_DeletingASave()
         {
-            // Arrange
-            var sessionId = "test-session";
-            _mockSavedGameRepository.Setup(r => r.GetSavedGames(sessionId, "planetfall_savegame"))
-                .ReturnsAsync(new List<(string Id, string Name, DateTime SavedOn)>());
+            var result = await SavedGames.DeleteSavedGame("save1", "test-session");
 
-            // Act
-            await _controller.GetAllSavedGames(sessionId);
-
-            // Assert
-            _mockEngine.Verify(e => e.InitializeEngine(), Times.Once);
+            result.Should().BeOfType<OkResult>();
+            _mockSavedGameRepository.Verify(
+                r => r.DeleteSavedGameAsync("save1", "test-session", "planetfall_savegame"), Times.Once);
         }
 
         [Test]
@@ -328,7 +328,7 @@ public class PlanetfallControllerTests
                 .ReturnsAsync(savedGames);
 
             // Act
-            var result = await _controller.GetAllSavedGames(sessionId);
+            var result = await SavedGames.GetAllSavedGames(sessionId);
 
             // Assert
             result.Should().HaveCount(2);
@@ -542,9 +542,16 @@ public class PlanetfallControllerTests
         }
     }
 
+    /// <summary>
+    ///     Narration lives on <see cref="PlanetfallNarrationController" />, which takes no engine at all, so it
+    ///     cannot touch the game or wait behind a turn for the world (GameWorldLockTests holds it to that).
+    ///     Signing responses stays on <see cref="PlanetfallController" />, which produces them.
+    /// </summary>
     [TestFixture]
     public class NarrateMethod : PlanetfallControllerTests
     {
+        private readonly PlanetfallNarrationController _narration = new();
+
         private static Mock<ITextToSpeechClient> Narrator(NarrationAudio? audio)
         {
             var tts = new Mock<ITextToSpeechClient>();
@@ -559,20 +566,19 @@ public class PlanetfallControllerTests
         {
             var tts = Narrator(new NarrationAudio([4, 5, 6], "audio/mpeg"));
 
-            var result = await _controller.Narrate(new NarrationRequest("You are on Deck Nine.", null, "good"),
+            var result = await _narration.Narrate(new NarrationRequest("You are on Deck Nine.", null, "good"),
                 tts.Object, CancellationToken.None);
 
             var body = result.Should().BeOfType<OkObjectResult>().Subject.Value
                 .Should().BeOfType<NarrationResponse>().Subject;
             body.Audio.Should().Be(Convert.ToBase64String([4, 5, 6]));
             body.ContentType.Should().Be("audio/mpeg");
-            _mockEngine.Verify(e => e.InitializeEngine(), Times.Never);
         }
 
         [Test]
         public async Task Should_ReturnNoContent_When_NarrationUnavailable()
         {
-            var result = await _controller.Narrate(new NarrationRequest("Taken.", null, "good"),
+            var result = await _narration.Narrate(new NarrationRequest("Taken.", null, "good"),
                 Narrator(null).Object, CancellationToken.None);
 
             result.Should().BeOfType<NoContentResult>();
@@ -583,7 +589,7 @@ public class PlanetfallControllerTests
         {
             var tts = Narrator(new NarrationAudio([1], "audio/mpeg"));
 
-            var result = await _controller.Narrate(new NarrationRequest("Anything at all.", null, null),
+            var result = await _narration.Narrate(new NarrationRequest("Anything at all.", null, null),
                 tts.Object, CancellationToken.None);
 
             result.Should().BeOfType<StatusCodeResult>().Which.StatusCode.Should().Be(403);

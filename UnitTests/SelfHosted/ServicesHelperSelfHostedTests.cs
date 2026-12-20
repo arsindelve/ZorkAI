@@ -93,7 +93,8 @@ public class ServicesHelperSelfHostedTests
         provider.GetRequiredService<ISessionRepository>().Should().BeOfType<FileSessionRepository>();
         provider.GetRequiredService<ISavedGameRepository>().Should().BeOfType<FileSavedGameRepository>();
         provider.GetRequiredService<ISecretsManager>().Should().BeOfType<LocalSecretsManager>();
-        provider.GetRequiredService<IParseConversation>().Should().BeOfType<LocalParseConversation>();
+        provider.GetRequiredService<IParseConversation>().Should().BeOfType<JevGatedParseConversation>();
+        provider.GetRequiredService<LocalParseConversation>().Should().NotBeNull();
     }
 
     [Test]
@@ -111,7 +112,8 @@ public class ServicesHelperSelfHostedTests
         // The classifier's own default is NullLogger, which would discard the "unparseable output"
         // diagnostics it exists to emit. It gets a real one from GameEngine's constructor rather than
         // from DI, so resolving it alone proves nothing — the engine has to be built first.
-        var classifier = (LocalParseConversation)scope.ServiceProvider.GetRequiredService<IParseConversation>();
+        // The engine is handed the Jev gate, which passes the logger through to the classifier behind it.
+        var classifier = scope.ServiceProvider.GetRequiredService<LocalParseConversation>();
         classifier.Logger.Should().BeOfType<NullLogger>();
 
         scope.ServiceProvider.GetRequiredService<IGameEngine>();
@@ -205,7 +207,9 @@ public class ServicesHelperSelfHostedTests
         Implementation<ISessionRepository>(services).Should().Be<DynamoDbSessionRepository>();
         Implementation<ISavedGameRepository>(services).Should().Be<DynamoDbSavedGameRepository>();
         Implementation<ISecretsManager>(services).Should().Be<AmazonSecretsManager>();
-        Implementation<IParseConversation>(services).Should().Be<ParseConversation>();
+        Implementation<ParseConversation>(services).Should().Be<ParseConversation>();
+        services.Single(d => d.ServiceType == typeof(IParseConversation)).ImplementationFactory.Should().NotBeNull(
+            "the Lambda classifier sits behind the Jev gate");
         services.Should().Contain(d => d.ServiceType == typeof(Amazon.Lambda.IAmazonLambda));
     }
 
@@ -227,7 +231,9 @@ public class ServicesHelperSelfHostedTests
         Implementation<ISessionRepository>(services).Should().Be<DynamoDbSessionRepository>();
         Implementation<ISavedGameRepository>(services).Should().Be<DynamoDbSavedGameRepository>();
         Implementation<ISecretsManager>(services).Should().Be<AmazonSecretsManager>();
-        Implementation<IParseConversation>(services).Should().Be<ParseConversation>();
+        Implementation<ParseConversation>(services).Should().Be<ParseConversation>();
+        services.Single(d => d.ServiceType == typeof(IParseConversation)).ImplementationFactory.Should().NotBeNull(
+            "the Lambda classifier sits behind the Jev gate");
     }
 
     [Test]
