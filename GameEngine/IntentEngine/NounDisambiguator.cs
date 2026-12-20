@@ -49,9 +49,12 @@ internal static class NounDisambiguator
             .ToList();
 
         // One or fewer items answer to the noun. Good to go.
-        if (ambiguousItems.Count <= 1)
-            return null;
+        return ambiguousItems.Count <= 1 ? null : Between(ambiguousItems, replacement);
+    }
 
+    /// <summary>The prompt itself, for a caller that already knows which items the player could mean.</summary>
+    public static DisambiguationInteractionResult Between(IReadOnlyList<IItem> ambiguousItems, string replacement)
+    {
         var itemNouns = ambiguousItems
             .Select(s => s.NounsForMatching.MaxBy(n => n.Length))
             .ToList()!

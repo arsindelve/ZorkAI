@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using GameEngine.Item;
 using GameEngine.Location;
@@ -428,24 +429,30 @@ public static class Repository
     {
         lock (_allNouns)
         {
-            var allItems = new List<ItemBase>();
-            var assembly = Assembly.Load(gameName);
-
-            var types = assembly.GetTypes();
-
-            foreach (var type in types)
-
-                if (type is { IsClass: true, IsGenericType: false, IsAbstract: false } &&
-                    type.IsSubclassOf(typeof(ItemBase)))
-                {
-                    var instance = (ItemBase)Activator.CreateInstance(type)!;
-                    allItems.Add(instance);
-                }
-
-            _allNouns = allItems.SelectMany(s => s.NounsForMatching).ToArray();
+            _allNouns = NewOneOfEachItem(gameName).SelectMany(s => s.NounsForMatching).ToArray();
             return _allNouns;
         }
     }
+
+    private static readonly ConcurrentDictionary<string, IReadOnlySet<string>> ItemNames = new();
+
+    /// <summary>
+    ///     Every name any item in the game answers to, lower case, precise ones included ("kitchen card"). Unlike
+    ///     <see cref="GetAllItems" />, which knows only the items in rooms loaded so far, this does not depend on
+    ///     where the player has been: they can name a card before they have found the room it is in.
+    /// </summary>
+    public static IReadOnlySet<string> GetItemNames(string gameName) =>
+        ItemNames.GetOrAdd(gameName, name => NewOneOfEachItem(name)
+            .SelectMany(item => item.NounsForMatching.Concat(item.NounsForPreciseMatching))
+            .Select(noun => noun.ToLowerInvariant().Trim())
+            .ToHashSet());
+
+    /// <summary>Fresh instances that are not part of the running game, only good for reading what a type says.</summary>
+    private static IEnumerable<ItemBase> NewOneOfEachItem(string gameName) =>
+        Assembly.Load(gameName).GetTypes()
+            .Where(type => type is { IsClass: true, IsGenericType: false, IsAbstract: false } &&
+                           type.IsSubclassOf(typeof(ItemBase)))
+            .Select(type => (ItemBase)Activator.CreateInstance(type)!);
 
     /// <summary>
     /// For god mode purposes only.

@@ -150,7 +150,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     /// <param name="secretsManager"></param>
     /// <param name="turnLogger"></param>
     /// <param name="parseConversation"></param>
-    /// <param name="jevClient">Jev, for pronoun resolution; null leaves it to the parser's resolver.</param>
+    /// <param name="jevClient">Jev, for pronouns and for what a take or drop means; null leaves both to GPT.</param>
     public GameEngine(
         IItemProcessorFactory itemProcessorFactory,
         IIntentParser parser,
@@ -162,6 +162,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     {
         Repository.Reset();
         _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
+        _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
 
         Context = new TContext { Engine = this };
         IntroText = string.Empty;
@@ -738,6 +739,10 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
             Context.CurrentLocation.GetDescription(Context),
             Context.TurnLogSessionId
         );
+
+        // The command now has nouns where its pronouns were, and a noun can fit two objects. Pass on which ones Jev
+        // meant.
+        parsedResult = parsedResult with { Pronouns = _pronounOutcome?.Meanings };
 
         var complexIntentResult = await ProcessComplexIntent(parsedResult);
 

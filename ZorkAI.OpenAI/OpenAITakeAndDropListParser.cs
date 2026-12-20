@@ -74,7 +74,8 @@ public class OpenAITakeAndDropListParser : OpenAIClientBase, IAITakeAndAndDropPa
         try
         {
             var result = JsonConvert.DeserializeObject<ItemsResponse>(json);
-            return result?.Items ?? [];
+            // The model can put a null or an empty string in its list, which names nothing.
+            return (result?.Items ?? []).OfType<string>().Where(name => !string.IsNullOrWhiteSpace(name)).ToArray();
         }
         catch (JsonException)
         {
@@ -85,6 +86,6 @@ public class OpenAITakeAndDropListParser : OpenAIClientBase, IAITakeAndAndDropPa
     private class ItemsResponse
     {
         [JsonProperty("items")]
-        public string[] Items { get; set; } = [];
+        public string?[] Items { get; set; } = [];
     }
 }

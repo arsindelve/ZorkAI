@@ -130,9 +130,11 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   cases, real and synthetic): rerun it before changing the resolver or its model. Any other pronoun resolver
   should be run against it through `IPronounCorpusResolver`.
 - **Take/drop**: `GameEngine/Item/ItemProcessor/TakeDropSelector` picks what a take/drop command means with one
-  yes/no per object the player could mean (takeable things in reach, or what they hold), pinned to `jev-1.16.0`. No
-  answer falls back to the GPT `OpenAITakeAndDropListParser`. `IntegrationTests/TakeDropSelectorTests` runs both
-  on the same live game state: rerun it before changing the selector or its model.
+  yes/no per object the player could mean, one per thing they named that isn't here, and one for "exactly one
+  object?" (so the game can ask which), pinned to `jev-1.16.0`. Pronouns reach it as the objects the pronoun resolver
+  chose (`IntentBase.Pronouns`), never as nouns. When Jev picks wrong, give it the missing fact; don't override its
+  answer. No answer falls back to the GPT `OpenAITakeAndDropListParser`. Rerun `IntegrationTests/TakeDropSelectorTests`
+  (both models on the same game state) and `TakeDropPlayThroughTests` (the whole engine) before changing it or its model.
 
 ### Game Content
 - **ZorkOne/**: Complete Zork I implementation with all locations/items

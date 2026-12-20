@@ -35,6 +35,9 @@ public class TakeDropSelectorTests
     /// <summary>The question itself, without the facts that follow it.</summary>
     private static string ObjectAskedAbout(JevQuestion question) => question.Instructions.Split('?')[0];
 
+    private static bool IsAboutAnObjectInReach(string question) =>
+        question.Contains("ask to") && !question.Contains("the lower card?");
+
     private static FakeJev NoAnswer() => new((_, _) => null);
 
     private static ZorkIContext InKitchen() => new() { CurrentLocation = Repository.GetLocation<Kitchen>() };
@@ -47,7 +50,8 @@ public class TakeDropSelectorTests
         var questions = new List<string>();
         var jev = new FakeJev((_, q) =>
         {
-            questions.Add(q.Instructions);
+            if (IsAboutAnObjectInReach(q.Instructions))
+                questions.Add(q.Instructions);
             return new JevAnswer("noul", 0.1, null, null, null, "{}");
         });
 
@@ -68,7 +72,8 @@ public class TakeDropSelectorTests
         var questions = new List<string>();
         var jev = new FakeJev((_, q) =>
         {
-            questions.Add(q.Instructions);
+            if (IsAboutAnObjectInReach(q.Instructions))
+                questions.Add(q.Instructions);
             return new JevAnswer("noul", 0.9, null, null, null, "{}");
         });
 
@@ -140,25 +145,25 @@ public class TakeDropSelectorTests
     }
 
     [Test]
-    public async Task Should_ReturnTheObjectsJevChose()
+    public async Task Should_ReturnTheObjects_When_JevChoosesThem()
     {
         var context = InKitchen();
 
         var chosen = await new TakeDropSelector(SayingYesTo("brown sack", "glass bottle")).SelectToTake("take all", context);
 
-        chosen.Should().BeEquivalentTo(new IItem[] { Repository.GetItem<BrownSack>(), Repository.GetItem<Bottle>() });
+        chosen!.Items.Should().BeEquivalentTo(new IItem[] { Repository.GetItem<BrownSack>(), Repository.GetItem<Bottle>() });
     }
 
     [TestCase(0.49, false)]
     [TestCase(0.5, true)]
-    public async Task Should_ChooseAnObjectAtHalfOrAbove(double p, bool chosen)
+    public async Task Should_ChooseAnObject_When_JevIsAtLeastHalfSure(double p, bool chosen)
     {
         var jev = new FakeJev((_, q) =>
             new JevAnswer("noul", q.Instructions.Contains("brown sack") ? p : 0.0, null, null, null, "{}"));
 
         var names = await new TakeDropSelector(jev).SelectToTake("take the sack", InKitchen());
 
-        names.Should().HaveCount(chosen ? 1 : 0);
+        names!.Items.Should().HaveCount(chosen ? 1 : 0);
     }
 
     [Test]
@@ -171,7 +176,7 @@ public class TakeDropSelectorTests
 
         var chosen = await new TakeDropSelector(SayingYesTo("leaflet")).SelectToDrop("drop the paper", context);
 
-        chosen.Should().ContainSingle().Which.Should().BeSameAs(leaflet);
+        chosen!.Items.Should().ContainSingle().Which.Should().BeSameAs(leaflet);
     }
 
     [Test]
@@ -181,7 +186,7 @@ public class TakeDropSelectorTests
 
         var names = await new TakeDropSelector(jev).SelectToDrop("drop everything", InKitchen());
 
-        names.Should().BeEmpty();
+        names!.Items.Should().BeEmpty();
         jev.Requests.Should().Be(0);
     }
 
@@ -206,85 +211,66 @@ public class TakeDropSelectorTests
         return context;
     }
 
-    private static async Task<List<string>> QuestionsFor(string command, IContext context, bool drop = true)
+    private static async Task<List<string>> QuestionsFor(string command, IContext context, bool drop = true,
+        PronounMeanings? pronouns = null)
     {
         var questions = new List<string>();
         var jev = new FakeJev((_, q) =>
         {
-            questions.Add(q.Instructions);
+            if (IsAboutAnObjectInReach(q.Instructions))
+                questions.Add(q.Instructions);
             return new JevAnswer("noul", 0.1, null, null, null, "{}");
         });
 
         var selector = new TakeDropSelector(jev);
-        await (drop ? selector.SelectToDrop(command, context) : selector.SelectToTake(command, context));
+        await (drop ? selector.SelectToDrop(command, context, pronouns) : selector.SelectToTake(command, context, pronouns));
         return questions;
     }
 
+    private static PronounMeanings Meaning(string command, string word, params IItem[] items) =>
+        new(command, new Dictionary<string, IReadOnlyList<IItem>> { [word] = items });
+
     [Test]
-    public async Task Should_TellJevWhatThemMeans_When_TheCommandSaysThem()
+    public async Task Should_TellJevWhichObjectsThemMeans_When_TheResolverKnows()
     {
         // Issue #626: "take sack. take bottle. drop them" with a lamp in hand. Told only "drop them" and what the
-        // player holds, Jev reads "them" as everything held, and the lamp goes too. "them" is the run of takes.
-        var questions = await QuestionsFor("drop them", HoldingLampAfterTakingSackThenBottle());
+        // player holds, Jev reads "them" as everything held, and the lamp goes too.
+        var context = HoldingLampAfterTakingSackThenBottle();
 
-        questions.Should().HaveCount(3).And
-            .AllSatisfy(q => q.Should().Contain("\"them\" means the brown sack and the bottle"));
+        // The command has nouns where the pronouns were; Jev is shown what the player typed.
+        var questions = await QuestionsFor("drop sack and bottle", context, pronouns: Meaning("drop them", "them",
+            Repository.GetItem<BrownSack>(), Repository.GetItem<Bottle>()));
+
+        questions.Should().HaveCount(3);
+        questions.Should().ContainSingle(q => q.Contains("lantern")).Which.Should()
+            .Contain("\"them\" does not mean this object");
+        questions.Where(q => !q.Contains("lantern")).Should()
+            .AllSatisfy(q => q.Should().Contain("\"them\" means this object and 1 other"));
     }
 
     [Test]
-    public async Task Should_TellJevWhatItMeans_When_TheCommandSaysIt()
+    public async Task Should_TellJevWhichOfTwoCardsItMeans_When_TheyShareANoun()
     {
-        var questions = await QuestionsFor("drop it", HoldingLampAfterTakingSackThenBottle());
-
-        questions.Should().AllSatisfy(q => q.Should().Contain("\"it\" means the bottle"));
-    }
-
-    [Test]
-    public async Task Should_TellJevWhatThemMeans_When_Taking()
-    {
-        // The same run, the other way round: dropped the sack and the bottle, then "take them".
         var context = InKitchen();
-        context.RememberAntecedentNoun("sack");
-        context.RememberAntecedentNoun("bottle");
-
-        var questions = await QuestionsFor("pick them up", context, drop: false);
-
-        questions.Should().NotBeEmpty().And
-            .AllSatisfy(q => q.Should().Contain("\"them\" means the brown sack and the bottle"));
-    }
-
-    [TestCase("take everything that is on the table")]
-    [TestCase("take that bottle and the sack")]
-    [TestCase("take those things")]
-    public async Task Should_SayNothingAboutPronouns_When_TheWordIsADeterminerOrStartsAClause(string command)
-    {
-        // The pronoun resolver leaves "that" in "everything that is" or "that bottle" as typed, so these are the
-        // commands that reach the selector with the word still in them. Telling Jev the word means the lamp the
-        // player just dropped would make it pick the lamp.
-        var context = InKitchen();
-        var lamp = Repository.GetItem<Lantern>();
-        ((ICanContainItems)context.CurrentLocation).ItemPlacedHere(lamp);
-        context.RememberAntecedentNoun(lamp.NounsForMatching[0]);
-
-        var questions = await QuestionsFor(command, context, drop: false);
-
-        questions.Should().NotBeEmpty().And.AllSatisfy(q => q.Should().NotContain(" means "));
-    }
-
-    [Test]
-    public async Task Should_TellJevItMeansTheObjectLastHandled_When_AnotherObjectSharesItsNoun()
-    {
-        // The ID card is remembered by its first noun, "card", which the kitchen access card also answers to. "it" is
-        // the ID card, the object whose own name that is, not whichever card comes first.
-        var context = InKitchen();
-        context.ItemPlacedHere(Repository.GetItem<Planetfall.Item.Kalamontee.Admin.KitchenAccessCard>());
         var idCard = Repository.GetItem<Planetfall.Item.Feinstein.IdCard>();
+        context.ItemPlacedHere(Repository.GetItem<Planetfall.Item.Kalamontee.Admin.KitchenAccessCard>());
         context.ItemPlacedHere(idCard);
-        context.RememberAntecedentNoun(idCard.NounsForMatching[0]);
 
-        var questions = await QuestionsFor("drop it", context);
+        var questions = await QuestionsFor("drop card", context, pronouns: Meaning("drop it", "it", idCard));
 
-        questions.Should().NotBeEmpty().And.AllSatisfy(q => q.Should().Contain("\"it\" means the card,"));
+        questions.Should().HaveCount(2);
+        questions.Should().ContainSingle(q => q.Contains("\"it\" means this object.")).Which.Should().Contain("id card");
+        questions.Should().ContainSingle(q => q.Contains("\"it\" does not mean this object.")).Which.Should()
+            .Contain("kitchen access card");
+    }
+
+    [TestCase("drop the sack with everything in it")]
+    [TestCase("drop the lamp")]
+    public async Task Should_SayNothingAboutPronouns_When_NoneStandsForAnything(string command)
+    {
+        var questions = await QuestionsFor(command, HoldingLampAfterTakingSackThenBottle());
+
+        questions.Should().NotBeEmpty().And.AllSatisfy(q => q.Should().NotContain("In this command"));
     }
 
     [Test]
@@ -301,44 +287,6 @@ public class TakeDropSelectorTests
         context.Items.Should().ContainSingle().Which.Should().BeOfType<Lantern>();
         message.Should().NotContainEquivalentOf("carrying");
         _gpt.VerifyNoOtherCalls();
-    }
-
-    [Test]
-    public async Task Should_SayNothingAboutPronouns_When_TheCommandHasNone()
-    {
-        var questions = await QuestionsFor("drop the lamp", HoldingLampAfterTakingSackThenBottle());
-
-        questions.Should().NotBeEmpty().And.AllSatisfy(q => q.Should().NotContain(" means "));
-    }
-
-    [Test]
-    public async Task Should_SayNothingAboutThem_When_NothingItCouldMeanIsHere()
-    {
-        // "them" was the lunch and garlic, which are not here: telling Jev it means nothing it can see would only
-        // mislead it, so the question is asked as before.
-        var context = HoldingLampAfterTakingSackThenBottle();
-        context.LastNouns = ["lunch", "garlic"];
-        context.LastNoun = "garlic";
-
-        var questions = await QuestionsFor("drop them", context);
-
-        questions.Should().NotBeEmpty().And.AllSatisfy(q => q.Should().NotContain(" means "));
-    }
-
-    [Test]
-    public async Task Should_TellJevThemMeansTheLastObject_When_TheRunIsOver()
-    {
-        // "take sack. take bottle. examine sack. drop them": examining ends the run, and with no hint Jev read "them"
-        // as everything held, lit lamp included. With no run, "them" is the last object, as "it" is (the original
-        // makes THEM a synonym of IT: zork1/gglobals.zil:44).
-        var context = HoldingLampAfterTakingSackThenBottle();
-        context.LastNouns = [];
-        context.LastNoun = "sack";
-
-        var questions = await QuestionsFor("drop them", context);
-
-        questions.Should().NotBeEmpty().And
-            .AllSatisfy(q => q.Should().Contain("\"them\" means the brown sack, and nothing else"));
     }
 
     private Task Take(string command, string noun, IContext context, FakeJev jev) =>
@@ -385,24 +333,23 @@ public class TakeDropSelectorTests
         message.Should().Contain("too dark");
     }
 
-    [TestCase("take the id card", "id card", true)]
-    [TestCase("take lower card", "lower card", false)]
-    public async Task Should_LookUpTheNounStrictly_When_TheOnlyMatchIsInAHeldContainer(string command, string noun,
-        bool taken)
+    private static Planetfall.PlanetfallContext InPlanetfall() =>
+        new() { CurrentLocation = Repository.GetLocation<Planetfall.Location.Kalamontee.StorageWest>() };
+
+    [TestCase("take the id card", true)]
+    [TestCase("take lower card", false)]
+    [TestCase("take all", false)]
+    public async Task Should_OfferWhatIsInAHeldContainer_When_TheCommandNamesIt(string command, bool offered)
     {
-        // Issue #536: "lower card" must not pull the ID card out of a held container by its bare "card". Jev says yes
-        // to it (live), so it is never offered what is in there.
-        var context = InKitchen();
-        var sack = Repository.GetItem<BrownSack>();
-        ((ICanContainItems)context.CurrentLocation).RemoveItem(sack);
-        context.ItemPlacedHere(sack);
-        sack.IsOpen = true;
-        var idCard = Repository.GetItem<Planetfall.Item.Feinstein.IdCard>();
-        sack.ItemPlacedHere(idCard);
+        // Issue #536: "lower card" names another card, so it must not bring up the ID card by its bare "card".
+        var context = InPlanetfall();
+        var uniform = Repository.GetItem<Planetfall.Item.Feinstein.PatrolUniform>();
+        context.ItemPlacedHere(uniform);
+        uniform.ItemPlacedHere(Repository.GetItem<Planetfall.Item.Feinstein.IdCard>());
 
-        await Take(command, noun, context, SayingYesTo("the card ("));
+        var questions = await QuestionsFor(command, context, drop: false);
 
-        context.Items.Contains(idCard).Should().Be(taken);
+        questions.Any(q => q.Split('?')[0].Contains("id card")).Should().Be(offered);
     }
 
     [TestCase("drop lower card", true)]
@@ -411,14 +358,13 @@ public class TakeDropSelectorTests
     public async Task Should_TellJevAboutAnotherObject_When_TheCommandNamesOneThatIsNotHeld(string command, bool told)
     {
         // Issue #536: told only of the ID card, Jev (live) takes it for the "lower card" the player isn't holding.
-        var context = InKitchen();
+        var context = InPlanetfall();
         context.ItemPlacedHere(Repository.GetItem<Planetfall.Item.Feinstein.IdCard>());
-        Repository.GetItem<Planetfall.Item.Kalamontee.Admin.LowerElevatorAccessCard>();
 
         var questions = await QuestionsFor(command, context);
 
         questions.Should().ContainSingle().Which
-            .Contains("The game also has the lower elevator access card").Should().Be(told);
+            .Contains("The game also has a \"lower card\", which is not one of these.").Should().Be(told);
     }
 
     [Test]
@@ -458,7 +404,7 @@ public class TakeDropSelectorTests
     }
 
     [Test]
-    public async Task Should_AskOnceOnThePinnedModel()
+    public async Task Should_AskOnceOnThePinnedModel_When_Choosing()
     {
         var jev = SayingYesTo("brown sack");
 
@@ -475,7 +421,7 @@ public class TakeDropSelectorTests
     }
 
     [Test]
-    public async Task Should_TakeWhatJevChose_WithoutAskingGpt()
+    public async Task Should_NotAskGpt_When_JevChoosesWhatToTake()
     {
         var context = InKitchen();
         var processor = new TakeOrDropInteractionProcessor(_gpt.Object,
@@ -503,7 +449,7 @@ public class TakeDropSelectorTests
     }
 
     [Test]
-    public async Task Should_DropWhatJevChose_WithoutAskingGpt()
+    public async Task Should_NotAskGpt_When_JevChoosesWhatToDrop()
     {
         var context = InKitchen();
         var leaflet = Repository.GetItem<Leaflet>();

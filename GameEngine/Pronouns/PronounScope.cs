@@ -35,7 +35,7 @@ public static partial class PronounScope
             var name = string.IsNullOrWhiteSpace(item.Name) ? nouns[0] : item.Name;
             var description = Describe(name, nouns) + (animate ? ", a creature" : "") + Where(item, context);
             candidates.Add(new PronounCandidate(UniqueId(Id(item.GetType().Name), ids), name, nouns, description,
-                animate, item is IPluralNoun));
+                animate, item is IPluralNoun, item));
         }
 
         if (lit && context.CurrentLocation is LocationBase location)
@@ -84,7 +84,7 @@ public static partial class PronounScope
     }
 
     /// <summary>"mailbox", or "brass lantern (also called lamp, lantern)".</summary>
-    private static string Describe(string name, IReadOnlyList<string> nouns)
+    internal static string Describe(string name, IReadOnlyList<string> nouns)
     {
         var others = nouns.Where(n => !n.Equals(name, StringComparison.OrdinalIgnoreCase)).Take(4).ToList();
         return others.Count == 0 ? name : $"{name} (also called {string.Join(", ", others)})";

@@ -1,3 +1,4 @@
+using GameEngine.IntentEngine;
 using GameEngine.StaticCommand.Implementation;
 using Model;
 using Model.AIGeneration;
@@ -74,7 +75,9 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
         IContext context, IGenerationClient client)
     {
         var takeAction = new SimpleIntent
-            { OriginalInput = action.OriginalInput, Verb = "take", Noun = action.Noun };
+        {
+            OriginalInput = action.OriginalInput, Verb = "take", Noun = action.Noun, Pronouns = action.Pronouns
+        };
 
         var result = await GetItemsToTake(context, takeAction, client);
 
@@ -91,7 +94,7 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
             // and TakeIt's darkness guard (issue #342) is skipped entirely when no item resolved.
             if (context.CurrentLocation?.MatchScenery(takeAction, context) is { } scenery)
             {
-                var refusal = context.ItIsDarkHere ? "It's too dark to see! " : scenery.TakeRefusal;
+                var refusal = context.ItIsDarkHere ? TooDark : scenery.TakeRefusal;
                 return (new PositiveInteractionResult(refusal), refusal);
             }
 
@@ -107,7 +110,10 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
         IContext context, IGenerationClient client)
     {
         var result = await GetItemsToDrop(context,
-            new SimpleIntent { OriginalInput = action.OriginalInput, Verb = "drop", Noun = action.Noun }, client);
+            new SimpleIntent
+            {
+                OriginalInput = action.OriginalInput, Verb = "drop", Noun = action.Noun, Pronouns = action.Pronouns
+            }, client);
 
         if (result is null or NoNounMatchInteractionResult)
         {
@@ -119,58 +125,46 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
         return (result, result.InteractionMessage);
     }
 
+    private const string TooDark = "It's too dark to see! ";
+    private const string DoNotHaveThat = "You don't have that!";
+
     /// <summary>
     /// Takes exactly what the selector chose. These are the objects themselves, each judged on its own against the
     /// whole command, so none of the second-guessing the list parser's names need applies.
     /// </summary>
-    private static async Task<InteractionResult> TakeChosen(IContext context, SimpleIntent action,
-        IReadOnlyList<IItem> chosen, IGenerationClient client) => chosen.Count switch
+    private static async Task<InteractionResult> TakeChosen(IContext context, TakeDropChoice choice,
+        IGenerationClient client) => choice switch
     {
-        0 => TakeSomethingNotOffered(context, action),
-        1 => TakeIt(context, chosen[0]),
-        _ => new PositiveInteractionResult(await TakeEverythingProcessor.TakeAll(context, WithNames(chosen), client))
+        { OneObject: true, Items.Count: > 1 } => NounDisambiguator.Between(choice.Items, "take {0}"),
+        { Items: [var only], Missing: [] } => TakeIt(context, only),
+        { Items: [] } when context.ItIsDarkHere => new PositiveInteractionResult(TooDark),
+        { Items: [], Missing.Count: <= 1 } => new NoNounMatchInteractionResult(),
+        _ => new PositiveInteractionResult(await TakeEverythingProcessor.TakeAll(context, WithNames(choice), client))
     };
 
     /// <summary>Drops exactly what the selector chose; see <see cref="TakeChosen"/>.</summary>
-    private static async Task<InteractionResult> DropChosen(IContext context, SimpleIntent action,
-        IReadOnlyList<IItem> chosen, IGenerationClient client) => chosen.Count switch
+    private static async Task<InteractionResult> DropChosen(IContext context, TakeDropChoice choice,
+        IGenerationClient client) => choice switch
     {
-        0 => DropSomethingNotOffered(context, action),
-        1 => DropIt(context, chosen[0]),
-        _ => new PositiveInteractionResult(await DropEverythingProcessor.DropAll(context, WithNames(chosen), client))
+        { OneObject: true, Items.Count: > 1 } => NounDisambiguator.Between(choice.Items, "drop {0}"),
+        { Items: [var only], Missing: [] } => DropIt(context, only),
+        { Items: [], Missing: [] } => new NoNounMatchInteractionResult(),
+        { Items: [], Missing: [_] } => new PositiveInteractionResult(DoNotHaveThat),
+        _ => new PositiveInteractionResult(await DropEverythingProcessor.DropAll(context, WithNames(choice), client))
     };
 
-    private static List<(string noun, IItem? item)> WithNames(IReadOnlyList<IItem> items) =>
-        items.Select(item => (item.Name, (IItem?)item)).ToList();
-
-    /// <summary>
-    /// The selector is only asked about what could be taken from the room. A command for one object it wasn't asked
-    /// about still deserves its own answer: the lunch in the sack in hand, "You already have that!", or the dark.
-    /// </summary>
-    private static InteractionResult TakeSomethingNotOffered(IContext context, SimpleIntent action)
-    {
-        if (NounMatch.NamesASingleObject(action.Noun, action.OriginalInput))
-            return TakeIt(context, StrictlyNamedItem(action, noun => Repository.GetItemInScope(noun, context)));
-
-        return context.ItIsDarkHere
-            ? new PositiveInteractionResult("It's too dark to see! ")
-            : new NoNounMatchInteractionResult();
-    }
-
-    /// <summary>The same for drop, where the selector is only asked about what is held: "You don't have that!"</summary>
-    private static InteractionResult DropSomethingNotOffered(IContext context, SimpleIntent action) =>
-        NounMatch.NamesASingleObject(action.Noun, action.OriginalInput)
-            ? DropIt(context, StrictlyNamedItem(action,
-                noun => Repository.GetItemInInventory(noun, context) ?? Repository.GetItem(noun)))
-            : new NoNounMatchInteractionResult();
+    private static List<(string noun, IItem? item)> WithNames(TakeDropChoice choice) =>
+        choice.Items.Select(item => (item.Name, (IItem?)item))
+            .Concat(choice.Missing.Select(name => (name, (IItem?)null)))
+            .ToList();
 
     private async Task<InteractionResult?> GetItemsToDrop(IContext context, SimpleIntent action, IGenerationClient client)
     {
         if (string.IsNullOrEmpty(action.OriginalInput))
             return null;
 
-        if (_selector is not null && await _selector.SelectToDrop(action.OriginalInput, context) is { } chosen)
-            return await DropChosen(context, action, chosen, client);
+        if (_selector is not null && await _selector.SelectToDrop(action.OriginalInput, context, action.Pronouns) is { } choice)
+            return await DropChosen(context, choice, client);
 
         var items = WithoutArticles(await _itemParser.GetListOfItemsToDrop(action.OriginalInput,
             context.ItemListDescription(string.Empty + Environment.NewLine, null)));
@@ -244,8 +238,8 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
         if (string.IsNullOrEmpty(action.OriginalInput))
             return null;
 
-        if (_selector is not null && await _selector.SelectToTake(action.OriginalInput, context) is { } chosen)
-            return await TakeChosen(context, action, chosen, client);
+        if (_selector is not null && await _selector.SelectToTake(action.OriginalInput, context, action.Pronouns) is { } choice)
+            return await TakeChosen(context, choice, client);
 
         var items = WithoutArticles(await _itemParser.GetListOfItemsToTake(action.OriginalInput,
             context.CurrentLocation!.GetDescriptionForGeneration(context)));
@@ -386,7 +380,7 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
         // which expects "You don't have that!" - the original game requires taking a nested item out
         // before it can be dropped, unlike the (HAVE)-flag reach GIVE/SHOW get into worn containers.
         if (!context.Items.Contains(castItem))
-            return new PositiveInteractionResult("You don't have that!");
+            return new PositiveInteractionResult(DoNotHaveThat);
 
         if (castItem is IAmClothing { BeingWorn: true })
             return new PositiveInteractionResult("You'll have to take it off, first. ");
@@ -412,7 +406,7 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
         // inventory stays takeable (falls through to the "already have that" case below) since the player
         // can always feel what they're carrying regardless of light.
         if (context.ItIsDarkHere && !context.Items.Contains(castItem))
-            return new PositiveInteractionResult("It's too dark to see! ");
+            return new PositiveInteractionResult(TooDark);
 
         if (!string.IsNullOrEmpty(castItem.CannotBeTakenDescription))
         {

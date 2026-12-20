@@ -173,7 +173,7 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             return SlotResolution.Leave("no answer from Jev");
 
         var (answer, leaned) = Choose(s, offered, choice.Choice, choice.Confidence ?? 0, set, query.LastGroup);
-        if (answer.Kind == ResolutionKind.Leave)
+        if (answer.Kind == ResolutionKind.Leave && answer.Objects.Count == 0)
             return answer;
 
         var gameThing = gate is null
@@ -214,7 +214,8 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
         if (chosen.Count == 0)
             return (SlotResolution.Ask("jev yes/no: no object"), true);
         if (chosen.Count == 1 && !offered.Single(o => o.Id == chosen[0]).Plural)
-            return (SlotResolution.Leave($"rule: '{s.Word}' needs a plural ({chosen[0]} is singular)"), true);
+            return (SlotResolution.Leave($"rule: '{s.Word}' needs a plural ({chosen[0]} is singular)", chosen[0]),
+                true);
         return (SlotResolution.Of(chosen, "jev yes/no: " + string.Join(", ", chosen.Select(o => $"{o} {set[o]:0.00}"))),
             true);
     }

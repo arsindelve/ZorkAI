@@ -1,3 +1,5 @@
+using Model.Item;
+
 namespace GameEngine.Pronouns;
 
 /// <summary>An object a pronoun could stand for.</summary>
@@ -7,13 +9,15 @@ namespace GameEngine.Pronouns;
 /// <param name="Description">How the object is described to the resolver.</param>
 /// <param name="Animate">A creature or person: the only candidates for "him" and "her".</param>
 /// <param name="Plural">One thing that is plural (candles, leaves): a single answer for "them" or "those".</param>
+/// <param name="Item">The object itself; null for scenery and other words no item backs.</param>
 public sealed record PronounCandidate(
     string Id,
     string Name,
     IReadOnlyList<string> Nouns,
     string Description,
     bool Animate,
-    bool Plural)
+    bool Plural,
+    IItem? Item = null)
 {
     /// <summary>
     ///     What the pronoun is replaced with: the name, when the game accepts it as a noun, else the first noun. Not
@@ -53,13 +57,17 @@ public enum ResolutionKind
     Ask
 }
 
-/// <summary>The resolver's answer for one pronoun, and why it gave it.</summary>
+/// <summary>
+///     The resolver's answer for one pronoun, and why it gave it. A word can be left as typed and still have an object:
+///     "them" for one sack is not worth rewriting, but it does mean the sack.
+/// </summary>
 public sealed record SlotResolution(ResolutionKind Kind, IReadOnlyList<string> Objects, string Why)
 {
     public const string LeaveValue = "LEAVE";
     public const string AskValue = "ASK";
 
-    public static SlotResolution Leave(string why) => new(ResolutionKind.Leave, [], why);
+    public static SlotResolution Leave(string why, params string[] objects) =>
+        new(ResolutionKind.Leave, objects, why);
 
     public static SlotResolution Ask(string why) => new(ResolutionKind.Ask, [], why);
 

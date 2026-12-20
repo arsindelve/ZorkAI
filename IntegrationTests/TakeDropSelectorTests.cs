@@ -2,6 +2,7 @@ using GameEngine;
 using GameEngine.Item.ItemProcessor;
 using GameEngine.Pronouns;
 using Model.AIParsing;
+using Model.Intent;
 using Model.Interface;
 using Model.Item;
 using Model.Location;
@@ -89,7 +90,6 @@ public class TakeDropSelectorTests
         yield return Drop("drop the sack and the bottle", typeof(BrownSack), typeof(Bottle));
         yield return Drop("drop everything but the lamp and the sword",
             Inventory.Where(t => t != typeof(Lantern) && t != typeof(Sword)).ToArray());
-        yield return Drop("drop the paper", typeof(Leaflet));
     }
 
     /// <summary>
@@ -108,48 +108,112 @@ public class TakeDropSelectorTests
 
     /// <summary>
     ///     Issues #502 and #536: naming something that isn't there must choose nothing, never the one thing that is,
-    ///     even when it shares a word ("card"). The game acts on a single choice without checking the noun again.
+    ///     even when it shares a word ("card"). Nothing but the sword, the sack and the ID card has been loaded, as in a
+    ///     game where the player has not found the other cards yet.
     /// </summary>
-    [TestCase("take the medicine", false)]
-    [TestCase("take the lantern", false)]
-    [TestCase("take the glass", false)]
-    [TestCase("take lower card", false)]
-    [TestCase("take the kitchen card", false)]
+    [TestCase("take the medicine", false, "medicine")]
+    [TestCase("take lower card", false, "lower card")]
+    [TestCase("take the kitchen card", false, "kitchen card")]
+    [TestCase("take the kitchen access card", false, "kitchen access card")]
     [TestCase("take the blue widget", false)]
-    [TestCase("take the rusty key", false)]
-    [TestCase("take the kitchen access card", false)]
-    [TestCase("drop the lunch", true)]
-    [TestCase("drop lower card", true)]
-    [TestCase("drop the kitchen card", true)]
-    [TestCase("drop the shuttle access card", true)]
-    [TestCase("drop the rope", true)]
-    public async Task Jev_NamingSomethingAbsentChoosesNothing(string command, bool drop)
+    [TestCase("take the rusty spoon", false)]
+    [TestCase("drop the canteen", true, "canteen")]
+    [TestCase("drop lower card", true, "lower card")]
+    [TestCase("drop the kitchen card", true, "kitchen card")]
+    [TestCase("drop the shuttle access card", true, "shuttle access card")]
+    [TestCase("drop the ladder", true, "ladder")]
+    public async Task Jev_NamingSomethingAbsentChoosesNothing(string command, bool drop, params string[] missing)
     {
-        // Held: the ID card (drop), or the ID card inside the open sack (take). In the room: the sword.
-        var context = InRoom(typeof(LivingRoom));
+        // Held: the ID card (drop), or the ID card in the pocket of the uniform (take).
+        var context = InRoom(typeof(Planetfall.Location.Kalamontee.StorageWest));
         var idCard = Repository.GetItem<Planetfall.Item.Feinstein.IdCard>();
-        var sack = Repository.GetItem<BrownSack>();
-        // Elsewhere in the game.
-        Repository.GetItem<Planetfall.Item.Kalamontee.Admin.LowerElevatorAccessCard>();
-        Repository.GetItem<Planetfall.Item.Kalamontee.Admin.KitchenAccessCard>();
-        Repository.GetItem<Planetfall.Item.Kalamontee.Admin.ShuttleAccessCard>();
-        foreach (var item in (context.CurrentLocation as ICanContainItems)!.Items.Where(i => i is Lantern).ToList())
-            (context.CurrentLocation as ICanContainItems)!.RemoveItem(item);
+        Empty(context.CurrentLocation);
+        ((ICanContainItems)context.CurrentLocation).ItemPlacedHere(Repository.GetItem<Sword>());
         if (drop)
         {
             context.ItemPlacedHere(idCard);
         }
         else
         {
-            sack.CurrentLocation?.RemoveItem(sack);
-            sack.IsOpen = true;
-            sack.ItemPlacedHere(idCard);
-            context.ItemPlacedHere(sack);
+            var uniform = Repository.GetItem<Planetfall.Item.Feinstein.PatrolUniform>();
+            uniform.ItemPlacedHere(idCard);
+            context.ItemPlacedHere(uniform);
         }
 
         Grade(command, drop
             ? await JevSelector().SelectToDrop(command, context)
-            : await JevSelector().SelectToTake(command, context), []);
+            : await JevSelector().SelectToTake(command, context), [], missing);
+    }
+
+    /// <summary>
+    ///     "paper" is the owner's manual, here and in the original (zork1/1dungeon.zil:1102), not the leaflet in hand.
+    /// </summary>
+    [Test]
+    public async Task Jev_ANameThatBelongsToSomethingElseIsThatThing() =>
+        Grade("drop the paper", await JevSelector().SelectToDrop("drop the paper", Carrying()), [], "paper");
+
+    private static void Empty(ILocation room)
+    {
+        foreach (var item in ((ICanContainItems)room).Items.ToList())
+            ((ICanContainItems)room).RemoveItem(item);
+    }
+
+    /// <summary>One thing here and one not: the game takes or drops the first and says the other is missing.</summary>
+    [TestCase("take the sword and the rope", false, "rope")]
+    [TestCase("drop the sword and the rope", true, "rope")]
+    [TestCase("take the sword but not the rope", false)]
+    [TestCase("take the sword off the wall", false)]
+    public async Task Jev_SaysWhatIsMissing(string command, bool drop, params string[] missing)
+    {
+        var context = InRoom(typeof(LivingRoom));
+        if (drop)
+            context.ItemPlacedHere(Repository.GetItem<Sword>());
+
+        Grade(command, drop
+            ? await JevSelector().SelectToDrop(command, context)
+            : await JevSelector().SelectToTake(command, context), [typeof(Sword)], missing);
+    }
+
+    /// <summary>One card asked for, and two go by the name: both are chosen, as one object, so the game asks.</summary>
+    [TestCase("drop the access card", true)]
+    [TestCase("drop the card", true)]
+    [TestCase("take the access card", false)]
+    [TestCase("drop the cards", true, false)]
+    [TestCase("drop both cards", true, false)]
+    public async Task Jev_OneNameForTwoCards(string command, bool drop, bool oneObject = true)
+    {
+        var context = InRoom(typeof(Planetfall.Location.Kalamontee.StorageWest));
+        var room = (ICanContainItems)context.CurrentLocation;
+        foreach (var card in new IItem[]
+                 {
+                     Repository.GetItem<Planetfall.Item.Kalamontee.Admin.KitchenAccessCard>(),
+                     Repository.GetItem<Planetfall.Item.Kalamontee.Admin.UpperElevatorAccessCard>()
+                 })
+            (drop ? context : room).ItemPlacedHere(card);
+
+        var choice = drop
+            ? await JevSelector().SelectToDrop(command, context)
+            : await JevSelector().SelectToTake(command, context);
+
+        Assert.That(choice, Is.Not.Null, "no answer: check the key, the model and the logs");
+        choice!.Items.Should().HaveCount(2);
+        choice.OneObject.Should().Be(oneObject);
+    }
+
+    /// <summary>What is in the sack in the player's hand can be taken by name, on its own or with other things.</summary>
+    [TestCase("take the lunch", typeof(Lunch))]
+    [TestCase("take the lunch and the garlic", typeof(Lunch), typeof(Garlic))]
+    [TestCase("take the bottle and the lunch", typeof(Bottle), typeof(Lunch))]
+    [TestCase("take everything", typeof(Bottle))]
+    public async Task Jev_TakeFromAHeldContainer(string command, params Type[] expected)
+    {
+        var context = InRoom(typeof(Kitchen));
+        var sack = Repository.GetItem<BrownSack>();
+        sack.CurrentLocation?.RemoveItem(sack);
+        sack.IsOpen = true;
+        context.ItemPlacedHere(sack);
+
+        Grade(command, await JevSelector().SelectToTake(command, context), expected);
     }
 
     /// <summary>With the lower card elsewhere, plain "card" still means the ID card in hand.</summary>
@@ -157,10 +221,9 @@ public class TakeDropSelectorTests
     [TestCase("drop the id card")]
     public async Task Jev_DropTheCardThatIsHeld(string command)
     {
-        var context = InRoom(typeof(LivingRoom));
+        var context = InRoom(typeof(Planetfall.Location.Kalamontee.StorageWest));
         context.ItemPlacedHere(Repository.GetItem<Planetfall.Item.Feinstein.IdCard>());
         context.ItemPlacedHere(Repository.GetItem<Sword>());
-        Repository.GetItem<Planetfall.Item.Kalamontee.Admin.LowerElevatorAccessCard>();
 
         Grade(command, await JevSelector().SelectToDrop(command, context), [typeof(Planetfall.Item.Feinstein.IdCard)]);
     }
@@ -185,7 +248,8 @@ public class TakeDropSelectorTests
         context.LastInput = "examine sack";
         context.LastResponse = "The brown sack is closed. ";
 
-        Grade("drop them", await JevSelector().SelectToDrop("drop them", context), [typeof(BrownSack)]);
+        var pronouns = await ResolvePronouns("drop them", context);
+        Grade("drop them", await JevSelector().SelectToDrop("drop them", context, pronouns), [typeof(BrownSack)]);
     }
 
     /// <summary>
@@ -312,8 +376,10 @@ public class TakeDropSelectorTests
     {
         var context = AfterARun(dropped, alsoSword);
         var selector = JevSelector();
-        var names = dropped ? await selector.SelectToTake(command, context) : await selector.SelectToDrop(command, context);
-        Grade(command, names, expected);
+        var pronouns = await ResolvePronouns(command, context);
+        Grade(command, dropped
+            ? await selector.SelectToTake(command, context, pronouns)
+            : await selector.SelectToDrop(command, context, pronouns), expected);
     }
 
     [TestCaseSource(nameof(PronounCases))]
@@ -354,11 +420,25 @@ public class TakeDropSelectorTests
     }
 
     /// <summary>Jev's answer is the objects themselves.</summary>
-    private static void Grade(string command, IReadOnlyList<IItem>? chosen, Type[] expected)
+    private static void Grade(string command, TakeDropChoice? choice, Type[] expected, params string[] missing)
     {
-        Assert.That(chosen, Is.Not.Null, "no answer: check the key, the model and the logs");
-        Console.WriteLine($"'{command}' -> [{string.Join(", ", chosen!.Select(i => i.GetType().Name))}]");
-        chosen!.Select(i => i.GetType()).Should().BeEquivalentTo(expected);
+        Assert.That(choice, Is.Not.Null, "no answer: check the key, the model and the logs");
+        Console.WriteLine($"'{command}' -> [{string.Join(", ", choice!.Items.Select(i => i.GetType().Name))}]" +
+                          $", missing [{string.Join(", ", choice.Missing)}], one object: {choice.OneObject}");
+        choice.Items.Select(i => i.GetType()).Should().BeEquivalentTo(expected);
+        choice.Missing.Should().BeEquivalentTo(missing);
+        if (expected.Length > 1)
+            choice.OneObject.Should().BeFalse("the game would ask which one");
+    }
+
+    /// <summary>What the engine passes the selector for a command with a pronoun: the live resolver's answer.</summary>
+    private static async Task<PronounMeanings?> ResolvePronouns(string command, IContext context)
+    {
+        var query = PronounScope.Build(command, context);
+        var answers = await new ScopedPronounResolver(LiveJev()).ResolveAsync(query);
+        Assert.That(answers, Is.Not.Null, "no answer: check the key, the model and the logs");
+        Console.WriteLine($"'{command}': {string.Join("; ", answers!.Select(a => $"{a.Value} ({a.Why})"))}");
+        return PronounOutcome.From(query, answers!).Meanings;
     }
 
     /// <summary>GPT's answer is names, which the take/drop code looks up.</summary>

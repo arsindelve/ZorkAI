@@ -1,3 +1,5 @@
+using Model.Item;
+
 namespace GameEngine.Pronouns;
 
 /// <summary>What the engine does with the command once the resolver has answered.</summary>
@@ -20,7 +22,9 @@ public enum PronounHandling
 /// <param name="Command">The command, with every pronoun that names an object replaced by its noun.</param>
 /// <param name="Handling">See <see cref="PronounHandling" />.</param>
 /// <param name="UnclearWord">For <see cref="PronounHandling.DontKnow" />, the word the player is told about.</param>
-public sealed record PronounOutcome(string Command, PronounHandling Handling, string? UnclearWord = null)
+/// <param name="Meanings">For <see cref="PronounHandling.Settled" />, the objects behind the pronouns.</param>
+public sealed record PronounOutcome(string Command, PronounHandling Handling, string? UnclearWord = null,
+    PronounMeanings? Meanings = null)
 {
     /// <summary>The engine's answer for <see cref="PronounHandling.DontKnow" />.</summary>
     public string DontKnowMessage => $"I don't know what you mean by \"{UnclearWord}\".\n";
@@ -54,6 +58,17 @@ public sealed record PronounOutcome(string Command, PronounHandling Handling, st
             command = command[..pronoun.Start] + string.Join(" and ", nouns) + command[end..];
         }
 
-        return new PronounOutcome(command, PronounHandling.Settled);
+        return new PronounOutcome(command, PronounHandling.Settled, Meanings: MeaningsOf(query, found.Zip(answers)));
     }
+
+    private static PronounMeanings MeaningsOf(PronounQuery query, IEnumerable<(FoundPronoun, SlotResolution)> answers) =>
+        new(query.Command, answers
+            .Where(a => a.Item2.Objects.Count > 0)
+            .GroupBy(a => a.Item1.Word, a => a.Item2.Objects)
+            .ToDictionary(word => word.Key, IReadOnlyList<IItem> (word) => word
+                .SelectMany(ids => ids)
+                .Distinct()
+                .Select(id => query.Candidates.Single(c => c.Id == id).Item)
+                .OfType<IItem>()
+                .ToList()));
 }

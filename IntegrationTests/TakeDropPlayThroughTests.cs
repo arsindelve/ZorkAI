@@ -1,0 +1,169 @@
+using ChatLambda;
+using CloudWatch;
+using CloudWatch.Model;
+using GameEngine;
+using GameEngine.Item;
+using Model.AIGeneration;
+using Model.AIGeneration.Requests;
+using Model.AIParsing;
+using Model.Intent;
+using Model.Interface;
+using Model.Item;
+using Model.Location;
+using Moq;
+using Planetfall;
+using Planetfall.Item.Feinstein;
+using Planetfall.Item.Kalamontee.Admin;
+using Planetfall.Location.Kalamontee;
+using ZorkAI.Jev;
+using ZorkOne;
+using ZorkOne.Item;
+using Kitchen = ZorkOne.Location.Kitchen;
+
+namespace IntegrationTests;
+
+/// <summary>
+///     The play-test sessions of PR #624, typed into the whole engine with live Jev deciding the pronouns and what to
+///     take or drop. <see cref="TakeDropSelectorTests" /> grades the decision; this checks what it sees in a real game
+///     and what the game then does. Only the intent parser and the narrator are stand-ins.
+/// </summary>
+[TestFixture]
+[Explicit("Calls Jev")]
+[NonParallelizable] // every case rebuilds the static Repository
+public class TakeDropPlayThroughTests
+{
+    private static GameEngine<TGame, TContext> Playing<TGame, TContext, TRoom>()
+        where TGame : class, IInfocomGame, new()
+        where TContext : Context<TGame>, new()
+        where TRoom : class, ILocation, new()
+    {
+        var key = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(key))
+            Assert.Ignore($"{JevApiKey.EnvironmentVariable} is not set");
+        var jev = new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, () => Task.FromResult<string?>(key));
+
+        var narrator = new Mock<IGenerationClient>();
+        narrator.Setup(c => c.GenerateNarration(It.IsAny<Request>(), It.IsAny<string>())).ReturnsAsync("NARRATOR");
+
+        var parser = new Mock<IIntentParser>();
+        parser.Setup(p => p.DetermineComplexIntentType(It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync((string? input, string _, string _) => Parse(input!));
+
+        // Strict: a call to the GPT list parser means Jev did not answer, and the case proved nothing.
+        Repository.Reset();
+        var engine = new GameEngine<TGame, TContext>(
+            new ItemProcessorFactory(Mock.Of<IAITakeAndAndDropParser>(MockBehavior.Strict)), parser.Object,
+            narrator.Object, Mock.Of<ISecretsManager>(), Mock.Of<ICloudWatchLogger<TurnLog>>(),
+            Mock.Of<IParseConversation>(), jev);
+        engine.Context.CurrentLocation = Repository.GetLocation<TRoom>();
+        return engine;
+    }
+
+    /// <summary>The shapes the live parser gives these commands.</summary>
+    private static IntentBase Parse(string input)
+    {
+        var words = input.ToLowerInvariant().Split(' ');
+        var noun = string.Join(' ', words.Skip(1).SkipWhile(w => w is "the" or "down" or "up"));
+        return words[0] switch
+        {
+            "take" or "pick" => new TakeIntent { OriginalInput = input, Noun = noun },
+            "drop" or "put" => new DropIntent { OriginalInput = input, Noun = noun },
+            var verb => new SimpleIntent { OriginalInput = input, Verb = verb, Noun = noun }
+        };
+    }
+
+    private static async Task<string> Play(IGameEngine game, params string[] commands)
+    {
+        var response = "";
+        foreach (var command in commands)
+        {
+            response = await game.GetResponse(command) ?? "";
+            Console.WriteLine($"> {command}\n{response.Trim()}\n");
+        }
+
+        return response;
+    }
+
+    private static void Hold(IContext context, params IItem[] items)
+    {
+        foreach (var item in items)
+        {
+            item.CurrentLocation?.RemoveItem(item);
+            context.ItemPlacedHere(item);
+        }
+    }
+
+    [TestCase(new[] { "take sack", "take bottle", "drop them" }, new[] { typeof(Lantern) })]
+    [TestCase(new[] { "take sack", "take bottle", "drop it" }, new[] { typeof(Lantern), typeof(BrownSack) })]
+    [TestCase(new[] { "take sack", "take bottle", "examine sack", "drop it" }, new[] { typeof(Lantern), typeof(Bottle) })]
+    [TestCase(new[] { "take sack and bottle", "put them down", "pick them up" },
+        new[] { typeof(Lantern), typeof(BrownSack), typeof(Bottle) })]
+    [TestCase(new[] { "take sack", "take all but the sack" }, new[] { typeof(Lantern), typeof(BrownSack), typeof(Bottle) })]
+    [TestCase(new[] { "take sack", "drop everything except the sack" }, new[] { typeof(BrownSack) })]
+    [TestCase(new[] { "take sack", "drop all but the sack and the lamp" }, new[] { typeof(Lantern), typeof(BrownSack) })]
+    public async Task Jev_InTheKitchenHoldingTheLamp(string[] commands, Type[] heldAfter)
+    {
+        var game = Playing<ZorkI, ZorkIContext, Kitchen>();
+        Hold(game.Context, Repository.GetItem<Lantern>());
+
+        await Play(game, commands);
+
+        game.Context.Items.Select(i => i.GetType()).Should().BeEquivalentTo(heldAfter);
+    }
+
+    /// <summary>The run is over: "them" is the sack, or the game asks. Never everything held.</summary>
+    [Test]
+    public async Task Jev_DropThemAfterTheRunIsOver()
+    {
+        var game = Playing<ZorkI, ZorkIContext, Kitchen>();
+        Hold(game.Context, Repository.GetItem<Lantern>());
+
+        await Play(game, "take sack", "take bottle", "examine sack", "drop them");
+
+        game.Context.HasItem<Lantern>().Should().BeTrue();
+        game.Context.HasItem<Bottle>().Should().BeTrue();
+    }
+
+    /// <summary>The lower elevator card Floyd is waving about, with the ID card in a pocket.</summary>
+    [TestCase("take card")]
+    [TestCase("take the access card")]
+    [TestCase("take the lower card")]
+    public async Task Jev_TakeTheCardFloydHolds(string command)
+    {
+        var game = Playing<PlanetfallGame, PlanetfallContext, StorageWest>();
+        var floyd = Repository.GetItem<Planetfall.Item.Kalamontee.Mech.FloydPart.Floyd>();
+        ((ICanContainItems)game.Context.CurrentLocation).ItemPlacedHere(floyd);
+        var card = Repository.GetItem<LowerElevatorAccessCard>();
+        floyd.ItemBeingHeld = card;
+        card.CurrentLocation = floyd;
+
+        await Play(game, command);
+
+        game.Context.Items.Should().Contain(card);
+        game.Context.HasItem<IdCard>().Should().BeFalse();
+    }
+
+    [TestCase(new[] { "take upper elevator card", "take kitchen card", "drop them" }, new[] { typeof(IdCard) })]
+    [TestCase(new[] { "take kitchen card", "drop it" }, new[] { typeof(IdCard) })]
+    [TestCase(new[] { "take kitchen card", "examine id card", "drop it" }, new[] { typeof(KitchenAccessCard) })]
+    [TestCase(new[] { "drop the shuttle access card" }, new[] { typeof(IdCard) })]
+    [TestCase(new[] { "take upper elevator card", "take kitchen card", "drop the access card" },
+        new[] { typeof(IdCard), typeof(UpperElevatorAccessCard), typeof(KitchenAccessCard) })]
+    [TestCase(new[] { "take upper elevator card", "take kitchen card", "drop the access card", "the kitchen card" },
+        new[] { typeof(IdCard), typeof(UpperElevatorAccessCard) })]
+    public async Task Jev_WithTheIdCardInHand(string[] commands, Type[] heldAfter)
+    {
+        var game = Playing<PlanetfallGame, PlanetfallContext, StorageWest>();
+        foreach (var item in game.Context.Items.ToList())
+            game.Context.RemoveItem(item);
+        Hold(game.Context, Repository.GetItem<IdCard>());
+        if (commands[0] != "drop the shuttle access card")
+            foreach (var card in new IItem[]
+                         { Repository.GetItem<UpperElevatorAccessCard>(), Repository.GetItem<KitchenAccessCard>() })
+                ((ICanContainItems)game.Context.CurrentLocation).ItemPlacedHere(card);
+
+        await Play(game, commands);
+
+        game.Context.Items.Select(i => i.GetType()).Should().BeEquivalentTo(heldAfter);
+    }
+}

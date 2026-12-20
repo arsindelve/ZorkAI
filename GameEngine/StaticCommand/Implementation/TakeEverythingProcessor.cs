@@ -1,4 +1,5 @@
-﻿using Model.AIGeneration;
+﻿using GameEngine.Item.ItemProcessor;
+using Model.AIGeneration;
 using Model.AIGeneration.Requests;
 using Model.Interface;
 using Model.Item;
@@ -35,22 +36,17 @@ public class TakeEverythingProcessor : IGlobalCommand
     {
         var sb = new StringBuilder();
         var taken = new List<string?>();
-        foreach (var nextItem in items)
+        foreach (var item in items.OfType<IItem>())
         {
-            if(nextItem is null) continue;
+            var result = TakeOrDropInteractionProcessor.TakeIt(context, item);
 
-            if (!string.IsNullOrEmpty(nextItem.CannotBeTakenDescription))
-            {
-                sb.AppendLine($"{nextItem.Name}: {nextItem.CannotBeTakenDescription}");
-                continue;
-            }
-
-            if (nextItem is not ICanBeTakenAndDropped)
+            // Furniture with nothing to say about being taken: nobody asked for it by name.
+            if (result is NoNounMatchInteractionResult)
                 continue;
 
-            sb.AppendLine($"{nextItem.Name}: Taken. ");
-            context.ItemPlacedHere(nextItem);
-            taken.Add(nextItem.NounsForMatching.FirstOrDefault());
+            sb.AppendLine($"{item.Name}: {result.InteractionMessage.Trim()}");
+            if (context.Items.Contains(item))
+                taken.Add(item.NounsForMatching.FirstOrDefault());
         }
 
         // The items just taken become the "them" antecedent, so "take all. drop them" works (issue #248).
@@ -70,48 +66,13 @@ public class TakeEverythingProcessor : IGlobalCommand
         var sb = new StringBuilder();
         foreach (var (noun, item) in itemsWithNouns)
         {
-            if (item is null)
-            {
-                var message = await client.GenerateNarration(
-                    new TakeSomethingThatIsNotPortable(noun), context.SystemPromptAddendum);
-                sb.AppendLine($"{noun}: {message}");
-                continue;
-            }
-
-            // Issue #342 follow-up: a live AI TakeIntent that resolves multiple nouns (e.g. "take rope
-            // and knife") reaches this method directly instead of TakeIt, so it needs the same darkness
-            // guard - an item not already in inventory must not be resolvable while the room is dark.
-            if (context.ItIsDarkHere && !context.Items.Contains(item))
-            {
-                sb.AppendLine($"{noun}: It's too dark to see! ");
-                continue;
-            }
-
-            // Check if the item is actually available in scope (room or inventory containers)
-            var itemsInLocation = ((ICanContainItems)context.CurrentLocation).GetAllItemsRecursively;
-            var itemsInInventory = context.GetAllItemsRecursively;
-            if (!itemsInLocation.Contains(item) && !itemsInInventory.Contains(item))
-            {
-                var message = await client.GenerateNarration(
-                    new TakeSomethingThatIsNotPortable(noun), context.SystemPromptAddendum);
-                sb.AppendLine($"{noun}: {message}");
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(item.CannotBeTakenDescription))
-            {
-                sb.AppendLine($"{item.Name}: {item.CannotBeTakenDescription}");
-                continue;
-            }
-
-            if (item is not ICanBeTakenAndDropped)
-                continue;
-
-            sb.AppendLine($"{item.Name}: Taken. ");
-            context.ItemPlacedHere(item);
-            // A "take X and Y" command is part of the player's contiguous take run, so append each
-            // item to the "them" group rather than replacing it (issue #248 review follow-up).
-            context.RememberAntecedentNoun(item.NounsForMatching.FirstOrDefault());
+            // TakeIt is the one way to take something: the dark, closed containers, the player's load and whatever the
+            // object or its container does about it (the trophy case takes its points back) apply to a batch too.
+            var result = TakeOrDropInteractionProcessor.TakeIt(context, item);
+            var message = result is NoNounMatchInteractionResult
+                ? await client.GenerateNarration(new TakeSomethingThatIsNotPortable(noun), context.SystemPromptAddendum)
+                : result.InteractionMessage;
+            sb.AppendLine($"{item?.Name ?? noun}: {message.Trim()}");
         }
 
         return sb.ToString();

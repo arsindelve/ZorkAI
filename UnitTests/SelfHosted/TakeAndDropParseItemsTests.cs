@@ -30,4 +30,8 @@ public class TakeAndDropParseItemsTests
         OpenAITakeAndDropListParser.ParseItems("{\"items\": \"not-an-array\"}").Should().BeEmpty();
         OpenAITakeAndDropListParser.ParseItems(null).Should().BeEmpty();
     }
+
+    [Test]
+    public void Should_DropNullAndBlankNames_When_TheModelReturnsThem() =>
+        OpenAITakeAndDropListParser.ParseItems("{\"items\": [null, \"lamp\", \" \"]}").Should().Equal("lamp");
 }
