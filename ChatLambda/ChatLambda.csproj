@@ -15,6 +15,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\ZorkAI.OpenAI\ZorkAI.OpenAI.csproj" />
+      <ProjectReference Include="..\ZorkAI.Jev\ZorkAI.Jev.csproj" />
     </ItemGroup>
 
 </Project>
