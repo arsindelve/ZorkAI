@@ -6,6 +6,7 @@ enum DialogType {
     Restart = 'Restart',
     ReleaseNotes = 'ReleaseNotes',
     Preferences = 'Preferences',
+    MediaChoice = 'MediaChoice',
 }
 
 export default DialogType;

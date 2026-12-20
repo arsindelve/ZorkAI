@@ -12,10 +12,11 @@ export type TranscriptMarker = 'none' | 'time' | 'number';
 /** Menu order. `none` is how the transcript has always looked and stays the default. */
 export const TRANSCRIPT_MARKERS: readonly TranscriptMarker[] = ['none', 'time', 'number'];
 
+/** Worded to follow the Preferences row they sit in: "Before commands". */
 export const TRANSCRIPT_MARKER_LABELS: Record<TranscriptMarker, string> = {
-    none: 'None',
-    time: 'Time of day',
-    number: 'Command number',
+    none: 'Nothing',
+    time: 'The time',
+    number: 'A count',
 };
 
 export const TRANSCRIPT_MARKER_DESCRIPTIONS: Record<TranscriptMarker, string> = {
