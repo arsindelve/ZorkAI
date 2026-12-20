@@ -10,7 +10,7 @@ namespace UnitTests.Pronouns;
 ///     The engine with Jev deciding pronouns (issue #612): the decision replaces the GPT resolver and the last-noun
 ///     substitution, and the old path still runs when Jev gives no answer.
 /// </summary>
-public class JevPronounEngineTests : EngineTestsBase
+public class PronounEngineTests : EngineTestsBase
 {
     private RecordingParser _parser = null!;
 

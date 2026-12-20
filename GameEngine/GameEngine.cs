@@ -50,7 +50,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
     // Issue #612: Jev decides what "it", "them", "him", "that"... stand for. Null without a Jev client, and
     // then (as when Jev gives no answer) the GPT resolver and ItProcessor work as they always have.
-    private readonly JevPronounResolver? _jevPronouns;
+    private readonly ScopedPronounResolver? _scopedPronouns;
 
     // This sentence's pronoun decision, read at the ItProcessor step; null when Jev did not decide.
     private PronounOutcome? _pronounOutcome;
@@ -110,7 +110,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     {
         _logger = logger;
         _secretsManager = secretsManager;
-        _jevPronouns = jevClient is null ? null : new JevPronounResolver(jevClient);
+        _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
         _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
         parseConversation.Logger = logger;
         _gameInstance = new TInfocomGame();
@@ -161,7 +161,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         IJevClient? jevClient = null)
     {
         Repository.Reset();
-        _jevPronouns = jevClient is null ? null : new JevPronounResolver(jevClient);
+        _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
 
         Context = new TContext { Engine = this };
         IntroText = string.Empty;
@@ -601,7 +601,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         {
             // Jev first (issue #612). Its decision stands even when it leaves a word as typed: "I knew it" must not
             // become "I knew leaflet" further down.
-            _pronounOutcome = await ResolvePronounsWithJev(_currentInput!);
+            _pronounOutcome = await ResolvePronounsInScope(_currentInput!);
             if (_pronounOutcome is not null)
             {
                 _currentInput = _pronounOutcome.Command;
@@ -761,13 +761,13 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     ///     Asks Jev what each pronoun in the command stands for, out of what the player can reach here. Null when
     ///     there is no Jev client, no pronoun, or no answer from Jev; then the GPT resolver runs instead.
     /// </summary>
-    private async Task<PronounOutcome?> ResolvePronounsWithJev(string input)
+    private async Task<PronounOutcome?> ResolvePronounsInScope(string input)
     {
-        if (_jevPronouns is null || PronounSlots.Find(input).Count == 0)
+        if (_scopedPronouns is null || PronounSlots.Find(input).Count == 0)
             return null;
 
         var query = PronounScope.Build(input, Context);
-        var answers = await _jevPronouns.ResolveAsync(query);
+        var answers = await _scopedPronouns.ResolveAsync(query);
         if (answers is null)
             return null;
 

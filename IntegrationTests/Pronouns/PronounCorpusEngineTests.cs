@@ -7,13 +7,13 @@ using ZorkAI.Jev;
 namespace IntegrationTests.Pronouns;
 
 /// <summary>
-///     Runs every corpus case through the engine's pronoun resolver (<see cref="EngineJevResolver" />). One test
+///     Runs every corpus case through the engine's pronoun resolver (<see cref="EngineCorpusResolver" />). One test
 ///     per case, named after it and tagged with its categories, so a family can be run alone
 ///     (<c>--filter "TestCategory=reaction"</c>), plus a summary that prints the table by category. Run all of it with
 ///     <c>--filter "TestCategory=PronounCorpus"</c>: the test adapter skips an explicit fixture picked by name.
 ///     <para>
 ///         A harmful answer fails a case; so does any miss on a strict case. Failures listed in
-///         <c>Corpus/known-failures.jev-two-call.tsv</c> are reported as warnings instead, so the suite is a
+///         <c>Corpus/known-failures.two-question.tsv</c> are reported as warnings instead, so the suite is a
 ///         regression gate: anything new is red. Remove a line once it passes. Needs <c>TYPESAFE_API_KEY</c>;
 ///         skipped without it. A full run takes about a minute: each case sends its questions to Jev in three
 ///         parallel requests.
@@ -23,9 +23,9 @@ namespace IntegrationTests.Pronouns;
 [Explicit("Calls the TypeSafe Jev API; needs TYPESAFE_API_KEY")]
 [Category("PronounCorpus")]
 [Parallelizable(ParallelScope.Children)]
-public class PronounCorpusJevTests
+public class PronounCorpusEngineTests
 {
-    private const string KnownFailuresFile = "known-failures.jev-two-call.tsv";
+    private const string KnownFailuresFile = "known-failures.two-question.tsv";
 
     private static readonly SemaphoreSlim Throttle = new(16);
     private static readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<SlotResolution>>>> Answers = new();
@@ -37,7 +37,7 @@ public class PronounCorpusJevTests
         var key = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
         return string.IsNullOrWhiteSpace(key)
             ? null
-            : new EngineJevResolver(new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+            : new EngineCorpusResolver(new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
                 () => Task.FromResult<string?>(key)));
     });
 

@@ -123,7 +123,7 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   Failures log `AI_FAILURE`, so the AI-failure alarm in each deployed stack's `serverless.template` (Zork,
   Planetfall, Stationfall) covers Jev too; a new stack needs that alarm copied in.
 - **Model**: pinned in `JevClient.DefaultModel`; move it deliberately after rerunning the `[Explicit]` Jev integration tests.
-- **Pronouns**: `GameEngine/Pronouns/JevPronounResolver` resolves pronouns before the parser (issue #612): rules,
+- **Pronouns**: `GameEngine/Pronouns/ScopedPronounResolver` resolves pronouns before the parser (issue #612): rules,
   then two parallel Jev questions (is it a game thing? which object?), plus a yes/no per object for plural words.
   It pins its own model (`jev-1.16.0`), not `JevClient.DefaultModel`. When it can't answer, the engine falls back
   to the GPT `PronounResolver` and `ItProcessor`. `IntegrationTests/Pronouns/` is its regression corpus (2,295

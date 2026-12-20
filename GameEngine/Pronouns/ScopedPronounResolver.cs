@@ -33,8 +33,8 @@ namespace GameEngine.Pronouns;
 /// <param name="jev">The shared Jev client.</param>
 /// <param name="feature">Names the caller in Jev failure reports.</param>
 /// <param name="model">The Jev model; the thresholds were tuned on <see cref="Model" />.</param>
-public sealed class JevPronounResolver(IJevClient jev, string feature = JevPronounResolver.Feature,
-    string model = JevPronounResolver.Model)
+public sealed class ScopedPronounResolver(IJevClient jev, string feature = ScopedPronounResolver.Feature,
+    string model = ScopedPronounResolver.Model)
 {
     public const string Feature = "pronoun-resolver";
 
@@ -74,7 +74,7 @@ public sealed class JevPronounResolver(IJevClient jev, string feature = JevProno
                            "or something that only exists in the player's imagination or in a story they are telling"
     };
 
-    public string Name => $"jev-two-call ({model})";
+    public string Name => $"two-question ({model})";
 
     /// <summary>
     ///     One answer per pronoun in the command, in <see cref="PronounSlots.Find" /> order; empty when there is

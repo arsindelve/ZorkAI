@@ -7,7 +7,7 @@ namespace UnitTests.Pronouns;
 ///     The resolver's rules, with Jev's answers made up: what each combination of answers must turn into. The real
 ///     answers are measured by the pronoun corpus in <c>IntegrationTests/Pronouns</c>.
 /// </summary>
-public class JevPronounResolverTests
+public class ScopedPronounResolverTests
 {
     private static readonly PronounCandidate Leaflet = new("leaflet", "leaflet", ["leaflet"], "the leaflet", false, false);
 
@@ -24,7 +24,7 @@ public class JevPronounResolverTests
 
     private static Task<IReadOnlyList<SlotResolution>?> Resolve(PronounQuery query, string choice, double confidence,
         double gameThing, Dictionary<string, double>? sets = null) =>
-        new JevPronounResolver(FakeJev.Answering(choice, confidence, gameThing, sets)).ResolveAsync(query);
+        new ScopedPronounResolver(FakeJev.Answering(choice, confidence, gameThing, sets)).ResolveAsync(query);
 
     [Test]
     public async Task NamesTheObject_When_TheGateAndTheChoiceAgree()
@@ -110,7 +110,7 @@ public class JevPronounResolverTests
     public async Task AnswersNothing_When_ThereIsNoPronoun()
     {
         var jev = FakeJev.Answering("leaflet", 0.9, 0.9);
-        var got = await new JevPronounResolver(jev).ResolveAsync(Query("read leaflet", Leaflet));
+        var got = await new ScopedPronounResolver(jev).ResolveAsync(Query("read leaflet", Leaflet));
         got.Should().BeEmpty();
         jev.Requests.Should().Be(0);
     }
@@ -120,7 +120,7 @@ public class JevPronounResolverTests
     {
         var jev = FakeJev.Answering("leaflet", 0.9, 0.9);
         // "him" has no creature to stand for; "it" can't be the leaflet its own clause names.
-        var got = await new JevPronounResolver(jev).ResolveAsync(Query("give him the leaflet and put the leaflet in it",
+        var got = await new ScopedPronounResolver(jev).ResolveAsync(Query("give him the leaflet and put the leaflet in it",
             Leaflet));
         got!.Select(r => r.Value).Should().Equal("LEAVE", "LEAVE");
         jev.Requests.Should().Be(0);
@@ -129,7 +129,7 @@ public class JevPronounResolverTests
     [Test]
     public async Task ReturnsNull_When_JevGivesNoAnswer()
     {
-        var got = await new JevPronounResolver(new FakeJev((_, _) => null)).ResolveAsync(Query("read it", Leaflet));
+        var got = await new ScopedPronounResolver(new FakeJev((_, _) => null)).ResolveAsync(Query("read it", Leaflet));
         got.Should().BeNull();
     }
 
@@ -140,7 +140,7 @@ public class JevPronounResolverTests
         var choiceOnly = new FakeJev((_, q) => ((IReadOnlyDictionary<string, string>)q.Criteria).ContainsKey("game_thing")
             ? null
             : new JevAnswer("choice", null, "leaflet", 0.99, null, "{}"));
-        var got = await new JevPronounResolver(choiceOnly).ResolveAsync(Query("I knew it", Leaflet));
+        var got = await new ScopedPronounResolver(choiceOnly).ResolveAsync(Query("I knew it", Leaflet));
         got.Should().BeNull();
     }
 
@@ -148,7 +148,7 @@ public class JevPronounResolverTests
     public async Task UsesTheModelItWasTunedOn()
     {
         var jev = FakeJev.Answering("leaflet", 0.9, 0.9);
-        await new JevPronounResolver(jev).ResolveAsync(Query("read it", Leaflet));
-        jev.Models.Should().OnlyContain(m => m == JevPronounResolver.Model);
+        await new ScopedPronounResolver(jev).ResolveAsync(Query("read it", Leaflet));
+        jev.Models.Should().OnlyContain(m => m == ScopedPronounResolver.Model);
     }
 }

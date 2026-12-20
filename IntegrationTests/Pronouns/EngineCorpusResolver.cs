@@ -4,12 +4,12 @@ using ZorkAI.Jev;
 namespace IntegrationTests.Pronouns;
 
 /// <summary>
-///     The engine's <see cref="JevPronounResolver" />, given each corpus case's candidates instead of the live game's
+///     The engine's <see cref="ScopedPronounResolver" />, given each corpus case's candidates instead of the live game's
 ///     scope: what is measured is the decision, not the scope (<see cref="PronounScope" /> builds that in play).
 /// </summary>
-public sealed class EngineJevResolver(IJevClient jev) : IPronounCorpusResolver
+public sealed class EngineCorpusResolver(IJevClient jev) : IPronounCorpusResolver
 {
-    private readonly JevPronounResolver _resolver = new(jev, "pronoun-corpus");
+    private readonly ScopedPronounResolver _resolver = new(jev, "pronoun-corpus");
 
     public string Name => _resolver.Name;
 
