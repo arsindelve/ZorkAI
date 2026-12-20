@@ -1,3 +1,4 @@
+using GameEngine.Pronouns;
 using Model.Interface;
 using Model.Item;
 using ZorkAI.Jev;
@@ -57,9 +58,10 @@ public sealed class JevTakeDropSelector(IJevClient jev, string model = JevTakeDr
 
         var ids = candidates.Select((_, i) => $"o{i}").ToList();
         var objects = candidates.Select((item, i) => new { id = ids[i], name = Describe(item, context) }).ToList();
+        var pronouns = WhatPronounsMean(command, candidates, context);
 
         var questions = candidates.Select((item, i) => (ids[i], JevQuestion.Noul(
-                $"Does the player's command ask to {verb} the {Describe(item, context)}?",
+                $"Does the player's command ask to {verb} the {Describe(item, context)}?{pronouns}",
                 $"Yes: the command names this object, or it is covered by \"all\", \"everything\" or a group the " +
                 "object belongs to (\"the tools\", \"the weapons\"), and the command does not exclude it.",
                 "No: the command does not ask for this object, or excludes it (\"except\", \"but\", \"not\"), or " +
@@ -67,7 +69,9 @@ public sealed class JevTakeDropSelector(IJevClient jev, string model = JevTakeDr
                 "something it holds or something next to it.")))
             .ToDictionary(q => q.Item1, q => q.Item2);
 
-        var answers = await jev.AskAsync(Feature, new { command, verb, objects }, questions, model);
+        var answers = await jev.AskAsync(Feature,
+            new { command, verb, objects, previous_command = context.LastInput, game_response = context.LastResponse },
+            questions, model);
         if (answers is null)
             return null;
 
@@ -77,11 +81,52 @@ public sealed class JevTakeDropSelector(IJevClient jev, string model = JevTakeDr
             .ToArray();
     }
 
+    /// <summary>
+    ///     Issue #626: what "them" and "it" refer to, said outright, as " In this command, "them" means the brown sack
+    ///     and the bottle." Told only "drop them" and what the player holds, Jev reads "them" as everything held, so
+    ///     "take sack. take bottle. drop them" dropped the lamp too. The game already knows: "them" is the run of takes
+    ///     and drops the player just made (<see cref="IContext.LastNouns" />), "it" the last object they handled
+    ///     (<see cref="IContext.LastNoun" />). Only objects among the candidates are named; when none is, nothing is
+    ///     said, rather than tell Jev a pronoun means something it cannot see.
+    /// </summary>
+    private static string WhatPronounsMean(string command, List<IItem> candidates, IContext context)
+    {
+        var said = PronounSlots.Find(command).Select(p => p.Word).ToHashSet();
+        var meanings = new List<string>();
+
+        foreach (var word in said.Where(PronounSlots.Plural.Contains))
+            if (Named(context.LastNouns) is { Count: > 0 } them)
+                meanings.Add($"\"{word}\" means {Join(them)}");
+
+        foreach (var word in said.Where(w => w is "it" or "this" or "that"))
+            if (Named([context.LastNoun]) is { Count: > 0 } it)
+                meanings.Add($"\"{word}\" means {Join(it)}");
+
+        return meanings.Count == 0 ? "" : $" In this command, {string.Join(", and ", meanings)}, and nothing else.";
+
+        List<IItem> Named(IEnumerable<string?> nouns) =>
+            nouns.Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => candidates.FirstOrDefault(c =>
+                    c.NounsForMatching.Contains(n!.Trim(), StringComparer.OrdinalIgnoreCase)))
+                .OfType<IItem>()
+                .Distinct()
+                .ToList();
+
+        string Join(List<IItem> items)
+        {
+            var names = items.Select(item => $"the {NameOf(item)}").ToList();
+            return names.Count == 1 ? names[0] : $"{string.Join(", ", names[..^1])} and {names[^1]}";
+        }
+    }
+
+    private static string NameOf(IItem item) =>
+        string.IsNullOrWhiteSpace(item.Name) ? item.NounsForMatching[0].ToLowerInvariant() : item.Name.ToLowerInvariant();
+
     /// <summary>"brass lantern (also called lamp, lantern), in the trophy case".</summary>
     private static string Describe(IItem item, IContext context)
     {
         var nouns = item.NounsForMatching.Select(n => n.ToLowerInvariant()).Distinct().ToList();
-        var name = string.IsNullOrWhiteSpace(item.Name) ? nouns[0] : item.Name.ToLowerInvariant();
+        var name = NameOf(item);
         var others = nouns.Where(n => n != name).Take(4).ToList();
         var described = others.Count == 0 ? name : $"{name} (also called {string.Join(", ", others)})";
 

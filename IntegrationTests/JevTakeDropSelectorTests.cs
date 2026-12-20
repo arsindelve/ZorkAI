@@ -122,6 +122,73 @@ public class JevTakeDropSelectorTests
         Grade(command, names, context, take: false, expected);
     }
 
+    /// <summary>
+    ///     Issue #626: pronouns after a run of takes or drops. In the kitchen, holding the lamp (and, when
+    ///     <c>alsoSword</c>, the sword), the player took the sack and then the bottle, or dropped them, as the game
+    ///     records it: "them" is that run, "it" the bottle.
+    /// </summary>
+    public static IEnumerable<TestCaseData> PronounCases()
+    {
+        TestCaseData Case(string command, bool dropped, bool alsoSword, params Type[] expected) =>
+            new TestCaseData(command, dropped, alsoSword, expected)
+                .SetName($"Pronoun: {command} after {(dropped ? "dropping" : "taking")} sack, bottle" +
+                         $"{(alsoSword ? " (holding lamp, sword)" : " (holding lamp)")}");
+
+        yield return Case("drop them", false, false, typeof(BrownSack), typeof(Bottle));
+        yield return Case("drop them", false, true, typeof(BrownSack), typeof(Bottle));
+        yield return Case("put them down", false, true, typeof(BrownSack), typeof(Bottle));
+        yield return Case("drop it", false, true, typeof(Bottle));
+        yield return Case("take them", true, false, typeof(BrownSack), typeof(Bottle));
+        yield return Case("pick them up", true, true, typeof(BrownSack), typeof(Bottle));
+        yield return Case("take it", true, true, typeof(Bottle));
+    }
+
+    [TestCaseSource(nameof(PronounCases))]
+    public async Task Jev_Pronoun(string command, bool dropped, bool alsoSword, Type[] expected)
+    {
+        var context = AfterARun(dropped, alsoSword);
+        var selector = JevSelector();
+        var names = dropped ? await selector.SelectToTake(command, context) : await selector.SelectToDrop(command, context);
+        Grade(command, names, context, take: dropped, expected);
+    }
+
+    [TestCaseSource(nameof(PronounCases))]
+    public async Task Gpt_Pronoun(string command, bool dropped, bool alsoSword, Type[] expected)
+    {
+        var context = AfterARun(dropped, alsoSword);
+        var names = dropped
+            ? await Gpt().GetListOfItemsToTake(command, context.CurrentLocation.GetDescriptionForGeneration(context))
+            : await Gpt().GetListOfItemsToDrop(command, context.ItemListDescription(string.Empty + Environment.NewLine, null));
+        Grade(command, names, context, take: dropped, expected);
+    }
+
+    private static IContext AfterARun(bool dropped, bool alsoSword)
+    {
+        var context = InRoom(typeof(Kitchen));
+        var kitchen = (ICanContainItems)context.CurrentLocation;
+        foreach (var held in alsoSword ? new IItem[] { Repository.GetItem<Lantern>(), Repository.GetItem<Sword>() }
+                     : [Repository.GetItem<Lantern>()])
+        {
+            held.CurrentLocation?.RemoveItem(held);
+            context.ItemPlacedHere(held);
+        }
+
+        foreach (var item in new IItem[] { Repository.GetItem<BrownSack>(), Repository.GetItem<Bottle>() })
+        {
+            if (!dropped)
+            {
+                kitchen.RemoveItem(item);
+                context.ItemPlacedHere(item);
+            }
+
+            context.RememberAntecedentNoun(item.NounsForMatching[0]);
+        }
+
+        context.LastInput = dropped ? "drop bottle" : "take bottle";
+        context.LastResponse = dropped ? "Dropped" : "Taken.";
+        return context;
+    }
+
     private static void Grade(string command, string[]? names, IContext context, bool take, Type[] expected)
     {
         Assert.That(names, Is.Not.Null, "no answer: check the key, the model and the logs");

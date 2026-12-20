@@ -120,6 +120,111 @@ public class JevTakeDropSelectorTests
         jev.Requests.Should().Be(0);
     }
 
+    /// <summary>
+    ///     The player in the kitchen holding the lamp, having just taken the sack and then the bottle: the run of
+    ///     takes that "them" refers to, as the take path records it.
+    /// </summary>
+    private static ZorkIContext HoldingLampAfterTakingSackThenBottle()
+    {
+        var context = InKitchen();
+        var kitchen = (ICanContainItems)context.CurrentLocation;
+        context.ItemPlacedHere(Repository.GetItem<Lantern>());
+        foreach (var item in new IItem[] { Repository.GetItem<BrownSack>(), Repository.GetItem<Bottle>() })
+        {
+            kitchen.RemoveItem(item);
+            context.ItemPlacedHere(item);
+            context.RememberAntecedentNoun(item.NounsForMatching[0]);
+        }
+
+        context.LastInput = "take bottle";
+        context.LastResponse = "Taken.";
+        return context;
+    }
+
+    private static async Task<List<string>> QuestionsFor(string command, IContext context, bool drop = true)
+    {
+        var questions = new List<string>();
+        var jev = new FakeJev((_, q) =>
+        {
+            questions.Add(q.Instructions);
+            return new JevAnswer("noul", 0.1, null, null, null, "{}");
+        });
+
+        var selector = new JevTakeDropSelector(jev);
+        await (drop ? selector.SelectToDrop(command, context) : selector.SelectToTake(command, context));
+        return questions;
+    }
+
+    [Test]
+    public async Task Should_TellJevWhatThemMeans_When_TheCommandSaysThem()
+    {
+        // Issue #626: "take sack. take bottle. drop them" with a lamp in hand. Told only "drop them" and what the
+        // player holds, Jev reads "them" as everything held, and the lamp goes too. "them" is the run of takes.
+        var questions = await QuestionsFor("drop them", HoldingLampAfterTakingSackThenBottle());
+
+        questions.Should().HaveCount(3).And
+            .AllSatisfy(q => q.Should().Contain("\"them\" means the brown sack and the bottle"));
+    }
+
+    [Test]
+    public async Task Should_TellJevWhatItMeans_When_TheCommandSaysIt()
+    {
+        var questions = await QuestionsFor("drop it", HoldingLampAfterTakingSackThenBottle());
+
+        questions.Should().AllSatisfy(q => q.Should().Contain("\"it\" means the bottle"));
+    }
+
+    [Test]
+    public async Task Should_TellJevWhatThemMeans_When_Taking()
+    {
+        // The same run, the other way round: dropped the sack and the bottle, then "take them".
+        var context = InKitchen();
+        context.RememberAntecedentNoun("sack");
+        context.RememberAntecedentNoun("bottle");
+
+        var questions = await QuestionsFor("pick them up", context, drop: false);
+
+        questions.Should().NotBeEmpty().And
+            .AllSatisfy(q => q.Should().Contain("\"them\" means the brown sack and the bottle"));
+    }
+
+    [Test]
+    public async Task Should_DropTheRunOfTakes_When_ThePlayerSaysDropThem()
+    {
+        // Issue #626, through the processor: Jev picks the sack and the bottle; both go, the lamp stays.
+        var context = HoldingLampAfterTakingSackThenBottle();
+        var processor = new TakeOrDropInteractionProcessor(_gpt.Object,
+            new JevTakeDropSelector(SayingYesTo("brown sack (", "the bottle (")));
+
+        var (_, message) = await processor.Process(new DropIntent { OriginalInput = "drop them", Noun = "them" },
+            context, Mock.Of<IGenerationClient>());
+
+        context.Items.Should().ContainSingle().Which.Should().BeOfType<Lantern>();
+        message.Should().NotContainEquivalentOf("carrying");
+        _gpt.VerifyNoOtherCalls();
+    }
+
+    [Test]
+    public async Task Should_SayNothingAboutPronouns_When_TheCommandHasNone()
+    {
+        var questions = await QuestionsFor("drop the lamp", HoldingLampAfterTakingSackThenBottle());
+
+        questions.Should().NotBeEmpty().And.AllSatisfy(q => q.Should().NotContain(" means "));
+    }
+
+    [Test]
+    public async Task Should_SayNothingAboutThem_When_NothingItCouldMeanIsHere()
+    {
+        // "them" was the lunch and garlic, which are not here: telling Jev it means nothing it can see would only
+        // mislead it, so the question is asked as before.
+        var context = HoldingLampAfterTakingSackThenBottle();
+        context.LastNouns = ["lunch", "garlic"];
+
+        var questions = await QuestionsFor("drop them", context);
+
+        questions.Should().NotBeEmpty().And.AllSatisfy(q => q.Should().NotContain(" means "));
+    }
+
     [Test]
     public async Task Should_AskOnceOnThePinnedModel()
     {
