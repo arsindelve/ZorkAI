@@ -50,11 +50,18 @@ namespace UnitTests.SelfHosted;
 ///     session's turn could be saved, or reported, with another session's world in it.
 ///     </para>
 ///     <para>
-///     The tests that race real threads (<see cref="SessionsStartedAtTheSameMoment_AllStart" /> and
-///     <see cref="ManySessionsRehydratingAndTakingTurnsAtOnce_EachSeesOnlyItsOwnGame" />) can only make
-///     the old failure likely, not certain; with <see cref="GameWorldLock" /> in place they pass every
-///     time. The interleaving tests are deterministic either way: they stop one session's request
-///     mid-turn, let another session's request run, and check whose world each one ended up with.
+///     <b>Deterministic.</b> The proof is the interleaving tests: each stops one session's request at a
+///     chosen point, lets another session's request run or queue, and checks whose world each one ended up
+///     with. They wait on events (a hold being reached, <see cref="GameWorldLock.WhenWaiting" />), never on
+///     the clock; <c>WaitAsync(Patience)</c> only turns a hang into a failure. Sessions and saved games are
+///     kept in memory, and no test may touch the disk (TearDown checks the save directory was never made).
+///     The production engines still roll their own dice, as every engine does, so no assertion here depends
+///     on a roll: the one random value they report, the clock, is pinned per session where it is compared.
+///     </para>
+///     <para>
+///     The two tests that race real threads (<see cref="Should_StartEveryNewSession_When_ManyArriveAtOnce" />
+///     and <see cref="Should_ShowEachSessionOnlyItsOwnGame_When_ManyRehydrateAndPlayAtOnce" />) are
+///     [Explicit] stress tests, not proof: racing threads can only make the old failure likely.
 ///     </para>
 ///     <para>
 ///     Environment variables are process-global; each test restores what it found. The assembly runs with
@@ -92,7 +99,7 @@ public class ConcurrentGameRequestsTests
         web => web.UseStartup<EscapeRoomStartup>());
 
     private readonly Dictionary<string, string?> _originalEnvironment = new();
-    private string _saveDirectory = null!;
+    private string _neverUsedSaveDirectory = null!;
 
     [SetUp]
     public void SetUp()
@@ -100,12 +107,16 @@ public class ConcurrentGameRequestsTests
         foreach (var name in EnvironmentVariables)
             _originalEnvironment[name] = Environment.GetEnvironmentVariable(name);
 
-        _saveDirectory = Path.Combine(Path.GetTempPath(), "zorkai-concurrency-" + Guid.NewGuid().ToString("N"));
+        // Every host keeps sessions and saved games in memory (see GameHost.Start), so nothing should ever
+        // create this. It is set so that, if something did reach for the disk, it would land here, where
+        // TearDown notices, and not in the developer's ~/.zorkai.
+        _neverUsedSaveDirectory =
+            Path.Combine(Path.GetTempPath(), "zorkai-concurrency-" + Guid.NewGuid().ToString("N"));
 
         // Self-hosted, as the docker-compose backends run, with nothing for the model client to reach:
         // every request here is either answered without AI or sent with NoGeneratedResponses.
         Environment.SetEnvironmentVariable(SelfHostedMode.EnvironmentVariableName, "true");
-        Environment.SetEnvironmentVariable(SelfHostedStorage.SaveDirectoryVariable, _saveDirectory);
+        Environment.SetEnvironmentVariable(SelfHostedStorage.SaveDirectoryVariable, _neverUsedSaveDirectory);
         Environment.SetEnvironmentVariable("OPENAI_BASE_URL", "http://127.0.0.1:9/v1");
         Environment.SetEnvironmentVariable("ZORKAI_PROVIDER", null);
         Environment.SetEnvironmentVariable("OPEN_AI_KEY", null);
@@ -120,10 +131,10 @@ public class ConcurrentGameRequestsTests
         foreach (var (name, value) in _originalEnvironment)
             Environment.SetEnvironmentVariable(name, value);
 
-        if (Directory.Exists(_saveDirectory))
-            Directory.Delete(_saveDirectory, true);
-
         Repository.Reset();
+
+        Directory.Exists(_neverUsedSaveDirectory).Should().BeFalse(
+            "these tests keep every session and saved game in memory, so nothing may write to disk");
     }
 
     private static IEnumerable<Backend> AllBackends()
@@ -144,18 +155,25 @@ public class ConcurrentGameRequestsTests
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Racing real threads through each backend's production engine.
+    // Stress: racing real threads through each backend's production engine. Explicit, because racing
+    // threads can only make the old failure likely; the deterministic tests below are the proof.
     // ---------------------------------------------------------------------------------------------
+
+    private const string StressOnly =
+        "Stress test: races real threads, so it can only make the old failure likely. The deterministic " +
+        "interleaving tests in this class are the proof; run this by hand when changing the lock.";
 
     /// <summary>
     ///     The reported crash: several players opening the game at the same moment. Each GET builds an
     ///     engine, building one resets and repopulates the static Repository, and concurrent builds
-    ///     collided on its dictionaries: HTTP 500.
+    ///     collided on its dictionaries: HTTP 500. The deterministic proof is
+    ///     <see cref="Should_BuildOneNewGameAtATime_When_TwoPlayersStartTogether" />.
     /// </summary>
     [TestCaseSource(nameof(AllBackends))]
-    public async Task SessionsStartedAtTheSameMoment_AllStart(Backend backend)
+    [Explicit(StressOnly)]
+    public async Task Should_StartEveryNewSession_When_ManyArriveAtOnce(Backend backend)
     {
-        await using var host = await GameHost.Start(backend, _saveDirectory);
+        await using var host = await GameHost.Start(backend);
 
         for (var round = 0; round < 4; round++)
         {
@@ -177,9 +195,10 @@ public class ConcurrentGameRequestsTests
     ///     with somebody else's world.
     /// </summary>
     [TestCaseSource(nameof(AllBackends))]
-    public async Task ManySessionsRehydratingAndTakingTurnsAtOnce_EachSeesOnlyItsOwnGame(Backend backend)
+    [Explicit(StressOnly)]
+    public async Task Should_ShowEachSessionOnlyItsOwnGame_When_ManyRehydrateAndPlayAtOnce(Backend backend)
     {
-        await using var host = await GameHost.Start(backend, _saveDirectory);
+        await using var host = await GameHost.Start(backend);
 
         var sessions = Enumerable.Range(0, 8).Select(i => $"s{i}").ToList();
         var lastSeen = new Dictionary<string, Reply>();
@@ -230,22 +249,60 @@ public class ConcurrentGameRequestsTests
     // ---------------------------------------------------------------------------------------------
 
     /// <summary>
+    ///     The reported crash, made deterministic. Building an engine resets and repopulates the static
+    ///     Repository, so two new sessions must never build theirs at the same time. Session A's GET is
+    ///     stopped after its engine is built (the controller has it) and before its response, and session B
+    ///     arrives: B must queue until A is done, not build a second world over A's. Racing threads, as in
+    ///     <see cref="Should_StartEveryNewSession_When_ManyArriveAtOnce" />, turned the overlap into
+    ///     "An item with the same key has already been added"; this checks the overlap itself.
+    /// </summary>
+    [TestCaseSource(nameof(AllBackends))]
+    public async Task Should_BuildOneNewGameAtATime_When_TwoPlayersStartTogether(Backend backend)
+    {
+        await using var host = await GameHost.Start(backend);
+
+        var hold = host.Sessions.HoldWhileReading("a");
+        var first = host.Get("a");
+        await hold.Reached.WaitAsync(Patience);
+
+        var second = host.Get("b");
+        try
+        {
+            await RanOrQueued(second);
+            second.IsCompleted.Should().BeFalse(
+                "B's new game would have been built over the world A's request was still using");
+        }
+        finally
+        {
+            hold.Release();
+        }
+
+        foreach (var reply in new[] { await first.WaitAsync(Patience), await second.WaitAsync(Patience) })
+        {
+            reply.Status.Should().Be(HttpStatusCode.OK, reply.Body);
+            reply.LocationName.Should().Be(backend.StartingRoom);
+        }
+    }
+
+    /// <summary>
     ///     Only game requests take the lock. "/" is what the docker-compose healthcheck polls, with a
     ///     five-second timeout; a slow local model can hold one turn for longer than that, and a health
     ///     check queued behind it would report a working backend as unhealthy.
     /// </summary>
     [TestCaseSource(nameof(AllBackends))]
-    public async Task TheRootEndpoint_DoesNotQueueBehindATurnInProgress(Backend backend)
+    public async Task Should_AnswerTheRootEndpoint_When_ATurnIsInProgress(Backend backend)
     {
-        await using var host = await GameHost.Start(backend, _saveDirectory);
+        await using var host = await GameHost.Start(backend);
 
         var hold = host.Sessions.HoldAfterSaving("a");
         var turn = host.Post("a", "look");
         await hold.Reached.WaitAsync(Patience);
         try
         {
-            var root = await host.GetRoot().WaitAsync(TimeSpan.FromSeconds(10));
-            root.Status.Should().Be(HttpStatusCode.OK);
+            var root = host.GetRoot();
+            await RanOrQueued(root);
+            root.IsCompleted.Should().BeTrue("the health check must never queue behind a turn");
+            (await root).Status.Should().Be(HttpStatusCode.OK);
         }
         finally
         {
@@ -264,7 +321,7 @@ public class ConcurrentGameRequestsTests
     public async Task Should_LeaveTheWorldFree_When_ANarrationIsInProgress(Backend backend)
     {
         var narrator = new HoldingNarrator();
-        await using var host = await GameHost.Start(backend, _saveDirectory,
+        await using var host = await GameHost.Start(backend,
             services => services.AddSingleton<ITextToSpeechClient>(narrator));
 
         var hold = narrator.HoldWhileSpeaking();
@@ -282,7 +339,7 @@ public class ConcurrentGameRequestsTests
     public async Task Should_LeaveTheWorldFree_When_ListingSavedGames(Backend backend)
     {
         var savedGames = new HoldingSavedGames();
-        await using var host = await GameHost.Start(backend, _saveDirectory,
+        await using var host = await GameHost.Start(backend,
             services => services.AddSingleton<ISavedGameRepository>(savedGames));
 
         var hold = savedGames.HoldWhileListing();
@@ -294,7 +351,7 @@ public class ConcurrentGameRequestsTests
     public async Task Should_LeaveTheWorldFree_When_DeletingASavedGame(Backend backend)
     {
         var savedGames = new HoldingSavedGames();
-        await using var host = await GameHost.Start(backend, _saveDirectory,
+        await using var host = await GameHost.Start(backend,
             services => services.AddSingleton<ISavedGameRepository>(savedGames));
 
         var hold = savedGames.HoldWhileDeleting();
@@ -333,10 +390,10 @@ public class ConcurrentGameRequestsTests
     ///     </para>
     /// </summary>
     [Test]
-    public async Task ZorkTurnInAnotherSession_DoesNotLeakIntoATurnInProgress()
+    public async Task Should_KeepAZorkTurnInProgressToItsOwnGame_When_AnotherSessionTakesATurn()
     {
         var parser = new HoldingParser(new ZorkOneGlobalCommandFactory());
-        await using var host = await GameHost.Start(Zork, _saveDirectory,
+        await using var host = await GameHost.Start(Zork,
             services => services.AddScoped<IGameEngine>(_ => DeterministicZorkEngine(parser)));
 
         (await host.Post("a", "look")).Status.Should().Be(HttpStatusCode.OK);
@@ -366,10 +423,10 @@ public class ConcurrentGameRequestsTests
     ///     world under A's turn, so A's turn was saved with B's closed mailbox in it.
     /// </summary>
     [Test]
-    public async Task ZorkRehydrateOfAnotherSession_DoesNotLeakIntoATurnInProgress()
+    public async Task Should_KeepAZorkTurnInProgressToItsOwnGame_When_AnotherSessionRehydrates()
     {
         var parser = new HoldingParser(new ZorkOneGlobalCommandFactory());
-        await using var host = await GameHost.Start(Zork, _saveDirectory,
+        await using var host = await GameHost.Start(Zork,
             services => services.AddScoped<IGameEngine>(_ => DeterministicZorkEngine(parser)));
 
         (await host.Post("a", "look")).Status.Should().Be(HttpStatusCode.OK);
@@ -399,14 +456,14 @@ public class ConcurrentGameRequestsTests
     ///     response; session A takes a turn meanwhile. B must report B's time, not A's. Production engine.
     /// </summary>
     [TestCaseSource(nameof(BackendsThatKeepTime))]
-    public async Task TurnInAnotherSession_DoesNotChangeTheTimeATurnInProgressReports(Backend backend)
+    public async Task Should_ReportATurnsOwnClock_When_AnotherSessionTakesATurn(Backend backend)
     {
         await TheTimeATurnInProgressReportsIsItsOwn(backend, (host, other) => host.Post(other, "wait"));
     }
 
     /// <summary>The same, with the other request a returning player's GET (rehydrate).</summary>
     [TestCaseSource(nameof(BackendsThatKeepTime))]
-    public async Task RehydrateOfAnotherSession_DoesNotChangeTheTimeATurnInProgressReports(Backend backend)
+    public async Task Should_ReportATurnsOwnClock_When_AnotherSessionRehydrates(Backend backend)
     {
         await TheTimeATurnInProgressReportsIsItsOwn(backend, (host, other) => host.Get(other));
     }
@@ -414,7 +471,7 @@ public class ConcurrentGameRequestsTests
     private async Task TheTimeATurnInProgressReportsIsItsOwn(Backend backend,
         Func<GameHost, string, Task<Reply>> otherRequest)
     {
-        await using var host = await GameHost.Start(backend, _saveDirectory);
+        await using var host = await GameHost.Start(backend);
 
         // Two sessions whose clocks are far enough apart that no turn or two can bring them together.
         host.SeedSession("a", clock: 4650);
@@ -442,20 +499,14 @@ public class ConcurrentGameRequestsTests
     // ---------------------------------------------------------------------------------------------
 
     /// <summary>
-    ///     Waits until the other session's request has either finished (nothing kept it out of the world
-    ///     while the first was mid-turn) or is queued behind the one in progress. Either way it has had its
-    ///     chance to interfere, and the held request can go on.
+    ///     Waits until the other request has either finished (nothing kept it out of the world while the
+    ///     first was mid-turn) or is queued behind the one in progress. Either way it has had its chance to
+    ///     interfere, and the held request can go on. Both are events, so this never consults the clock;
+    ///     <see cref="Patience" /> only turns a hang into a failure.
     /// </summary>
     private static async Task RanOrQueued(Task other)
     {
-        var deadline = DateTime.UtcNow + Patience;
-        while (!other.IsCompleted && GameWorldLock.Waiting == 0)
-        {
-            if (DateTime.UtcNow > deadline)
-                Assert.Fail("The other session's request neither finished nor queued.");
-
-            await Task.Delay(5);
-        }
+        await Task.WhenAny(other, GameWorldLock.WhenWaiting(1)).WaitAsync(Patience);
     }
 
     /// <summary>
@@ -569,10 +620,14 @@ public class ConcurrentGameRequestsTests
             _host.Dispose();
         }
 
-        public static async Task<GameHost> Start(Backend backend, string saveDirectory,
-            Action<IServiceCollection>? overrides = null)
+        /// <summary>
+        ///     Starts the backend with sessions and saved games in memory, in place of the self-hosted
+        ///     file stores, so no test touches the disk. <paramref name="overrides" /> run last, so a test
+        ///     can swap in its own saved-game store or narrator.
+        /// </summary>
+        public static async Task<GameHost> Start(Backend backend, Action<IServiceCollection>? overrides = null)
         {
-            var sessions = new HoldableSessionRepository(saveDirectory);
+            var sessions = new HoldableSessionRepository();
 
             var host = new HostBuilder()
                 .ConfigureWebHost(web =>
@@ -582,6 +637,7 @@ public class ConcurrentGameRequestsTests
                     web.ConfigureTestServices(services =>
                     {
                         services.AddSingleton<ISessionRepository>(sessions);
+                        services.AddSingleton<ISavedGameRepository>(new HoldingSavedGames());
                         overrides?.Invoke(services);
                     });
                 })
@@ -687,41 +743,57 @@ public class ConcurrentGameRequestsTests
     }
 
     /// <summary>
-    ///     The self-hosted file repository, able to hold a session's turn just after it has saved the game:
-    ///     the point where every controller has stored the turn and not yet built the response it reports.
+    ///     Session storage in memory, behaving as the self-hosted file store does (the session state, and
+    ///     a history appended turn by turn). It can hold a session's request at two points: as it reads the
+    ///     session (the controller has built its engine and not yet loaded the game), and just after it
+    ///     saves the game (it has stored the turn and not yet built the response it reports).
     /// </summary>
-    private sealed class HoldableSessionRepository(string directory) : ISessionRepository
+    private sealed class HoldableSessionRepository : ISessionRepository
     {
-        private readonly FileSessionRepository _files = new(directory);
-        private readonly ConcurrentDictionary<string, Hold> _holds = new();
+        private readonly ConcurrentDictionary<string, Hold> _readHolds = new();
+        private readonly ConcurrentDictionary<(string Table, string Session), string> _states = new();
+        private readonly ConcurrentDictionary<(string Table, string Session), string> _steps = new();
+        private readonly ConcurrentDictionary<string, Hold> _writeHolds = new();
 
-        public Task<string?> GetSessionState(string sessionId, string tableName)
+        public async Task<string?> GetSessionState(string sessionId, string tableName)
         {
-            return _files.GetSessionState(sessionId, tableName);
+            if (_readHolds.TryRemove(sessionId, out var hold))
+                await hold.Wait();
+
+            return _states.GetValueOrDefault((tableName, sessionId));
         }
 
         public async Task WriteSessionState(string sessionId, string gameData, string tableName)
         {
-            await _files.WriteSessionState(sessionId, gameData, tableName);
+            _states[(tableName, sessionId)] = gameData;
 
-            if (_holds.TryRemove(sessionId, out var hold))
+            if (_writeHolds.TryRemove(sessionId, out var hold))
                 await hold.Wait();
         }
 
         public Task WriteSessionStep(string sessionId, long turnIndex, string input, string output, string tableName)
         {
-            return _files.WriteSessionStep(sessionId, turnIndex, input, output, tableName);
+            var step = $"[{turnIndex}] > {input}{Environment.NewLine}{output}{Environment.NewLine}{Environment.NewLine}";
+            _steps.AddOrUpdate((tableName, sessionId), step, (_, history) => history + step);
+            return Task.CompletedTask;
         }
 
         public Task<string> GetSessionStepsAsText(string sessionId, string tableName)
         {
-            return _files.GetSessionStepsAsText(sessionId, tableName);
+            return Task.FromResult(_steps.GetValueOrDefault((tableName, sessionId), string.Empty));
+        }
+
+        public Hold HoldWhileReading(string sessionId)
+        {
+            var hold = new Hold();
+            _readHolds[sessionId] = hold;
+            return hold;
         }
 
         public Hold HoldAfterSaving(string sessionId)
         {
             var hold = new Hold();
-            _holds[sessionId] = hold;
+            _writeHolds[sessionId] = hold;
             return hold;
         }
     }

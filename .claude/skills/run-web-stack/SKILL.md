@@ -13,18 +13,7 @@ description: >-
 Two processes: a **backend** (the game's Lambda project, hosted by Kestrel) and a **frontend**
 (that game's Vite dev server). They talk over plain HTTP on fixed ports.
 
-## Do not use `ZorkWeb.Server`
-
-`ZorkWeb.Server/` looks like the web backend and the root `CLAUDE.md` still describes it as
-"ASP.NET Core server for web clients". **It is dead code.** It is not in `Zork.sln` and does not
-compile — it references a deleted `Azure/Azure.csproj` and fails with:
-
-```
-error CS0246: The type or namespace name 'Azure' could not be found
-warning MSB9008: The referenced project ../Azure/Azure.csproj does not exist
-```
-
-The real backend for every game is its Lambda project, each of which ships a `LocalEntryPoint.cs`
+The backend for every game is its Lambda project, each of which ships a `LocalEntryPoint.cs`
 precisely so it can run under Kestrel locally.
 
 ## Pick the stack

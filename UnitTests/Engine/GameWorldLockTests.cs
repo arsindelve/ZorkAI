@@ -1,4 +1,5 @@
 using System.Reflection;
+using GameEngine;
 using GameEngine.Web;
 using Microsoft.AspNetCore.Mvc;
 using Model.Interface;
@@ -18,6 +19,18 @@ namespace UnitTests.Engine;
 public class GameWorldLockTests
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    [SetUp]
+    public void SetUp()
+    {
+        Repository.Reset();
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Repository.Reset();
+    }
 
     private static readonly Assembly[] Backends =
     [
@@ -69,7 +82,7 @@ public class GameWorldLockTests
                 secondStarted = true;
                 return Task.CompletedTask;
             });
-            await WaitUntil(() => GameWorldLock.Waiting == 1);
+            await GameWorldLock.WhenWaiting(1).WaitAsync(Patience);
 
             secondStarted.Should().BeFalse();
 
@@ -114,7 +127,7 @@ public class GameWorldLockTests
                 abandonedRan = true;
                 return Task.CompletedTask;
             }, clientLeft.Token);
-            await WaitUntil(() => GameWorldLock.Waiting == 1);
+            await GameWorldLock.WhenWaiting(1).WaitAsync(Patience);
 
             await clientLeft.CancelAsync();
 
@@ -138,17 +151,6 @@ public class GameWorldLockTests
         {
             first.TrySetResult();
             await firstRequest;
-        }
-    }
-
-    private static async Task WaitUntil(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow + Patience;
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline)
-                Assert.Fail("Timed out waiting for the condition.");
-            await Task.Delay(5);
         }
     }
 }

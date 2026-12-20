@@ -49,13 +49,60 @@ public static class GameWorldLock
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
+    private static readonly object WaitingLock = new();
+    private static readonly List<(int Count, TaskCompletionSource Reached)> WaitingWatchers = [];
     private static int _waiting;
 
-    /// <summary>How many callers are waiting for the lock right now. For tests and diagnostics.</summary>
-    internal static int Waiting => Volatile.Read(ref _waiting);
+    /// <summary>
+    ///     How many callers are queued for the lock right now: found it taken and are waiting their turn.
+    ///     A caller that finds it free takes it at once and is never counted. For tests and diagnostics.
+    /// </summary>
+    internal static int Waiting
+    {
+        get
+        {
+            lock (WaitingLock)
+            {
+                return _waiting;
+            }
+        }
+    }
 
     /// <summary>Whether a request is using the world right now. For tests and diagnostics.</summary>
     internal static bool IsHeld => Gate.CurrentCount == 0;
+
+    /// <summary>
+    ///     Completes once at least <paramref name="count" /> callers are queued (at once, if they already
+    ///     are), so a test can wait for a request to reach the lock without polling a clock.
+    /// </summary>
+    internal static Task WhenWaiting(int count)
+    {
+        lock (WaitingLock)
+        {
+            if (_waiting >= count)
+                return Task.CompletedTask;
+
+            var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            WaitingWatchers.Add((count, reached));
+            return reached.Task;
+        }
+    }
+
+    private static void ChangeWaiting(int by)
+    {
+        lock (WaitingLock)
+        {
+            _waiting += by;
+            WaitingWatchers.RemoveAll(watcher =>
+            {
+                if (_waiting < watcher.Count)
+                    return false;
+
+                watcher.Reached.TrySetResult();
+                return true;
+            });
+        }
+    }
 
     /// <summary>
     ///     Runs <paramref name="work" /> once no other game request is using the world, and keeps every
@@ -68,14 +115,19 @@ public static class GameWorldLock
     /// </param>
     public static async Task RunExclusiveAsync(Func<Task> work, CancellationToken cancellationToken = default)
     {
-        Interlocked.Increment(ref _waiting);
-        try
+        // Free: take it now, without counting as queued. Throws, like WaitAsync, if the caller has already
+        // gone away.
+        if (!Gate.Wait(0, cancellationToken))
         {
-            await Gate.WaitAsync(cancellationToken);
-        }
-        finally
-        {
-            Interlocked.Decrement(ref _waiting);
+            ChangeWaiting(+1);
+            try
+            {
+                await Gate.WaitAsync(cancellationToken);
+            }
+            finally
+            {
+                ChangeWaiting(-1);
+            }
         }
 
         try

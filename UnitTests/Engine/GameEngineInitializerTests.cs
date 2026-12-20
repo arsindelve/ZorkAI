@@ -87,7 +87,7 @@ public class GameEngineInitializerTests
         try
         {
             var starting = Create(provider).StartAsync(CancellationToken.None);
-            await WaitUntil(() => GameWorldLock.Waiting == 1);
+            await GameWorldLock.WhenWaiting(1).WaitAsync(TimeSpan.FromSeconds(30));
 
             built.Should().BeFalse("the engine must not be built while a game request holds the world");
 
@@ -99,17 +99,6 @@ public class GameEngineInitializerTests
         {
             requestInProgress.TrySetResult();
             await request;
-        }
-    }
-
-    private static async Task WaitUntil(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline)
-                Assert.Fail("Timed out waiting for the condition.");
-            await Task.Delay(5);
         }
     }
 

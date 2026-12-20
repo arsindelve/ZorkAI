@@ -127,7 +127,6 @@ The solution is organized into logical groups:
 - **Web clients**: React/TypeScript SPAs for browser gameplay
   - `zorkweb.client/` - Zork One web interface
   - `planetfallweb.client/` - Planetfall web interface
-  - `ZorkWeb.Server/` - ASP.NET Core server for web clients
 
 ## Technical Highlights
 
