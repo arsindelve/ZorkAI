@@ -41,7 +41,7 @@ public static class ServicesHelper
             // assigns parseConversation.Logger itself, so injecting one here would be overwritten
             // before the classifier ever runs.
             services.AddScoped<LocalParseConversation>();
-            AddJevGatedClassifier<LocalParseConversation>(services);
+            AddSpeechGatedClassifier<LocalParseConversation>(services);
         }
         else
         {
@@ -49,7 +49,7 @@ public static class ServicesHelper
             services.AddScoped<ISavedGameRepository, DynamoDbSavedGameRepository>();
             services.AddScoped<ISecretsManager, AmazonSecretsManager>();
             services.AddScoped<ParseConversation>();
-            AddJevGatedClassifier<ParseConversation>(services);
+            AddSpeechGatedClassifier<ParseConversation>(services);
 
             // Only registered in cloud mode: this is the client for the Floyd LangGraph function. In
             // self-hosted mode the companions resolve their backend through CompanionChatFactory
@@ -77,13 +77,13 @@ public static class ServicesHelper
 
     /// <summary>
     ///     Registers <see cref="IParseConversation" /> as <typeparamref name="TClassifier" /> behind
-    ///     <see cref="JevGatedParseConversation" />: Jev's confident "not speech" skips the classifier, and
+    ///     <see cref="SpeechGatedParseConversation" />: Jev's confident "not speech" skips the classifier, and
     ///     everything else, including any Jev failure, reaches the classifier exactly as before.
     /// </summary>
-    private static void AddJevGatedClassifier<TClassifier>(IServiceCollection services)
+    private static void AddSpeechGatedClassifier<TClassifier>(IServiceCollection services)
         where TClassifier : class, IParseConversation
     {
-        services.AddScoped<IParseConversation>(sp => new JevGatedParseConversation(
+        services.AddScoped<IParseConversation>(sp => new SpeechGatedParseConversation(
             sp.GetRequiredService<TClassifier>(), sp.GetRequiredService<IJevClient>()));
     }
 

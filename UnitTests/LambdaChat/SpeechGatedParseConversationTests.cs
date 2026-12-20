@@ -3,10 +3,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ZorkAI.Jev;
 
-namespace UnitTests.Jev;
+namespace UnitTests.LambdaChat;
 
 [TestFixture]
-public class JevGatedParseConversationTests
+public class SpeechGatedParseConversationTests
 {
     private Mock<IParseConversation> _inner = null!;
     private Mock<IJevClient> _jev = null!;
@@ -27,7 +27,7 @@ public class JevGatedParseConversationTests
                 ? new Dictionary<string, JevAnswer> { ["is_speech"] = new("noul", p, null, null, null, "{}") }
                 : null);
 
-    private JevGatedParseConversation Gate() => new(_inner.Object, _jev.Object);
+    private SpeechGatedParseConversation Gate() => new(_inner.Object, _jev.Object);
 
     [Test]
     public async Task Should_SkipTheClassifier_When_JevIsSureItIsNotSpeech()
@@ -82,9 +82,9 @@ public class JevGatedParseConversationTests
 
         await Gate().ParseAsync("floyd, north");
 
-        _jev.Verify(j => j.AskAsync(JevGatedParseConversation.Feature, It.IsAny<object>(),
+        _jev.Verify(j => j.AskAsync(SpeechGatedParseConversation.Feature, It.IsAny<object>(),
             It.Is<IReadOnlyDictionary<string, JevQuestion>>(q => q.Count == 1 && q["is_speech"].Type == "noul"),
-            JevGatedParseConversation.Model, It.IsAny<CancellationToken>()), Times.Once);
+            SpeechGatedParseConversation.Model, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]

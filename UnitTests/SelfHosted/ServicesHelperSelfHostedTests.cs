@@ -93,7 +93,7 @@ public class ServicesHelperSelfHostedTests
         provider.GetRequiredService<ISessionRepository>().Should().BeOfType<FileSessionRepository>();
         provider.GetRequiredService<ISavedGameRepository>().Should().BeOfType<FileSavedGameRepository>();
         provider.GetRequiredService<ISecretsManager>().Should().BeOfType<LocalSecretsManager>();
-        provider.GetRequiredService<IParseConversation>().Should().BeOfType<JevGatedParseConversation>();
+        provider.GetRequiredService<IParseConversation>().Should().BeOfType<SpeechGatedParseConversation>();
         provider.GetRequiredService<LocalParseConversation>().Should().NotBeNull();
     }
 

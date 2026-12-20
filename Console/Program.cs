@@ -168,7 +168,7 @@ async Task<GameEngine<TGame, TContext>> CreateEngine<TGame, TContext>()
     IParseConversation classifier = settings.IsSelfHosted
         ? new LocalParseConversation { Logger = parseLogger }
         : new ParseConversation(null, parseLogger);
-    IParseConversation parseConversation = new JevGatedParseConversation(classifier, jevClient);
+    IParseConversation parseConversation = new SpeechGatedParseConversation(classifier, jevClient);
 
     var gameEngine = new GameEngine<TGame, TContext>(logger, secretsManager, parseConversation, jevClient)
     {

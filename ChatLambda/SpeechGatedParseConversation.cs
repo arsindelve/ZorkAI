@@ -23,8 +23,8 @@ namespace ChatLambda;
 /// <param name="inner">The existing classifier and rewriter: the Floyd Lambda, or the self-hosted one.</param>
 /// <param name="jev">The shared Jev client.</param>
 /// <param name="model">The Jev model; the threshold was measured on <see cref="Model" />.</param>
-public sealed class JevGatedParseConversation(IParseConversation inner, IJevClient jev,
-    string model = JevGatedParseConversation.Model) : IParseConversation
+public sealed class SpeechGatedParseConversation(IParseConversation inner, IJevClient jev,
+    string model = SpeechGatedParseConversation.Model) : IParseConversation
 {
     public const string Feature = "conversation-gate";
 
@@ -57,7 +57,7 @@ public sealed class JevGatedParseConversation(IParseConversation inner, IJevClie
 
     public async Task<(bool isConversational, string response)> ParseAsync(string input)
     {
-        var probability = await AskJev(input);
+        var probability = await SpeechProbability(input);
 
         if (probability is < NotSpeechBelow)
         {
@@ -72,7 +72,7 @@ public sealed class JevGatedParseConversation(IParseConversation inner, IJevClie
     }
 
     /// <summary>Jev's probability that <paramref name="input" /> is speech to a character, or null when Jev gave no answer.</summary>
-    public async Task<double?> AskJev(string input)
+    public async Task<double?> SpeechProbability(string input)
     {
         var answers = await jev.AskAsync(Feature, new { player_input = input },
             new Dictionary<string, JevQuestion> { [QuestionKey] = IsSpeech }, model);
