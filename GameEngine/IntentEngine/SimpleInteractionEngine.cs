@@ -38,7 +38,7 @@ internal class SimpleInteractionEngine(IItemProcessorFactory itemProcessorFactor
         // this, an item taken long ago would be swept into a later "drop them" (issue #248).
         var verb = simpleInteraction.Verb?.ToLowerInvariant().Trim() ?? string.Empty;
         if (!Verbs.TakeVerbs.Contains(verb) && !Verbs.DropVerbs.Contains(verb))
-            context.LastNouns = [];
+            context.ForgetAntecedentNouns();
 
         DisambiguationInteractionResult? requireDisambiguation = CheckDisambiguation(simpleInteraction, context);
         if (requireDisambiguation is not null)

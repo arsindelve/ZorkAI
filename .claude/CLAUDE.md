@@ -130,11 +130,19 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   cases, real and synthetic): rerun it before changing the resolver or its model. Any other pronoun resolver
   should be run against it through `IPronounCorpusResolver`.
 - **Take/drop**: `GameEngine/Item/ItemProcessor/TakeDropSelector` picks what a take/drop command means with one
-  yes/no per object the player could mean, one per thing they named that isn't here, and one for "exactly one
-  object?" (so the game can ask which), pinned to `jev-1.16.0`. Pronouns reach it as the objects the pronoun resolver
+  yes/no per object the player could mean, one per thing they named that isn't here, one for "exactly one object?"
+  (so the game can ask which), and one for "something the game has never heard of?" (so the narrator can answer for
+  the spaceship in "the bottle and the spaceship"), pinned to `jev-1.16.0`. Pronouns reach it as the objects the pronoun resolver
   chose (`IntentBase.Pronouns`), never as nouns. When Jev picks wrong, give it the missing fact; don't override its
   answer. No answer falls back to the GPT `OpenAITakeAndDropListParser`. Rerun `IntegrationTests/TakeDropSelectorTests`
-  (both models on the same game state) and `TakeDropPlayThroughTests` (the whole engine) before changing it or its model.
+  (both models on the same game state) and `TakeDropPlayThroughTests` (the whole engine, live command parser included)
+  before changing it or its model.
+- **"them"**: the game records what was just taken and what was just dropped as two runs (`IContext.LastNouns` and
+  `EarlierNouns`). Taking or dropping in another room, or on another visit, starts that run again; walking alone
+  doesn't. Jev is offered each run as one option. Test "them" across rooms, not only in one.
+- **Replies to "which one do you mean?"**: `GameEngine/IntentEngine/WhichOneReply` asks which one the reply names and
+  whether it is really a new command ("examine the brass lantern" must not drop it). With no answer,
+  `DisambiguationProcessor` matches words, and a reply with a different verb is a new command, as in the original.
 
 ### Game Content
 - **ZorkOne/**: Complete Zork I implementation with all locations/items

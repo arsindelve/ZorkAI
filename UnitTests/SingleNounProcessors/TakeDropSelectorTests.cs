@@ -203,7 +203,7 @@ public class TakeDropSelectorTests
         {
             kitchen.RemoveItem(item);
             context.ItemPlacedHere(item);
-            context.RememberAntecedentNoun(item.NounsForMatching[0]);
+            context.RememberAntecedentNoun(item.NounsForMatching[0], "take");
         }
 
         context.LastInput = "take bottle";

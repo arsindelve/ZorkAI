@@ -50,7 +50,7 @@ public class TakeEverythingProcessor : IGlobalCommand
         }
 
         // The items just taken become the "them" antecedent, so "take all. drop them" works (issue #248).
-        context.RememberAntecedentNouns(taken);
+        context.RememberAntecedentNouns(taken, "take");
         return sb.ToString();
     }
 

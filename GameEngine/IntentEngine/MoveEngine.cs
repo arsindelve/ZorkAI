@@ -44,8 +44,7 @@ public class MoveEngine : IIntentEngine
         // item after walking to the next room (issue #248).
         if (!context.HasMatchingNoun(context.LastNoun).HasItem)
             context.LastNoun = "";
-        context.LastNouns = context.LastNouns
-            .Where(n => context.HasMatchingNoun(n).HasItem).ToList();
+        context.KeepAntecedentNouns(n => context.HasMatchingNoun(n).HasItem);
 
         // A move made through a named object ("go through the window") makes that object "it", as in the
         // original, where IT is the last direct object. Resolved before moving, while it is in scope.

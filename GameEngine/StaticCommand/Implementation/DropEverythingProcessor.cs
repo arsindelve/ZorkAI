@@ -33,7 +33,7 @@ public class DropEverythingProcessor : IGlobalCommand
 
         // The items just dropped become the "them" antecedent so a following "take them" can pick
         // them back up; a batch drop overwrites the set wholesale rather than appending (issue #248).
-        context.RememberAntecedentNouns(dropped);
+        context.RememberAntecedentNouns(dropped, "drop");
         return sb.ToString();
     }
 

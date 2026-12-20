@@ -90,13 +90,17 @@ internal class ItProcessor : IStatefulProcessor
             // "take all" or several individual takes). Expand it into a conjoined noun list so the
             // existing take/drop list handling does the rest — a single noun string can't represent
             // a set of distinct singular items, which is why this used to dead-end (issue #248).
-            if (context.LastNouns.Count >= 2)
+            if (context.LastNouns.Count + context.EarlierNouns.Count >= 2)
             {
                 // Resolve only to members still relevant to *this* command — you can only drop what
                 // you're holding — so a remembered item that has since left scope (already dropped,
                 // eaten, left in another room) doesn't drag a spurious "you don't have it" into an
                 // otherwise successful "drop them".
-                var inScope = ItemsStillInScope(input, context);
+                // After "take sword. take lantern. drop sword", nothing just dropped can be dropped, so it is what was
+                // taken before that.
+                var inScope = new[] { context.LastNouns, context.EarlierNouns }
+                    .Select(run => ItemsStillInScope(run, input, context))
+                    .FirstOrDefault(run => run.Count > 0) ?? [];
                 return inScope.Count > 0
                     ? Resolved(Regex.Replace(input, @"\bthem\b", string.Join(" and ", inScope), RegexOptions.IgnoreCase))
                     : AskForClarification(input);
@@ -125,7 +129,7 @@ internal class ItProcessor : IStatefulProcessor
     public (bool, string) AskWhich(string input) =>
         DidWeUseItOrThem(input) ? AskForClarification(input) : (false, input);
 
-    private static List<string> ItemsStillInScope(string input, IContext context)
+    private static List<string> ItemsStillInScope(List<string> run, string input, IContext context)
     {
         // Dropping requires the item in hand, so scope "them" to carried items for a drop. Uses the
         // shared verb table so it stays in sync with the take/drop processor.
@@ -134,7 +138,7 @@ internal class ItProcessor : IStatefulProcessor
 
         // Dropping needs the item carried; for everything else (take/put/...) it only needs to be
         // reachable — carried, or present in the current room.
-        return context.LastNouns
+        return run
             .Where(noun => context.HasMatchingNoun(noun).HasItem ||
                            (!dropping && context.CurrentLocation.HasMatchingNoun(noun).HasItem))
             .ToList();

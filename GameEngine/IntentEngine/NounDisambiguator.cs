@@ -63,12 +63,14 @@ internal static class NounDisambiguator
         // Map every noun each item answers to onto that item's longest one, and replace what the player
         // said with it. Without this the reply would be just as ambiguous as the question and we would
         // loop around disambiguating forever.
+        // A noun they share ("lantern") picks neither, so it is not an answer.
         var nounToLongestNounMap = new Dictionary<string, string>();
         foreach (var item in ambiguousItems)
         {
-            var longestNoun = item.NounsForPreciseMatching.MaxBy(noun => noun.Length);
-            foreach (var noun in item.NounsForPreciseMatching)
-                nounToLongestNounMap[noun] = longestNoun ?? string.Empty;
+            var longestNoun = item.NounsForPreciseMatching.MaxBy(noun => noun.Length) ?? string.Empty;
+            var othersNouns = ambiguousItems.Where(other => other != item).SelectMany(other => other.NounsForPreciseMatching);
+            foreach (var noun in item.NounsForPreciseMatching.Except(othersNouns).Append(longestNoun))
+                nounToLongestNounMap[noun] = longestNoun;
         }
 
         return new DisambiguationInteractionResult($"Do you mean {itemNouns}?", nounToLongestNounMap, replacement);

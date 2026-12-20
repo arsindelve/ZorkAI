@@ -76,16 +76,32 @@ public interface IContext : ICanContainItems
     List<string> LastNouns { get; set; }
 
     /// <summary>
+    ///     The run of the other kind before <see cref="LastNouns" />, less what has been handled since: what the player
+    ///     took and still has when they last dropped something, or what they dropped when they last took something.
+    /// </summary>
+    List<string> EarlierNouns { get; set; }
+
+    /// <summary>What the player did to the <see cref="LastNouns" />: "take" or "drop".</summary>
+    string LastNounsAction { get; set; }
+
+    /// <summary>Drops from both runs whatever the player can no longer reach, after they have moved.</summary>
+    void KeepAntecedentNouns(Func<string, bool> stillReachable);
+
+    /// <summary>Ends both runs: the player has done something that is neither a take nor a drop.</summary>
+    void ForgetAntecedentNouns();
+
+    /// <summary>
     ///     Appends a noun to the <see cref="LastNouns" /> antecedent set (case-insensitive, de-duplicated).
     ///     Used as individual items are taken/dropped so a following "them" spans the whole run.
+    ///     A different action ("take", "drop"), or the same one on another visit to a room, starts a new set.
     /// </summary>
-    void RememberAntecedentNoun(string? noun);
+    void RememberAntecedentNoun(string? noun, string action);
 
     /// <summary>
     ///     Replaces the <see cref="LastNouns" /> antecedent set wholesale (case-insensitive, de-duplicated),
     ///     ignoring empties. Used by batch take/drop ("take all", "take X and Y").
     /// </summary>
-    void RememberAntecedentNouns(IEnumerable<string?> nouns);
+    void RememberAntecedentNouns(IEnumerable<string?> nouns, string action);
 
     /// <summary>
     ///     Tracks the last player input for pronoun resolution.

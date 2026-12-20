@@ -269,7 +269,7 @@ public class TakeDropSelectorTests
                  })
         {
             context.ItemPlacedHere(card);
-            context.RememberAntecedentNoun(card.NounsForMatching[0]);
+            context.RememberAntecedentNoun(card.NounsForMatching[0], "take");
         }
 
         context.LastInput = "take kitchen card";
@@ -306,7 +306,7 @@ public class TakeDropSelectorTests
         {
             item.CurrentLocation?.RemoveItem(item);
             context.ItemPlacedHere(item);
-            context.RememberAntecedentNoun(item.NounsForMatching[0]);
+            context.RememberAntecedentNoun(item.NounsForMatching[0], "take");
         }
 
         context.LastInput = "take leaflet";
@@ -411,7 +411,7 @@ public class TakeDropSelectorTests
                 context.ItemPlacedHere(item);
             }
 
-            context.RememberAntecedentNoun(item.NounsForMatching[0]);
+            context.RememberAntecedentNoun(item.NounsForMatching[0], "take");
         }
 
         context.LastInput = dropped ? "drop bottle" : "take bottle";

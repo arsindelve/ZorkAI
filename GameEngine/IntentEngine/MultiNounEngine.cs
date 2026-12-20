@@ -37,7 +37,7 @@ public class MultiNounEngine : IIntentEngine
         // After a multi-noun interaction, we lose the ability to understand "it". It isn't a
         // take/drop either, so it also ends any "them" group (issue #248).
         context.LastNoun = "";
-        context.LastNouns = [];
+        context.ForgetAntecedentNouns();
 
         var requireDisambiguation = CheckDisambiguation(interaction, context, interaction.MatchNounOne);
         if (requireDisambiguation is not null)

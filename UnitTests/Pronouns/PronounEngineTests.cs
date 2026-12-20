@@ -105,7 +105,7 @@ public class PronounEngineTests : EngineTestsBase
         // Issue #626: no single object can be "them" here, so "them" was left as typed, nothing downstream could
         // resolve it, and nothing was dropped. Jev is now also offered the run of takes the game recorded, the sack
         // and the bottle, and picks it.
-        var jev = FakeJev.Answering("things_just_taken_or_dropped", 0.9, gameThing: 0.95,
+        var jev = FakeJev.Answering("things_just_taken", 0.9, gameThing: 0.95,
             sets: new Dictionary<string, double> { ["bottle"] = 0.85, ["sack"] = 0.03 });
         _parser = new RecordingParser();
         var target = GetTarget(_parser, jev);

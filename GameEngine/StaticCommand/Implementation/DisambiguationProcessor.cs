@@ -1,18 +1,44 @@
 using System.Diagnostics;
+using GameEngine.IntentEngine;
+using Model;
 using Model.AIGeneration;
 using Model.Interface;
 
 namespace GameEngine.StaticCommand.Implementation;
 
-internal class DisambiguationProcessor(DisambiguationInteractionResult disambiguator)
+/// <summary>
+///     Takes the reply to "which one do you mean?" and turns it into the full command ("drop the brass lantern"), or
+///     passes it on untouched when it is a new command. <paramref name="replyReader" /> decides; without it, or when it
+///     has no answer, the words do.
+/// </summary>
+internal class DisambiguationProcessor(DisambiguationInteractionResult disambiguator, WhichOneReply? replyReader = null)
     : IStatefulProcessor
 {
-    public Task<string> Process(string? input, IContext context, IGenerationClient client, Runtime runtime)
+    public async Task<string> Process(string? input, IContext context, IGenerationClient client, Runtime runtime)
     {
         if (string.IsNullOrEmpty(input))
-            return Task.FromResult("");
+            return "";
 
+        var choice = (replyReader is null ? null : await replyReader.Read(input, disambiguator)) ??
+                     new WhichOneChoice(PickedByItsWords(input));
+
+        var result = choice.Picked is null ? input : string.Format(disambiguator.ReplacementString, choice.Picked);
+        Debug.WriteLine($"ComplexActionDisambiguationProcessor: {result}");
+        return result;
+    }
+
+    private string? PickedByItsWords(string input)
+    {
         var reply = input.ToLowerInvariant().Trim();
+
+        // As in the original (zork1/gparser.zil:543), a reply with a verb of its own answers the question only when the
+        // verb is the one it was about: "examine the brass lantern" must not drop it. A word that begins one of the
+        // choices is that name, not a verb: "lower" for the lower door.
+        var firstWord = reply.Split(' ')[0];
+        var verbAskedAbout = disambiguator.ReplacementString.Split(' ')[0];
+        if (Verbs.IsVerb(firstWord) && !Verbs.MeanTheSame(firstWord, verbAskedAbout) &&
+            !disambiguator.PossibleResponses.Keys.Any(key => key.StartsWith(firstWord)))
+            return null;
 
         // Replies are matched by SUBSTRING, so more than one key can hit at once: "the tan one" contains
         // both "tan" and "one", which are different buttons in Booth 2, and "round white button" contains
@@ -30,15 +56,7 @@ internal class DisambiguationProcessor(DisambiguationInteractionResult disambigu
             .Select(candidate => candidate.key)
             .FirstOrDefault();
 
-        if (match is null)
-        {
-            Debug.WriteLine($"ComplexActionDisambiguationProcessor: {input}");
-            return Task.FromResult(input);
-        }
-
-        var result = string.Format(disambiguator.ReplacementString, disambiguator.PossibleResponses[match]);
-        Debug.WriteLine($"ComplexActionDisambiguationProcessor: {result}");
-        return Task.FromResult(result);
+        return match is null ? null : disambiguator.PossibleResponses[match];
     }
 
     public bool Completed => true;

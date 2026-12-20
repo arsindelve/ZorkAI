@@ -57,6 +57,9 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     private readonly Guid _turnCorrelationId = Guid.NewGuid();
     private readonly OpenAITakeAndDropListParser _openAITakeAndDropListParser;
     private readonly TakeDropSelector? _takeDropSelector;
+
+    /// <summary>Reads replies to "which one?" with Jev; null leaves it to matching words.</summary>
+    private readonly WhichOneReply? _whichOneReply;
     private readonly ConversationHandler _conversationHandler;
     private string? _currentInput;
     private TInfocomGame _gameInstance;
@@ -112,6 +115,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         _secretsManager = secretsManager;
         _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
         _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
+        _whichOneReply = jevClient is null ? null : new WhichOneReply(jevClient);
         parseConversation.Logger = logger;
         _gameInstance = new TInfocomGame();
         Context = new TContext
@@ -163,6 +167,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         Repository.Reset();
         _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
         _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
+        _whichOneReply = jevClient is null ? null : new WhichOneReply(jevClient);
 
         Context = new TContext { Engine = this };
         IntroText = string.Empty;
@@ -814,7 +819,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
                    context.HasMatchingNoun(context.LastNoun).HasItem;
 
         if (Regex.IsMatch(input, @"\bthem\b", RegexOptions.IgnoreCase))
-            return context.LastNouns.Any(noun => context.HasMatchingNoun(noun).HasItem);
+            return context.LastNouns.Concat(context.EarlierNouns).Any(noun => context.HasMatchingNoun(noun).HasItem);
 
         return false;
     }
@@ -841,7 +846,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         if (!string.IsNullOrEmpty(context.LastNoun) && !StillReachable(context.LastNoun))
             context.LastNoun = "";
-        context.LastNouns = context.LastNouns.Where(StillReachable).ToList();
+        context.KeepAntecedentNouns(StillReachable);
     }
 
     /// <summary>
@@ -1301,9 +1306,10 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     /// </summary>
     private void ArmDisambiguation(DisambiguationInteractionResult disambiguation)
     {
-        _processorInProgress = new DisambiguationProcessor(disambiguation);
+        _processorInProgress = new DisambiguationProcessor(disambiguation, _whichOneReply);
         Context.PendingDisambiguation = new PendingDisambiguation
         {
+            Question = disambiguation.InteractionMessage,
             PossibleResponses = disambiguation.PossibleResponses,
             ReplacementString = disambiguation.ReplacementString
         };
@@ -1332,11 +1338,9 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     {
         if (Context.PendingDisambiguation is { } pending)
         {
-            // The stored prompt text is irrelevant when answering — only the response map and template
-            // drive resolution — so rebuild the result with an empty message.
             _processorInProgress = new DisambiguationProcessor(
                 new DisambiguationInteractionResult(
-                    string.Empty, pending.PossibleResponses, pending.ReplacementString));
+                    pending.Question, pending.PossibleResponses, pending.ReplacementString), _whichOneReply);
             return;
         }
 

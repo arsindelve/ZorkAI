@@ -14,11 +14,14 @@ namespace GameEngine.Item.ItemProcessor;
 ///     The player wants a single object. With more than one in <paramref name="Items" />, the words fit several and only
 ///     the player can say which.
 /// </param>
-public sealed record TakeDropChoice(IReadOnlyList<IItem> Items, IReadOnlyList<string> Missing, bool OneObject);
+/// <param name="SomethingUnknown">It also asks for something the game has no such thing as ("the spaceship").</param>
+public sealed record TakeDropChoice(IReadOnlyList<IItem> Items, IReadOnlyList<string> Missing, bool OneObject,
+    bool SomethingUnknown);
 
 /// <summary>
 ///     Decides which objects a take or drop command means by asking Jev one yes/no question per object the
-///     player could actually mean, one per thing they name that isn't here, and one on whether they want a single object.
+///     player could actually mean, one per thing they name that isn't here, one on whether they want a
+///     single object, and one on whether they also want something the game has never heard of.
 ///     Unlike the GPT list parser, which reads a room description and writes noun phrases back, every answer
 ///     here is a real object in the game, so nothing can name fixed scenery from the prose.
 ///     <para>
@@ -41,6 +44,7 @@ public sealed partial class TakeDropSelector(IJevClient jev, string model = Take
     public const double YesAtOrAbove = 0.5;
 
     private const string One = "one";
+    private const string Unknown = "unknown";
 
     private const string Yes =
         "Yes: the command names this object, or means it by a pronoun such as \"it\" or \"them\", even if the same name " +
@@ -71,7 +75,7 @@ public sealed partial class TakeDropSelector(IJevClient jev, string model = Take
         var items = whatCouldBeMeant(context, names).Distinct().ToList();
         var missing = names.Except(items.SelectMany(NamesOf)).ToList();
         if (items.Count == 0 && missing.Count == 0)
-            return new TakeDropChoice([], [], false);
+            return new TakeDropChoice([], [], false, false);
 
         var others = WhatElseThereIs(missing);
         var questions = new Dictionary<string, JevQuestion>
@@ -80,7 +84,12 @@ public sealed partial class TakeDropSelector(IJevClient jev, string model = Take
                 "One: a single thing, in the singular (\"the card\", \"a sword\", \"it\"), even if several objects here " +
                 "would fit the words.",
                 "More than one: several things, \"all\", \"everything\", \"both\", a plural or a group (\"the cards\", " +
-                "\"the weapons\").")
+                "\"the weapons\")."),
+            [Unknown] = JevQuestion.Noul(
+                $"Is there something the player's command asks to {verb} that none of the listed objects could be?",
+                "Yes: it names such a thing, for example one that does not exist here at all.",
+                "No: all it asks for is listed, or it only mentions the other thing as a place, a container, a tool or an " +
+                "exclusion (\"except\", \"but\", \"not\").")
         };
         for (var i = 0; i < items.Count; i++)
             questions[$"o{i}"] = JevQuestion.Noul($"Does the player's command ask to {verb} the {Describe(items[i])}?" +
@@ -89,7 +98,8 @@ public sealed partial class TakeDropSelector(IJevClient jev, string model = Take
             questions[$"m{i}"] = JevQuestion.Noul($"Does the player's command ask to {verb} the {missing[i]}?",
                 $"Yes: the words of the command ask to {verb} it, whether or not it is here.", NoToMissing);
 
-        var objects = items.Select((item, i) => new { id = $"o{i}", name = Describe(item) }).ToList();
+        var objects = items.Select((item, i) => new { id = $"o{i}", name = Describe(item) })
+            .Concat(missing.Select((name, i) => new { id = $"m{i}", name })).ToList();
         var answers = await jev.AskAsync(Feature, new { command, verb, objects, game_response = context.LastResponse },
             questions, model);
         if (answers is null)
@@ -98,7 +108,8 @@ public sealed partial class TakeDropSelector(IJevClient jev, string model = Take
         return new TakeDropChoice(
             items.Where((_, i) => IsYes($"o{i}")).ToList(),
             missing.Where((_, i) => IsYes($"m{i}")).ToList(),
-            IsYes(One));
+            IsYes(One),
+            IsYes(Unknown));
 
         bool IsYes(string question) => answers[question].Noul >= YesAtOrAbove;
     }

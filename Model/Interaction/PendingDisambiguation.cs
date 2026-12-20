@@ -14,13 +14,14 @@ namespace Model.Interaction;
 ///     descriptor on the Context (which already round-trips inventory/score/flags) lets the engine
 ///     rebuild the pending processor on restore and route the next input to it.
 ///
-///     Only the two fields the processor needs to resolve an answer are captured — the map of accepted
-///     replies to their fully-qualified nouns, and the command template to fill in. The human-readable
-///     prompt text is not stored: it is only shown when the question is first asked, never when it is
-///     answered.
+///     Captured is what it takes to read the reply: the question as the player saw it, the map of accepted
+///     replies to their fully-qualified nouns, and the command template to fill in.
 /// </remarks>
 public class PendingDisambiguation
 {
+    /// <summary>The question itself: "Do you mean the brass lantern or the burned-out lantern?"</summary>
+    public string Question { get; set; } = "";
+
     /// <summary>
     ///     Mirrors <see cref="DisambiguationInteractionResult.PossibleResponses" />: the accepted replies
     ///     (keys, matched by substring) mapped to the fully-qualified noun each one resolves to.

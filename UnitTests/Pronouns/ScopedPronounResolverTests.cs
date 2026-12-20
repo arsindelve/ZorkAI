@@ -31,12 +31,26 @@ public class ScopedPronounResolverTests
     {
         // Issue #626: took the leaflet, then the mailbox (as a stand-in pair). No one object is "them", so the run
         // is an option of its own; the yes/no answers, which see only the last turn, don't matter once it is picked.
-        var query = Query("drop them", Leaflet, Mailbox, Troll) with { LastGroup = ["leaflet", "mailbox"] };
+        var query = Query("drop them", Leaflet, Mailbox, Troll) with { JustTaken = ["leaflet", "mailbox"] };
 
-        var got = await Resolve(query, "things_just_taken_or_dropped", 0.9, 0.95,
+        var got = await Resolve(query, "things_just_taken", 0.9, 0.95,
             new Dictionary<string, double> { ["mailbox"] = 0.85, ["troll"] = 0.9 });
 
         got!.Single().Value.Should().Be("leaflet+mailbox");
+    }
+
+    [Test]
+    public async Task Should_OfferBothRuns_When_ThePlayerTookFourAndDroppedTwo()
+    {
+        // "take" all four, drop two: "drop them" is the two still held and "take them" the two on the floor. Jev has
+        // to be able to say either.
+        var query = Query("drop them", Leaflet, Mailbox, Troll, Candles) with
+        {
+            JustTaken = ["troll", "candles"], JustDropped = ["leaflet", "mailbox"]
+        };
+
+        (await Resolve(query, "things_just_taken", 0.9, 0.95))!.Single().Value.Should().Be("candles+troll");
+        (await Resolve(query, "things_just_dropped", 0.9, 0.95))!.Single().Value.Should().Be("leaflet+mailbox");
     }
 
     [TestCase("drop them", true, true)]
@@ -51,7 +65,7 @@ public class ScopedPronounResolverTests
                 options.AddRange(choices.Values);
             return null;
         });
-        var query = Query(command, Leaflet, Mailbox) with { LastGroup = afterARun ? ["leaflet", "mailbox"] : null };
+        var query = Query(command, Leaflet, Mailbox) with { JustTaken = afterARun ? ["leaflet", "mailbox"] : [] };
 
         await new ScopedPronounResolver(jev).ResolveAsync(query);
 
@@ -65,12 +79,12 @@ public class ScopedPronounResolverTests
         // Offered the run but not told it happened, Jev (live) still chose by the last command alone. With no run the
         // state must stay exactly what the pronoun corpus was measured with.
         var jev = FakeJev.Answering("mailbox", 0.9, 0.95);
-        var query = Query("drop them", Leaflet, Mailbox) with { LastGroup = afterARun ? ["leaflet", "mailbox"] : null };
+        var query = Query("drop them", Leaflet, Mailbox) with { JustTaken = afterARun ? ["leaflet", "mailbox"] : [] };
 
         await new ScopedPronounResolver(jev).ResolveAsync(query);
 
         jev.States.Should().NotBeEmpty().And.AllSatisfy(s =>
-            s.Contains("\"things_just_taken_or_dropped\":\"leaflet, mailbox\"").Should().Be(afterARun));
+            s.Contains("\"things_just_taken\":\"leaflet, mailbox\"").Should().Be(afterARun));
     }
 
     [Test]
@@ -78,7 +92,7 @@ public class ScopedPronounResolverTests
     {
         // "take candles. take leaflet. light them": the candles alone can be "them", so Jev may pick them over
         // the run.
-        var query = Query("light them", Candles, Leaflet, Troll) with { LastGroup = ["candles", "leaflet"] };
+        var query = Query("light them", Candles, Leaflet, Troll) with { JustTaken = ["candles", "leaflet"] };
 
         var got = await Resolve(query, "candles", 0.9, 0.95, new Dictionary<string, double> { ["candles"] = 0.9 });
 
@@ -88,7 +102,7 @@ public class ScopedPronounResolverTests
     [Test]
     public async Task Should_KeepJevsSet_When_ItPicksSomethingOutsideTheRun()
     {
-        var query = Query("kill them", Leaflet, Mailbox, Troll) with { LastGroup = ["leaflet", "mailbox"] };
+        var query = Query("kill them", Leaflet, Mailbox, Troll) with { JustTaken = ["leaflet", "mailbox"] };
 
         var got = await Resolve(query, "troll", 0.9, 0.95,
             new Dictionary<string, double> { ["mailbox"] = 0.85, ["troll"] = 0.9 });

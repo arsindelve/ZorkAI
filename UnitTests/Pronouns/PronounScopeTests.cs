@@ -106,14 +106,14 @@ public class PronounScopeTests : EngineTestsBase
         target.Context.ItemPlacedHere(Repository.GetItem<Planetfall.Item.Kalamontee.Admin.KitchenAccessCard>());
         var idCard = Repository.GetItem<Planetfall.Item.Feinstein.IdCard>();
         target.Context.ItemPlacedHere(idCard);
-        target.Context.RememberAntecedentNoun("sack");
-        target.Context.RememberAntecedentNoun(idCard.NounsForMatching[0]);
+        target.Context.RememberAntecedentNoun("sack", "take");
+        target.Context.RememberAntecedentNoun(idCard.NounsForMatching[0], "take");
 
         var query = PronounScope.Build("drop them", target.Context);
 
         var idCardId = query.Candidates.Single(c => c.Name == "card").Id;
         query.LastActedOn.Should().Be(idCardId);
-        query.LastGroup.Should().Contain(idCardId).And.HaveCount(2);
+        query.JustTaken.Should().Contain(idCardId).And.HaveCount(2);
     }
 
     [Test]

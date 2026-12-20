@@ -19,8 +19,8 @@ namespace GameEngine.Pronouns;
 ///         </item>
 ///         <item>
 ///             Which object: a choice over the candidates that keeps <c>not_a_reference</c> and <c>unclear</c>.
-///             A plural word is also offered everything the player just took or dropped, as one option, and gets
-///             one yes/no question per candidate, so "them" can be a set.
+///             A plural word is also offered everything the player just took, and everything they just dropped, as
+///             one option each, and gets one yes/no question per candidate, so "them" can be a set.
 ///         </item>
 ///         <item>
 ///             Never guess: an unsure answer asks the player only for "it"/"them" when Jev leaned to an object and
@@ -54,8 +54,12 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
     private const string NotAReference = "not_a_reference";
     private const string Unclear = "unclear";
 
-    /// <summary>The option that stands for every object in <see cref="PronounQuery.LastGroup" /> at once.</summary>
-    private const string LastRun = "things_just_taken_or_dropped";
+    /// <summary>The option that stands for every object in <see cref="PronounQuery.JustTaken" /> at once.</summary>
+    private const string JustTaken = "things_just_taken";
+
+    /// <summary>The option that stands for every object in <see cref="PronounQuery.JustDropped" /> at once.</summary>
+    private const string JustDropped = "things_just_dropped";
+
     private const string GameThing = "game_thing";
 
     private const string NotAReferenceDescription =
@@ -101,8 +105,8 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             var s = found[k];
             var marked = PronounSlots.Marked(query.Command, s);
             var options = plans[k].Offered.ToDictionary(o => o.Id, o => o.Description);
-            if (IsLastRunOffered(query, s, plans[k].Offered))
-                options[LastRun] = DescribeLastRun(query);
+            foreach (var (option, run) in RunsOffered(query, s, plans[k].Offered))
+                options[option] = $"all the {option.Replace('_', ' ')} by the player, together: {NamesOf(query, run)}";
             options[NotAReference] = NotAReferenceDescription;
             options[Unclear] = UnclearDescription;
             choice[$"s{k}"] = JevQuestion.Choice(
@@ -172,7 +176,7 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
         if (choice?.Choice is null)
             return SlotResolution.Leave("no answer from Jev");
 
-        var (answer, leaned) = Choose(s, offered, choice.Choice, choice.Confidence ?? 0, set, query.LastGroup);
+        var (answer, leaned) = Choose(s, offered, choice.Choice, choice.Confidence ?? 0, set, Runs(query));
         if (answer.Kind == ResolutionKind.Leave && answer.Objects.Count == 0)
             return answer;
 
@@ -196,7 +200,7 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
     /// <summary>The object (or set) the choice names, or why it names none; and whether Jev leaned to an object.</summary>
     private static (SlotResolution Answer, bool Leaned) Choose(FoundPronoun s,
         IReadOnlyList<PronounCandidate> offered, string choice, double confidence,
-        IReadOnlyDictionary<string, double?>? set, IReadOnlyList<string>? group)
+        IReadOnlyDictionary<string, double?>? set, IReadOnlyDictionary<string, IReadOnlyList<string>> runs)
     {
         var why = $"jev: {choice} {confidence:0.00}";
         var noObject = choice is NotAReference or Unclear;
@@ -204,8 +208,8 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             return (SlotResolution.Leave(why), false);
         if (noObject || confidence < ChoiceThreshold)
             return (SlotResolution.Ask(why), !noObject);
-        if (choice == LastRun)
-            return (SlotResolution.Of(group!, why), true);
+        if (runs.TryGetValue(choice, out var run))
+            return (SlotResolution.Of(run, why), true);
         if (set is null)
             return (SlotResolution.Of([choice], why), true);
 
@@ -222,18 +226,23 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
 
     /// <summary>
     ///     Issue #626: after "take sack. take bottle", "them" is both, which no single object among the options can
-    ///     be. So a plural word is also offered the run of takes or drops the game recorded, as one option. Jev can
+    ///     be. So a plural word is also offered each run the game recorded, takes and drops, as one option. Jev can
     ///     still pick another: after "take candles. take book", "light them" is the candles.
     /// </summary>
-    private static bool IsLastRunOffered(PronounQuery query, FoundPronoun s, IReadOnlyList<PronounCandidate> offered) =>
-        PronounSlots.Plural.Contains(s.Word) && query.LastGroup is { Count: >= 2 } group &&
-        group.All(id => offered.Any(o => o.Id == id));
+    private static IEnumerable<KeyValuePair<string, IReadOnlyList<string>>> RunsOffered(PronounQuery query,
+        FoundPronoun s, IReadOnlyList<PronounCandidate> offered) =>
+        Runs(query).Where(run => PronounSlots.Plural.Contains(s.Word) && run.Value.Count >= 2 &&
+                                 run.Value.All(id => offered.Any(o => o.Id == id)));
 
-    private static string DescribeLastRun(PronounQuery query) =>
-        $"all the things the player has just taken or dropped, together: {LastRunNames(query)}";
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> Runs(PronounQuery query) =>
+        new Dictionary<string, IReadOnlyList<string>>
+        {
+            [JustTaken] = query.JustTaken,
+            [JustDropped] = query.JustDropped
+        };
 
-    private static string LastRunNames(PronounQuery query) =>
-        string.Join(", ", query.LastGroup!.Select(id => query.Candidates.Single(o => o.Id == id).Name));
+    private static string NamesOf(PronounQuery query, IEnumerable<string> ids) =>
+        string.Join(", ", ids.Select(id => query.Candidates.Single(o => o.Id == id).Name));
 
     /// <summary>
     ///     What just happened. The previous command is only the end of a run of takes or drops, so the run is sent too
@@ -249,8 +258,9 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             ["last_thing_acted_on"] = query.Candidates.FirstOrDefault(o => o.Id == query.LastActedOn)?.Description
         };
 
-        if (query.LastGroup is { Count: >= 2 })
-            state["things_just_taken_or_dropped"] = LastRunNames(query);
+        if (query.JustTaken.Count + query.JustDropped.Count >= 2)
+            foreach (var (name, run) in Runs(query).Where(run => run.Value.Count > 0))
+                state[name] = NamesOf(query, run);
 
         return state;
     }

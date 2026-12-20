@@ -10,6 +10,7 @@ using Model.Intent;
 using Model.Interface;
 using Model.Item;
 using Model.Location;
+using Model.Movement;
 using Planetfall;
 using Planetfall.Item.Feinstein;
 using Planetfall.Item.Kalamontee.Admin;
@@ -66,7 +67,10 @@ public class TakeDropEngineTests
         return item;
     }
 
-    /// <summary>As the live parser does: "take ..." and "drop ..." with the first noun, anything else is nothing.</summary>
+    /// <summary>
+    ///     As the live parser does: "take ..." and "drop ..." with the first noun, "go ..." with a direction, anything
+    ///     else is nothing.
+    /// </summary>
     private sealed class TakeDropParser() : TestParser(new ZorkOne.GlobalCommand.ZorkOneGlobalCommandFactory())
     {
         public override Task<IntentBase> DetermineComplexIntentType(string? input, string locationDescription,
@@ -77,6 +81,7 @@ public class TakeDropEngineTests
             {
                 "take" => new TakeIntent { OriginalInput = input, Noun = noun },
                 "drop" => new DropIntent { OriginalInput = input, Noun = noun },
+                "go" => new MoveIntent { Direction = noun == "east" ? Direction.E : Direction.W },
                 _ => new NullIntent()
             });
         }
@@ -144,7 +149,7 @@ public class TakeDropEngineTests
         var game = Zork<Kitchen>(jev);
         var lamp = Held<Lantern>(game.Context);
         var sack = Held<BrownSack>(game.Context);
-        game.Context.RememberAntecedentNoun(lamp.NounsForMatching[0]);
+        game.Context.RememberAntecedentNoun(lamp.NounsForMatching[0], "take");
 
         await game.GetResponse("drop the sack with everything in it");
 
@@ -319,6 +324,167 @@ public class TakeDropEngineTests
         game.Context.Items.Contains(upper).Should().Be(held);
     }
 
+    /// <summary>Jev answering that "them" is what the game told it the player has just taken.</summary>
+    private static LiteralJev ThemIsTheRun() => new(FakeJev.Answering("things_just_taken", 0.95, gameThing: 0.95));
+
+    [TestCase("go east", "take sack", "take bottle", "drop them")]
+    [TestCase("go east", "take sack and bottle", "drop them")]
+    [TestCase("go east", "go west", "go east", "take sack", "take bottle", "drop them")]
+    public async Task Should_KeepWhatWasTakenInAnotherRoom_When_DroppingThem(params string[] commands)
+    {
+        var game = Zork<LivingRoom>(ThemIsTheRun());
+        await game.GetResponse("take sword");
+
+        foreach (var command in commands)
+            await game.GetResponse(command);
+
+        game.Context.Items.Select(i => i.GetType()).Should().Equal(typeof(Sword));
+    }
+
+    [Test]
+    public async Task Should_KeepWhatWasTakenOnAnEarlierVisit_When_DroppingThem()
+    {
+        var game = Zork<LivingRoom>(ThemIsTheRun());
+        ((ICanContainItems)game.Context.CurrentLocation).ItemPlacedHere(Repository.GetItem<Egg>());
+
+        foreach (var command in new[]
+                     { "take sword", "go east", "go west", "take lantern", "take egg", "drop them" })
+            await game.GetResponse(command);
+
+        game.Context.Items.Select(i => i.GetType()).Should().Equal(typeof(Sword));
+    }
+
+    [Test]
+    public async Task Should_KeepWhatWasTakenBeforeDropping_When_DroppingThem()
+    {
+        var game = PlanetfallIn<ElevatorLobby>(ThemIsTheRun());
+        Held<UpperElevatorAccessCard>(game.Context);
+        Held<KitchenAccessCard>(game.Context);
+        var idCard = Held<IdCard>(game.Context);
+        game.Context.RemoveItem(idCard);
+        ((ICanContainItems)game.Context.CurrentLocation).ItemPlacedHere(idCard);
+
+        foreach (var command in new[]
+                 {
+                     "take id card", "drop upper elevator access card", "drop kitchen card",
+                     "take upper elevator access card", "take kitchen card", "drop them"
+                 })
+            await game.GetResponse(command);
+
+        game.Context.HasItem<IdCard>().Should().BeTrue();
+        game.Context.HasItem<UpperElevatorAccessCard>().Should().BeFalse();
+        game.Context.HasItem<KitchenAccessCard>().Should().BeFalse();
+    }
+
+    /// <summary>Putting one of them back leaves the others: they are still what the player has just taken.</summary>
+    [Test]
+    public async Task Should_DropTheOthers_When_OneOfThemIsAlreadyDropped()
+    {
+        var game = Zork<LivingRoom>(ThemIsTheRun());
+        ((ICanContainItems)game.Context.CurrentLocation).ItemPlacedHere(Repository.GetItem<Egg>());
+        Held<NastyKnife>(game.Context);
+
+        foreach (var command in new[] { "take sword", "take lantern", "take egg", "drop sword", "drop them" })
+            await game.GetResponse(command);
+
+        game.Context.Items.Select(i => i.GetType()).Should().Equal(typeof(NastyKnife));
+    }
+
+    /// <summary>Issue #248: walking on does not change what "them" is.</summary>
+    [Test]
+    public async Task Should_DropWhatWasTakenNextDoor_When_NothingWasTakenSince()
+    {
+        var game = Zork<Kitchen>(ThemIsTheRun());
+        Held<Sword>(game.Context);
+
+        foreach (var command in new[] { "take sack", "take bottle", "go west", "drop them" })
+            await game.GetResponse(command);
+
+        game.Context.Items.Select(i => i.GetType()).Should().Equal(typeof(Sword));
+        Repository.GetLocation<LivingRoom>().HasItem<BrownSack>().Should().BeTrue();
+        Repository.GetLocation<LivingRoom>().HasItem<Bottle>().Should().BeTrue();
+    }
+
+    private GameEngine<ZorkI, ZorkIContext> AskedWhichLanternToDrop()
+    {
+        var game = Zork<Kitchen>(new LiteralJev());
+        Held<Lantern>(game.Context);
+        Held<BurnedOutLantern>(game.Context);
+        Held<NastyKnife>(game.Context);
+        return game;
+    }
+
+    [TestCase("examine the lantern")]
+    [TestCase("examine the brass lantern")]
+    [TestCase("drop the knife and the lanterns", typeof(NastyKnife))]
+    [TestCase("lantern")]
+    public async Task Should_DropNeitherLantern_When_TheReplyIsNotAnAnswer(string reply, params Type[] dropped)
+    {
+        var game = AskedWhichLanternToDrop();
+        (await game.GetResponse("drop lantern")).Should().Contain("Do you mean");
+
+        await game.GetResponse(reply);
+
+        game.Context.Items.Select(i => i.GetType()).Should()
+            .BeEquivalentTo(new[] { typeof(Lantern), typeof(BurnedOutLantern), typeof(NastyKnife) }.Except(dropped));
+    }
+
+    [TestCase("brass", typeof(Lantern))]
+    [TestCase("the burned-out one", typeof(BurnedOutLantern))]
+    [TestCase("drop the brass lantern", typeof(Lantern))]
+    public async Task Should_DropTheLanternPicked_When_TheReplySaysWhich(string reply, Type dropped)
+    {
+        var game = AskedWhichLanternToDrop();
+        await game.GetResponse("drop lantern");
+
+        await game.GetResponse(reply);
+
+        game.Context.Items.Select(i => i.GetType()).Should()
+            .BeEquivalentTo(new[] { typeof(Lantern), typeof(BurnedOutLantern), typeof(NastyKnife) }.Where(t => t != dropped));
+    }
+
+    /// <summary>The live game rebuilds the engine for every command, so the question has to survive being saved.</summary>
+    [Test]
+    public async Task Should_TellJevTheQuestion_When_TheGameWasSavedBeforeTheReply()
+    {
+        var asked = AskedWhichLanternToDrop();
+        await asked.GetResponse("drop lantern");
+        var saved = asked.SaveGame();
+        var jev = new LiteralJev();
+        var restored = Zork<Kitchen>(jev);
+        restored.RestoreGame(saved);
+
+        await restored.GetResponse("brass");
+
+        jev.States.Should().Contain(s => s.Contains("Do you mean the brass lantern or the burned-out lantern?"));
+        restored.Context.HasItem<Lantern>().Should().BeFalse();
+        restored.Context.HasItem<BurnedOutLantern>().Should().BeTrue();
+    }
+
+    [TestCase("take the bottle and the spaceship", false)]
+    [TestCase("drop the bottle and the unicorn", true)]
+    public async Task Should_AnswerForIt_When_TheGameKnowsNoSuchThing(string command, bool held)
+    {
+        var game = Zork<Kitchen>(new LiteralJev());
+        if (held)
+            Held<Bottle>(game.Context);
+
+        var response = await game.GetResponse(command);
+
+        game.Context.HasItem<Bottle>().Should().Be(!held);
+        response.Should().Contain("NARRATOR");
+    }
+
+    [TestCase("take the bottle")]
+    [TestCase("take the bottle and the sack")]
+    [TestCase("take the bottle and the sack but not the spaceship")]
+    public async Task Should_NotMentionAnythingElse_When_TheGameKnowsAllThatIsAsked(string command)
+    {
+        var game = Zork<Kitchen>(new LiteralJev());
+
+        (await game.GetResponse(command)).Should().Contain("Taken").And.NotContain("NARRATOR");
+    }
+
     [Test]
     public async Task Should_SayYouHaveIt_When_TakingSomethingAlreadyHeld()
     {
@@ -335,5 +501,15 @@ public class TakeDropEngineTests
 
         (await game.GetResponse("take the rope")).Should().Contain("too dark");
         game.Context.HasItem<Rope>().Should().BeFalse();
+    }
+
+    /// <summary>In the dark the player can't know there is no spaceship, and the game must not say so.</summary>
+    [Test]
+    public async Task Should_SayOnlyThatItIsDark_When_TakingSomethingUnknownInTheDark()
+    {
+        var game = Zork<Attic>(new LiteralJev());
+
+        (await game.GetResponse("take the rope and the spaceship")).Should().Contain("too dark")
+            .And.NotContain("NARRATOR");
     }
 }

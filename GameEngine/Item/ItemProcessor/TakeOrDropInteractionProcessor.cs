@@ -153,6 +153,23 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
         _ => new PositiveInteractionResult(await DropEverythingProcessor.DropAll(context, WithNames(choice), client))
     };
 
+    /// <summary>
+    /// "take the bottle and the spaceship": the bottle has its answer, and the spaceship, which no object or name in the
+    /// game matches, gets the narrator's. When nothing it asks for can be acted on, the answer to the whole
+    /// command ("It's too dark to see!") covers the spaceship too.
+    /// </summary>
+    private static async Task<InteractionResult> WithAnswerForTheUnknown(InteractionResult result, TakeDropChoice choice,
+        string command, IContext context, IGenerationClient client)
+    {
+        if (!choice.SomethingUnknown || choice.Items.Count == 0 || result is not PositiveInteractionResult)
+            return result;
+
+        var dealtWith = WithNames(choice).Select(thing => thing.noun).ToList();
+        var message = await client.GenerateNarration(new AskedForSomethingUnknown(command, dealtWith),
+            context.SystemPromptAddendum);
+        return new PositiveInteractionResult($"{result.InteractionMessage.Trim()}{Environment.NewLine}{message}");
+    }
+
     private static List<(string noun, IItem? item)> WithNames(TakeDropChoice choice) =>
         choice.Items.Select(item => (item.Name, (IItem?)item))
             .Concat(choice.Missing.Select(name => (name, (IItem?)null)))
@@ -164,7 +181,8 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
             return null;
 
         if (_selector is not null && await _selector.SelectToDrop(action.OriginalInput, context, action.Pronouns) is { } choice)
-            return await DropChosen(context, choice, client);
+            return await WithAnswerForTheUnknown(await DropChosen(context, choice, client), choice, action.OriginalInput,
+                context, client);
 
         var items = WithoutArticles(await _itemParser.GetListOfItemsToDrop(action.OriginalInput,
             context.ItemListDescription(string.Empty + Environment.NewLine, null)));
@@ -239,7 +257,8 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
             return null;
 
         if (_selector is not null && await _selector.SelectToTake(action.OriginalInput, context, action.Pronouns) is { } choice)
-            return await TakeChosen(context, choice, client);
+            return await WithAnswerForTheUnknown(await TakeChosen(context, choice, client), choice, action.OriginalInput,
+                context, client);
 
         var items = WithoutArticles(await _itemParser.GetListOfItemsToTake(action.OriginalInput,
             context.CurrentLocation!.GetDescriptionForGeneration(context)));
@@ -391,7 +410,7 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
         context.Drop(castItem);
         // Record this item as part of the "them" antecedent so a following "drop/take them" spans
         // a contiguous run of individual takes/drops (issue #248).
-        context.RememberAntecedentNoun(castItem.NounsForMatching.FirstOrDefault());
+        context.RememberAntecedentNoun(castItem.NounsForMatching.FirstOrDefault(), "drop");
         return new PositiveInteractionResult("Dropped");
     }
 
@@ -433,7 +452,7 @@ public partial class TakeOrDropInteractionProcessor : IVerbProcessor
             return new NoNounMatchInteractionResult();
 
         context.Take(castItem);
-        context.RememberAntecedentNoun(castItem.NounsForMatching.FirstOrDefault());
+        context.RememberAntecedentNoun(castItem.NounsForMatching.FirstOrDefault(), "take");
 
         var onTakenText = takeItem.OnBeingTaken(context, container);
         container?.OnItemRemovedFromHere(castItem, context);

@@ -74,7 +74,14 @@ public abstract class Context<T> : IContext where T : IInfocomGame, new()
 
     public List<string> LastNouns { get; set; } = new();
 
-    public void RememberAntecedentNoun(string? noun)
+    public List<string> EarlierNouns { get; set; } = new();
+
+    public string LastNounsAction { get; set; } = "";
+
+    /// <summary>The visit to the room where the player did it: another room, or another visit, is another run.</summary>
+    public string LastNounsVisit { get; set; } = "";
+
+    public void RememberAntecedentNoun(string? noun, string action)
     {
         if (string.IsNullOrEmpty(noun))
             return;
@@ -84,11 +91,13 @@ public abstract class Context<T> : IContext where T : IInfocomGame, new()
         // P-IT-OBJECT to the current PRSO on every object it processes (issue #341).
         LastNoun = noun;
 
+        ContinueOrStartRun(action);
+        EarlierNouns.RemoveAll(earlier => earlier.Equals(noun, StringComparison.OrdinalIgnoreCase));
         if (!LastNouns.Contains(noun, StringComparer.OrdinalIgnoreCase))
             LastNouns.Add(noun);
     }
 
-    public void RememberAntecedentNouns(IEnumerable<string?> nouns)
+    public void RememberAntecedentNouns(IEnumerable<string?> nouns, string action)
     {
         var set = nouns
             .Where(n => !string.IsNullOrEmpty(n))
@@ -98,12 +107,44 @@ public abstract class Context<T> : IContext where T : IInfocomGame, new()
 
         if (set.Count > 0)
         {
+            ContinueOrStartRun(action);
             LastNouns = set;
             // "it" resolves to the LAST object this batch action handled (e.g. the last item a
             // bare "take all" picked up), not the whole set - "them" is the collection pronoun
             // covered by LastNouns above (issue #341).
             LastNoun = set[^1];
         }
+    }
+
+    /// <summary>
+    ///     Issue #626: "them" is what the player has just been taking, not everything taken since the game began. "take
+    ///     sword. east. take sack. take bottle. drop them" keeps the sword. A drop does not end the run of takes, it
+    ///     sets it aside: after "take sword. take lantern. take egg. drop sword", "drop them" is the other two.
+    /// </summary>
+    private void ContinueOrStartRun(string action)
+    {
+        var visit = $"{CurrentLocation?.Name}, visit {CurrentLocation?.VisitCount}";
+        if (action == LastNounsAction && visit == LastNounsVisit)
+            return;
+
+        if (action != LastNounsAction)
+            EarlierNouns = LastNouns;
+
+        LastNouns = [];
+        LastNounsAction = action;
+        LastNounsVisit = visit;
+    }
+
+    public void KeepAntecedentNouns(Func<string, bool> stillReachable)
+    {
+        LastNouns = LastNouns.Where(stillReachable).ToList();
+        EarlierNouns = EarlierNouns.Where(stillReachable).ToList();
+    }
+
+    public void ForgetAntecedentNouns()
+    {
+        LastNouns = [];
+        EarlierNouns = [];
     }
 
     public int Moves { get; set; }
