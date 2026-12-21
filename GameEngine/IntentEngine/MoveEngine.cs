@@ -40,12 +40,10 @@ public class MoveEngine : IIntentEngine
                 : await GetGeneratedCantGoThatWayResponse(generationClient, moveTo.Direction.ToString(), context));
 
         // Forget pronoun antecedents for items we left behind in the previous room, but keep them
-        // for items the player is still carrying — "it"/"them" should still resolve to a carried
+        // for items the player is still carrying — "it" should still resolve to a carried
         // item after walking to the next room (issue #248).
         if (!context.HasMatchingNoun(context.LastNoun).HasItem)
             context.LastNoun = "";
-        context.LastNouns = context.LastNouns
-            .Where(n => context.HasMatchingNoun(n).HasItem).ToList();
 
         // A move made through a named object ("go through the window") makes that object "it", as in the
         // original, where IT is the last direct object. Resolved before moving, while it is in scope.

@@ -1,3 +1,4 @@
+using GameEngine.IntentEngine;
 using GameEngine.StaticCommand.Implementation;
 using Model;
 using Model.AIGeneration;
@@ -17,16 +18,23 @@ namespace GameEngine.Item.ItemProcessor;
 /// considering various conditions such as whether the item is worn or if it requires special
 /// handling based on the current location.
 /// </summary>
-public class TakeOrDropInteractionProcessor : IVerbProcessor
+public partial class TakeOrDropInteractionProcessor : IVerbProcessor
 {
     private readonly IAITakeAndAndDropParser _itemParser;
+    private readonly TakeDropSelector? _selector;
 
     /// <summary>
     /// Processes interactions related to taking or dropping items in a gaming context.
     /// </summary>
-    public TakeOrDropInteractionProcessor(IAITakeAndAndDropParser itemParser)
+    /// <param name="itemParser">The GPT list parser: reads the room or inventory description.</param>
+    /// <param name="selector">
+    /// Asked first when given: picks from the objects actually in reach. When it gives no answer the GPT
+    /// list parser is used instead, exactly as before.
+    /// </param>
+    public TakeOrDropInteractionProcessor(IAITakeAndAndDropParser itemParser, TakeDropSelector? selector = null)
     {
         _itemParser = itemParser;
+        _selector = selector;
     }
 
     /// <summary>
@@ -67,7 +75,9 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
         IContext context, IGenerationClient client)
     {
         var takeAction = new SimpleIntent
-            { OriginalInput = action.OriginalInput, Verb = "take", Noun = action.Noun };
+        {
+            OriginalInput = action.OriginalInput, Verb = "take", Noun = action.Noun, Pronouns = action.Pronouns
+        };
 
         var result = await GetItemsToTake(context, takeAction, client);
 
@@ -84,7 +94,7 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
             // and TakeIt's darkness guard (issue #342) is skipped entirely when no item resolved.
             if (context.CurrentLocation?.MatchScenery(takeAction, context) is { } scenery)
             {
-                var refusal = context.ItIsDarkHere ? "It's too dark to see! " : scenery.TakeRefusal;
+                var refusal = context.ItIsDarkHere ? TooDark : scenery.TakeRefusal;
                 return (new PositiveInteractionResult(refusal), refusal);
             }
 
@@ -100,7 +110,10 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
         IContext context, IGenerationClient client)
     {
         var result = await GetItemsToDrop(context,
-            new SimpleIntent { OriginalInput = action.OriginalInput, Verb = "drop", Noun = action.Noun }, client);
+            new SimpleIntent
+            {
+                OriginalInput = action.OriginalInput, Verb = "drop", Noun = action.Noun, Pronouns = action.Pronouns
+            }, client);
 
         if (result is null or NoNounMatchInteractionResult)
         {
@@ -112,13 +125,67 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
         return (result, result.InteractionMessage);
     }
 
+    private const string TooDark = "It's too dark to see! ";
+    private const string DoNotHaveThat = "You don't have that!";
+
+    /// <summary>
+    /// Takes exactly what the selector chose. These are the objects themselves, each judged on its own against the
+    /// whole command, so none of the second-guessing the list parser's names need applies.
+    /// </summary>
+    private static async Task<InteractionResult> TakeChosen(IContext context, TakeDropChoice choice,
+        IGenerationClient client) => choice switch
+    {
+        { OneObject: true, Items.Count: > 1 } => NounDisambiguator.Between(choice.Items, "take {0}"),
+        { Items: [var only], Missing: [] } => TakeIt(context, only),
+        { Items: [] } when context.ItIsDarkHere => new PositiveInteractionResult(TooDark),
+        { Items: [], Missing.Count: <= 1 } => new NoNounMatchInteractionResult(),
+        _ => new PositiveInteractionResult(await TakeEverythingProcessor.TakeAll(context, WithNames(choice), client))
+    };
+
+    /// <summary>Drops exactly what the selector chose; see <see cref="TakeChosen"/>.</summary>
+    private static async Task<InteractionResult> DropChosen(IContext context, TakeDropChoice choice,
+        IGenerationClient client) => choice switch
+    {
+        { OneObject: true, Items.Count: > 1 } => NounDisambiguator.Between(choice.Items, "drop {0}"),
+        { Items: [var only], Missing: [] } => DropIt(context, only),
+        { Items: [], Missing: [] } => new NoNounMatchInteractionResult(),
+        { Items: [], Missing: [_] } => new PositiveInteractionResult(DoNotHaveThat),
+        _ => new PositiveInteractionResult(await DropEverythingProcessor.DropAll(context, WithNames(choice), client))
+    };
+
+    /// <summary>
+    /// "take the bottle and the spaceship": the bottle has its answer, and the spaceship, which no object or name in the
+    /// game matches, gets the narrator's. When nothing it asks for can be acted on, the answer to the whole
+    /// command ("It's too dark to see!") covers the spaceship too.
+    /// </summary>
+    private static async Task<InteractionResult> WithAnswerForTheUnknown(InteractionResult result, TakeDropChoice choice,
+        string command, IContext context, IGenerationClient client)
+    {
+        if (!choice.SomethingUnknown || choice.Items.Count == 0 || result is not PositiveInteractionResult)
+            return result;
+
+        var dealtWith = WithNames(choice).Select(thing => thing.noun).ToList();
+        var message = await client.GenerateNarration(new AskedForSomethingUnknown(command, dealtWith),
+            context.SystemPromptAddendum);
+        return new PositiveInteractionResult($"{result.InteractionMessage.Trim()}{Environment.NewLine}{message}");
+    }
+
+    private static List<(string noun, IItem? item)> WithNames(TakeDropChoice choice) =>
+        choice.Items.Select(item => (item.Name, (IItem?)item))
+            .Concat(choice.Missing.Select(name => (name, (IItem?)null)))
+            .ToList();
+
     private async Task<InteractionResult?> GetItemsToDrop(IContext context, SimpleIntent action, IGenerationClient client)
     {
         if (string.IsNullOrEmpty(action.OriginalInput))
             return null;
 
-        var items = await _itemParser.GetListOfItemsToDrop(action.OriginalInput,
-            context.ItemListDescription(string.Empty + Environment.NewLine, null));
+        if (_selector is not null && await _selector.SelectToDrop(action.OriginalInput, context, action.Pronouns) is { } choice)
+            return await WithAnswerForTheUnknown(await DropChosen(context, choice, client), choice, action.OriginalInput,
+                context, client);
+
+        var items = WithoutArticles(await _itemParser.GetListOfItemsToDrop(action.OriginalInput,
+            context.ItemListDescription(string.Empty + Environment.NewLine, null)));
 
         // The parser did not see anything in the inventory that seemed like what we asked for
         if (!items.Any())
@@ -189,8 +256,12 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
         if (string.IsNullOrEmpty(action.OriginalInput))
             return null;
 
-        var items = await _itemParser.GetListOfItemsToTake(action.OriginalInput,
-            context.CurrentLocation!.GetDescriptionForGeneration(context));
+        if (_selector is not null && await _selector.SelectToTake(action.OriginalInput, context, action.Pronouns) is { } choice)
+            return await WithAnswerForTheUnknown(await TakeChosen(context, choice, client), choice, action.OriginalInput,
+                context, client);
+
+        var items = WithoutArticles(await _itemParser.GetListOfItemsToTake(action.OriginalInput,
+            context.CurrentLocation!.GetDescriptionForGeneration(context)));
 
         // The parser did not see anything in the room description that seemed like what we asked for
         if (!items.Any())
@@ -250,6 +321,18 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
 
         return new PositiveInteractionResult(await TakeEverythingProcessor.TakeAll(context, itemsWithFeedback, client));
     }
+
+    /// <summary>
+    /// Issue #626: the list parser reads a listing ("A brown sack", "The glass bottle") and sometimes answers with
+    /// those lines as written. No noun lookup matches a name with the article on, so every item came back as "you
+    /// aren't carrying that" and nothing was dropped. The article is not part of any item's name: take it off.
+    /// </summary>
+    private static string[] WithoutArticles(string[] names) =>
+        names.Select(name => ArticleRegex().Replace(name.Trim(), string.Empty)).ToArray();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(a|an|the)\s+",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex ArticleRegex();
 
     /// <summary>
     /// Issue #502: the AI take/drop list-parser only ever sees the room description (take) or the
@@ -316,18 +399,18 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
         // which expects "You don't have that!" - the original game requires taking a nested item out
         // before it can be dropped, unlike the (HAVE)-flag reach GIVE/SHOW get into worn containers.
         if (!context.Items.Contains(castItem))
-            return new PositiveInteractionResult("You don't have that!");
+            return new PositiveInteractionResult(DoNotHaveThat);
 
         if (castItem is IAmClothing { BeingWorn: true })
             return new PositiveInteractionResult("You'll have to take it off, first. ");
+
+        // "it" is the last object handled, also in "drop rope and knife" (issue #341).
+        context.LastNoun = castItem.NounsForMatching.FirstOrDefault() ?? context.LastNoun;
 
         if (context.CurrentLocation is IDropSpecialLocation specialLocation)
             return specialLocation.DropSpecial(castItem, context);
 
         context.Drop(castItem);
-        // Record this item as part of the "them" antecedent so a following "drop/take them" spans
-        // a contiguous run of individual takes/drops (issue #248).
-        context.RememberAntecedentNoun(castItem.NounsForMatching.FirstOrDefault());
         return new PositiveInteractionResult("Dropped");
     }
 
@@ -342,7 +425,7 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
         // inventory stays takeable (falls through to the "already have that" case below) since the player
         // can always feel what they're carrying regardless of light.
         if (context.ItIsDarkHere && !context.Items.Contains(castItem))
-            return new PositiveInteractionResult("It's too dark to see! ");
+            return new PositiveInteractionResult(TooDark);
 
         if (!string.IsNullOrEmpty(castItem.CannotBeTakenDescription))
         {
@@ -369,7 +452,7 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
             return new NoNounMatchInteractionResult();
 
         context.Take(castItem);
-        context.RememberAntecedentNoun(castItem.NounsForMatching.FirstOrDefault());
+        context.LastNoun = castItem.NounsForMatching.FirstOrDefault() ?? context.LastNoun;
 
         var onTakenText = takeItem.OnBeingTaken(context, container);
         container?.OnItemRemovedFromHere(castItem, context);

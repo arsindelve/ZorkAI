@@ -72,40 +72,6 @@ public abstract class Context<T> : IContext where T : IInfocomGame, new()
 
     public string LastNoun { get; set; } = "";
 
-    public List<string> LastNouns { get; set; } = new();
-
-    public void RememberAntecedentNoun(string? noun)
-    {
-        if (string.IsNullOrEmpty(noun))
-            return;
-
-        // The singular "it" antecedent always tracks the most recently handled object, even during a
-        // multi-object action like "take rope and knife" - mirroring the original's PERFORM updating
-        // P-IT-OBJECT to the current PRSO on every object it processes (issue #341).
-        LastNoun = noun;
-
-        if (!LastNouns.Contains(noun, StringComparer.OrdinalIgnoreCase))
-            LastNouns.Add(noun);
-    }
-
-    public void RememberAntecedentNouns(IEnumerable<string?> nouns)
-    {
-        var set = nouns
-            .Where(n => !string.IsNullOrEmpty(n))
-            .Select(n => n!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (set.Count > 0)
-        {
-            LastNouns = set;
-            // "it" resolves to the LAST object this batch action handled (e.g. the last item a
-            // bare "take all" picked up), not the whole set - "them" is the collection pronoun
-            // covered by LastNouns above (issue #341).
-            LastNoun = set[^1];
-        }
-    }
-
     public int Moves { get; set; }
 
     /// <summary>
@@ -143,7 +109,7 @@ public abstract class Context<T> : IContext where T : IInfocomGame, new()
     public PendingDisambiguation? PendingDisambiguation { get; set; }
 
     /// <summary>
-    ///     Persists an in-flight "it"/"them" clarification (the command awaiting a noun) across the same
+    ///     Persists an in-flight "it" clarification (the command awaiting a noun) across the same
     ///     boundary as <see cref="PendingDisambiguation" /> (issue #472). See
     ///     <see cref="IContext.PendingClarificationCommand" />.
     /// </summary>

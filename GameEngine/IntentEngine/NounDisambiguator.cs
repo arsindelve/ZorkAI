@@ -49,9 +49,12 @@ internal static class NounDisambiguator
             .ToList();
 
         // One or fewer items answer to the noun. Good to go.
-        if (ambiguousItems.Count <= 1)
-            return null;
+        return ambiguousItems.Count <= 1 ? null : Between(ambiguousItems, replacement);
+    }
 
+    /// <summary>The prompt itself, for a caller that already knows which items the player could mean.</summary>
+    public static DisambiguationInteractionResult Between(IReadOnlyList<IItem> ambiguousItems, string replacement)
+    {
         var itemNouns = ambiguousItems
             .Select(s => s.NounsForMatching.MaxBy(n => n.Length))
             .ToList()!
@@ -60,12 +63,14 @@ internal static class NounDisambiguator
         // Map every noun each item answers to onto that item's longest one, and replace what the player
         // said with it. Without this the reply would be just as ambiguous as the question and we would
         // loop around disambiguating forever.
+        // A noun they share ("lantern") picks neither, so it is not an answer.
         var nounToLongestNounMap = new Dictionary<string, string>();
         foreach (var item in ambiguousItems)
         {
-            var longestNoun = item.NounsForPreciseMatching.MaxBy(noun => noun.Length);
-            foreach (var noun in item.NounsForPreciseMatching)
-                nounToLongestNounMap[noun] = longestNoun ?? string.Empty;
+            var longestNoun = item.NounsForPreciseMatching.MaxBy(noun => noun.Length) ?? string.Empty;
+            var othersNouns = ambiguousItems.Where(other => other != item).SelectMany(other => other.NounsForPreciseMatching);
+            foreach (var noun in item.NounsForPreciseMatching.Except(othersNouns).Append(longestNoun))
+                nounToLongestNounMap[noun] = longestNoun;
         }
 
         return new DisambiguationInteractionResult($"Do you mean {itemNouns}?", nounToLongestNounMap, replacement);

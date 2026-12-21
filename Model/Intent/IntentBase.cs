@@ -7,4 +7,7 @@ namespace Model.Intent;
 public abstract record IntentBase
 {
     public string? Message { get; init; }
+
+    /// <summary>The objects the command's pronouns stand for; null when it had none, or nothing resolved them.</summary>
+    public PronounMeanings? Pronouns { get; init; }
 }

@@ -1,3 +1,5 @@
+using Model.Item;
+
 namespace GameEngine.Pronouns;
 
 /// <summary>An object a pronoun could stand for.</summary>
@@ -6,14 +8,14 @@ namespace GameEngine.Pronouns;
 /// <param name="Nouns">Every noun the game accepts for it, lower case.</param>
 /// <param name="Description">How the object is described to the resolver.</param>
 /// <param name="Animate">A creature or person: the only candidates for "him" and "her".</param>
-/// <param name="Plural">One thing that is plural (candles, leaves): a single answer for "them" or "those".</param>
+/// <param name="Item">The object itself; null for scenery and other words no item backs.</param>
 public sealed record PronounCandidate(
     string Id,
     string Name,
     IReadOnlyList<string> Nouns,
     string Description,
     bool Animate,
-    bool Plural)
+    IItem? Item = null)
 {
     /// <summary>
     ///     What the pronoun is replaced with: the name, when the game accepts it as a noun, else the first noun. Not

@@ -5,9 +5,18 @@
 /// </summary>
 public static class Verbs
 {
+    /// <summary>Whether two verbs are the same or synonyms: some family here has both.</summary>
+    public static bool MeanTheSame(string one, string other) =>
+        one == other || Families.Any(family => family.Contains(one) && family.Contains(other));
+
+    public static bool IsVerb(string word) => Families.Any(family => family.Contains(word));
+
+    private static IEnumerable<string[]> Families => typeof(Verbs).GetFields()
+        .Where(f => f.FieldType == typeof(string[])).Select(f => (string[])f.GetValue(null)!);
+
     /// <summary>
-    ///     The "pick it up" family. Kept here as the single source of truth so the take/drop processor,
-    ///     the pronoun resolver, and the "them" antecedent tracking all agree on what counts as taking.
+    ///     The "pick it up" family. Kept here as the single source of truth so the take/drop processor
+    ///     and the pronoun resolver agree on what counts as taking.
     ///     "carry" is a canonical original synonym (Planetfall syntax.zil:334
     ///     &lt;SYNONYM TAKE GET HOLD CARRY&gt;).
     /// </summary>

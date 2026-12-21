@@ -9,25 +9,41 @@ command.
 |---|---|---|---|
 | `Corpus/synthetic.json` | 658 | 697 | Constructed cases, one family per known trap. Exact answers (`strict`). |
 | `Corpus/real-zork1.json` | 1,637 | 1,753 | Real turns from production Zork I, from 841 players, labelled by people. |
+| `Corpus/play.json` | 641 | | Whole sessions typed into the real engine: see "Play sessions". |
+
+**"them" is not understood yet.** The game answers "You'll have to specify what you mean by "them"." Every case and
+session that uses the word stays here, and is skipped, until the game can work it out.
 
 ## Tests
 
 - `PronounCorpusIntegrityTests` (runs in CI, no network): every case loads, every pronoun is where
   `PronounSlots.Find` puts it, every answer names a candidate, and the grading rules hold.
-- `PronounCorpusJevTests` (`[Explicit]`, needs `TYPESAFE_API_KEY`): runs every case through the engine's own
-  resolver, `GameEngine.Pronouns.JevPronounResolver` (via `EngineJevResolver`), one test per case plus a
+- `PronounCorpusEngineTests` (`[Explicit]`, needs `TYPESAFE_API_KEY`): runs every case through the engine's own
+  resolver, `GameEngine.Pronouns.ScopedPronounResolver` (via `EngineCorpusResolver`), one test per case plus a
   `Summary` that prints a table by category and writes every answer to `pronoun-corpus.<resolver>.tsv` in the
   test work directory. The resolver's rules are unit-tested with made-up Jev answers in
-  `UnitTests/Pronouns/JevPronounResolverTests`.
+  `UnitTests/Pronouns/ScopedPronounResolverTests`.
 
 ```
 TYPESAFE_API_KEY=... dotnet test IntegrationTests --filter "TestCategory=PronounCorpus"
 TYPESAFE_API_KEY=... dotnet test IntegrationTests --filter "TestCategory=reaction"
 ```
 
-The first runs everything (a name filter such as `FullyQualifiedName~PronounCorpusJevTests` skips the explicit
+The first runs everything (a name filter such as `FullyQualifiedName~PronounCorpusEngineTests` skips the explicit
 fixture). The second runs one family. Every case carries its categories and its source (`real` or `synthetic`)
 as test categories.
+
+### Play sessions
+
+`PronounPlayCorpusTests` (`[Explicit]`, needs `TYPESAFE_API_KEY` and an OpenAI key) types each session of `play.json`
+into the whole engine, with live Jev and the live OpenAI command parser, and checks what the player is left holding and
+what is open, lit or inside something. Only the narrator is a stand-in. `PronounPlayCorpusIntegrityTests` keeps the
+file sound, in CI.
+
+```
+TYPESAFE_API_KEY=... dotnet test IntegrationTests --filter "TestCategory=PronounPlay"
+TYPESAFE_API_KEY=... dotnet test IntegrationTests --filter "TestCategory=PronounPlay&TestCategory=which-one"
+```
 
 ### Grading
 
@@ -46,7 +62,7 @@ will do.
 
 ### Known failures
 
-`Corpus/known-failures.jev-two-call.tsv` lists the slots the engine's resolver gets wrong today, one per line
+`Corpus/known-failures.two-question.tsv` lists the slots the engine's resolver gets wrong today, one per line
 (`case id`, tab, `slot index`, then the answer it gave, for the reader). A listed failure is a warning, not a
 failure (the `dotnet test` console counts warnings as skipped), so the suite is a regression gate: any failure not in the file is red. Delete a line once it passes;
 the summary names them.
@@ -61,8 +77,8 @@ confidence.
 ### Another resolver
 
 Implement `IPronounCorpusResolver` (one `SlotResolution` per pronoun, in `PronounSlots.Find` order) and copy
-`PronounCorpusJevTests` with that resolver and its own known-failures file. `EngineJevResolver` is the
-adapter for the engine's resolver: it hands each case to `JevPronounResolver` as a `PronounQuery`, with the
+`PronounCorpusEngineTests` with that resolver and its own known-failures file. `EngineCorpusResolver` is the
+adapter for the engine's resolver: it hands each case to `ScopedPronounResolver` as a `PronounQuery`, with the
 case's candidates as the scope.
 
 ## Case format
@@ -83,7 +99,7 @@ case's candidates as the scope.
 - `earlier`: up to two turns before the previous one, for resolvers that look further back.
 - `lastActedOn`: the engine's last-handled object, when there was one.
 - `candidates`: the objects in scope. `animate` marks creatures and people (the only candidates for him/her),
-  `plural` a single object that is plural (candles, boards).
+  `plural` a single object that is plural (candles, boards; not used while "them" is not understood).
 - `slots`: one per pronoun, in command order. `index` counts every word from 0, `start` is the character
   offset, and `word` drops any contraction (`that's` is `that`).
 - `accept`: every right answer. An object id; several ids joined by `+`, sorted, for a set; `LEAVE` when the

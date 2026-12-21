@@ -324,8 +324,9 @@ public class SimpleInteractionEngineTests
             result.Should().NotBeNull();
             result!.InteractionMessage.Should().Contain("red door");
             result.InteractionMessage.Should().Contain("blue door");
-            // The reply has to name one item unambiguously, or we would loop forever asking.
-            result.PossibleResponses["door"].Should().BeOneOf("red door", "blue door");
+            // The reply has to name one item unambiguously: "door" is what both are called, so it picks neither.
+            result.PossibleResponses.Should().Equal(new Dictionary<string, string>
+                { ["red door"] = "red door", ["blue door"] = "blue door" });
         }
     }
 

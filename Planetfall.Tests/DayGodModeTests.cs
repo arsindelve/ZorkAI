@@ -288,13 +288,11 @@ public class DayGodModeTests : EngineTestsBase
 
         await engine.GetResponse("examine plaque");
         Context.LastNoun.Should().Be("plaque");
-        Context.LastNouns = ["plaque"];
 
         await engine.GetResponse("god mode day 4");
 
         Context.CurrentLocation.Should().BeOfType<WindingStair>();
         Context.LastNoun.Should().BeEmpty();
-        Context.LastNouns.Should().BeEmpty();
     }
 
     [Test]
@@ -304,13 +302,11 @@ public class DayGodModeTests : EngineTestsBase
         StartHere<Balcony>();
         Take<Diary>();
         Context.LastNoun = "diary";
-        Context.LastNouns = ["diary"];
 
         await engine.GetResponse("god mode day 4");
 
         Context.CurrentLocation.Should().BeOfType<WindingStair>();
         Context.LastNoun.Should().Be("diary");
-        Context.LastNouns.Should().Equal("diary");
     }
 
     [Test]

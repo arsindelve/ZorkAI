@@ -3,7 +3,7 @@ using GameEngine.Pronouns;
 namespace IntegrationTests.Pronouns;
 
 /// <summary>
-///     Anything that decides what a pronoun stands for, run against the corpus. <see cref="EngineJevResolver" />
+///     Anything that decides what a pronoun stands for, run against the corpus. <see cref="EngineCorpusResolver" />
 ///     runs the engine's own resolver through it.
 /// </summary>
 public interface IPronounCorpusResolver

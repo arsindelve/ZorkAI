@@ -123,12 +123,25 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   Failures log `AI_FAILURE`, so the AI-failure alarm in each deployed stack's `serverless.template` (Zork,
   Planetfall, Stationfall) covers Jev too; a new stack needs that alarm copied in.
 - **Model**: pinned in `JevClient.DefaultModel`; move it deliberately after rerunning the `[Explicit]` Jev integration tests.
-- **Pronouns**: `GameEngine/Pronouns/JevPronounResolver` resolves pronouns before the parser (issue #612): rules,
+- **Pronouns**: `GameEngine/Pronouns/ScopedPronounResolver` resolves pronouns before the parser (issue #612): rules,
   then two parallel Jev questions (is it a game thing? which object?), plus a yes/no per object for plural words.
   It pins its own model (`jev-1.16.0`), not `JevClient.DefaultModel`. When it can't answer, the engine falls back
   to the GPT `PronounResolver` and `ItProcessor`. `IntegrationTests/Pronouns/` is its regression corpus (2,295
   cases, real and synthetic): rerun it before changing the resolver or its model. Any other pronoun resolver
   should be run against it through `IPronounCorpusResolver`.
+- **Take/drop**: `GameEngine/Item/ItemProcessor/TakeDropSelector` picks what a take/drop command means with one
+  yes/no per object the player could mean, one per thing they named that isn't here, one for "exactly one object?"
+  (so the game can ask which), and one for "something the game has never heard of?" (so the narrator can answer for
+  the spaceship in "the bottle and the spaceship"), pinned to `jev-1.16.0`. Pronouns reach it as the objects the pronoun resolver
+  chose (`IntentBase.Pronouns`), never as nouns. When Jev picks wrong, give it the missing fact; don't override its
+  answer. No answer falls back to the GPT `OpenAITakeAndDropListParser`. Rerun `IntegrationTests/TakeDropSelectorTests`
+  (both models on the same game state) and `TakeDropPlayThroughTests` (the whole engine, live command parser included)
+  before changing it or its model.
+- **"them"**: not understood, on purpose: the game answers "You'll have to specify what you mean by "them"." So
+  are "these" and "those", when Jev says they stand for things. The sessions that use them wait, skipped, in the unit tests and in `IntegrationTests/Pronouns`.
+- **Replies to "which one do you mean?"**: `GameEngine/IntentEngine/WhichOneReply` asks which one the reply names and
+  whether it is really a new command ("examine the brass lantern" must not drop it). With no answer,
+  `DisambiguationProcessor` matches words, and a reply with a different verb is a new command, as in the original.
 
 ### Game Content
 - **ZorkOne/**: Complete Zork I implementation with all locations/items

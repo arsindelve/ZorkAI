@@ -48,14 +48,18 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     private readonly IIntentParser _parser;
     private readonly ISecretsManager _secretsManager;
 
-    // Issue #612: Jev decides what "it", "them", "him", "that"... stand for. Null without a Jev client, and
+    // Issue #612: Jev decides what "it", "him", "that"... stand for. Null without a Jev client, and
     // then (as when Jev gives no answer) the GPT resolver and ItProcessor work as they always have.
-    private readonly JevPronounResolver? _jevPronouns;
+    private readonly ScopedPronounResolver? _scopedPronouns;
 
     // This sentence's pronoun decision, read at the ItProcessor step; null when Jev did not decide.
     private PronounOutcome? _pronounOutcome;
     private readonly Guid _turnCorrelationId = Guid.NewGuid();
     private readonly OpenAITakeAndDropListParser _openAITakeAndDropListParser;
+    private readonly TakeDropSelector? _takeDropSelector;
+
+    /// <summary>Reads replies to "which one?" with Jev; null leaves it to matching words.</summary>
+    private readonly WhichOneReply? _whichOneReply;
     private readonly ConversationHandler _conversationHandler;
     private string? _currentInput;
     private TInfocomGame _gameInstance;
@@ -97,7 +101,9 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     /// <param name="logger">Where the engine logs.</param>
     /// <param name="secretsManager">Reads the game's prompts and keys.</param>
     /// <param name="parseConversation">Finds who the player is talking to.</param>
-    /// <param name="jevClient">Jev, for pronoun resolution; null leaves it to the GPT resolver.</param>
+    /// <param name="jevClient">
+    ///     Jev, for pronoun resolution and for choosing what take/drop commands mean; null leaves both to GPT.
+    /// </param>
     [ActivatorUtilitiesConstructor]
     public GameEngine(
         ILogger<GameEngine<TInfocomGame, TContext>> logger,
@@ -107,7 +113,9 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     {
         _logger = logger;
         _secretsManager = secretsManager;
-        _jevPronouns = jevClient is null ? null : new JevPronounResolver(jevClient);
+        _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
+        _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
+        _whichOneReply = jevClient is null ? null : new WhichOneReply(jevClient);
         parseConversation.Logger = logger;
         _gameInstance = new TInfocomGame();
         Context = new TContext
@@ -131,7 +139,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         GenerationClient.OnGenerate += () => _lastResponseWasGenerated = true;
 
         _openAITakeAndDropListParser = new OpenAITakeAndDropListParser(logger);
-        _itemProcessorFactory = new ItemProcessorFactory(_openAITakeAndDropListParser);
+        _itemProcessorFactory = new ItemProcessorFactory(_openAITakeAndDropListParser, _takeDropSelector);
         _parser = new IntentParser(_gameInstance.GetGlobalCommandFactory(), _logger);
         _conversationHandler = new ConversationHandler(_logger, parseConversation, GenerationClient,
             _gameInstance.TalkableCharacterTypes);
@@ -146,7 +154,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     /// <param name="secretsManager"></param>
     /// <param name="turnLogger"></param>
     /// <param name="parseConversation"></param>
-    /// <param name="jevClient">Jev, for pronoun resolution; null leaves it to the parser's resolver.</param>
+    /// <param name="jevClient">Jev, for pronouns and for what a take or drop means; null leaves both to GPT.</param>
     public GameEngine(
         IItemProcessorFactory itemProcessorFactory,
         IIntentParser parser,
@@ -157,7 +165,9 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         IJevClient? jevClient = null)
     {
         Repository.Reset();
-        _jevPronouns = jevClient is null ? null : new JevPronounResolver(jevClient);
+        _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
+        _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
+        _whichOneReply = jevClient is null ? null : new WhichOneReply(jevClient);
 
         Context = new TContext { Engine = this };
         IntroText = string.Empty;
@@ -584,20 +594,24 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // Resolve pronouns from recent player input and game response (BEFORE ItProcessor), UNLESS a
         // just-completed move left the deterministic engine holding a still-carried antecedent for
         // this pronoun. After a move, LastInput is the movement command ("north") and LastResponse is
-        // the destination room's description, so the AI resolver would re-bind "it"/"them" to a noun
+        // the destination room's description, so the AI resolver would re-bind "it" to a noun
         // in the NEW room and lose the carried-item antecedent that MoveEngine deliberately preserved
         // across the move (issues #248 / #275). In that case we defer to the deterministic ItProcessor
-        // below, which resolves the pronoun from the preserved LastNoun/LastNouns.
+        // below, which resolves the pronoun from the preserved LastNoun.
         // A move that did not go through MoveEngine (a room's own script, e.g. praying at the altar) has
         // not forgotten what was left behind, so do it here for every move (issue #248).
         if (LastCommandChangedRoom(Context))
             ForgetAntecedentsLeftBehind(Context);
 
-        if (!MoveJustClobberedPronounContext(_currentInput!, Context))
+        // The game does not work out what "them" means; it says so below, once it is clear the player is not talking
+        // to someone.
+        var saysThem = PronounSlots.Find(_currentInput!).Any(pronoun => pronoun.Word == "them");
+
+        if (!saysThem && !MoveJustClobberedPronounContext(_currentInput!, Context))
         {
             // Jev first (issue #612). Its decision stands even when it leaves a word as typed: "I knew it" must not
             // become "I knew leaflet" further down.
-            _pronounOutcome = await ResolvePronounsWithJev(_currentInput!);
+            _pronounOutcome = await ResolvePronounsInScope(_currentInput!);
             if (_pronounOutcome is not null)
             {
                 _currentInput = _pronounOutcome.Command;
@@ -704,6 +718,9 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         // 6. ------- Complex parsed commands. These require a parser to break them down into their noun(s) and verb.
 
+        if (saysThem)
+            return PostProcessing(PronounOutcome.Specify("them"));
+
         // if the user referenced an object using "it", let's see if we can handle that. When Jev decided the
         // pronouns, its decision replaces ItProcessor's last-noun substitution: settled means leave the command
         // alone, and an unclear word is asked about (one pronoun) or reported (two or more).
@@ -735,6 +752,10 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
             Context.TurnLogSessionId
         );
 
+        // The command now has nouns where its pronouns were, and a noun can fit two objects. Pass on which ones Jev
+        // meant.
+        parsedResult = parsedResult with { Pronouns = _pronounOutcome?.Meanings };
+
         var complexIntentResult = await ProcessComplexIntent(parsedResult);
 
         // A look/inventory phrasing the AI parser recognizes but GlobalCommandFactory's static list
@@ -757,13 +778,13 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     ///     Asks Jev what each pronoun in the command stands for, out of what the player can reach here. Null when
     ///     there is no Jev client, no pronoun, or no answer from Jev; then the GPT resolver runs instead.
     /// </summary>
-    private async Task<PronounOutcome?> ResolvePronounsWithJev(string input)
+    private async Task<PronounOutcome?> ResolvePronounsInScope(string input)
     {
-        if (_jevPronouns is null || PronounSlots.Find(input).Count == 0)
+        if (_scopedPronouns is null || PronounSlots.Find(input).Count == 0)
             return null;
 
         var query = PronounScope.Build(input, Context);
-        var answers = await _jevPronouns.ResolveAsync(query);
+        var answers = await _scopedPronouns.ResolveAsync(query);
         if (answers is null)
             return null;
 
@@ -775,12 +796,12 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
     /// <summary>
     ///     True when the immediately preceding command was a movement and the player's current command
-    ///     uses "it"/"them" with a still-carried antecedent that <see cref="MoveEngine" /> preserved
+    ///     uses "it" with a still-carried antecedent that <see cref="MoveEngine" /> preserved
     ///     across that move (issue #248). When this holds we must NOT run the AI pronoun resolver: right
     ///     after a move its only context is the movement command (LastInput) and the destination room's
     ///     description (LastResponse), so it re-binds the pronoun to a noun in the NEW room and the
     ///     carried-item antecedent is lost (issue #275 — "the invisible gangway"). The deterministic
-    ///     <see cref="ItProcessor" /> downstream resolves the pronoun from LastNoun/LastNouns instead.
+    ///     <see cref="ItProcessor" /> downstream resolves the pronoun from LastNoun instead.
     ///
     ///     The check is deliberately scoped to the post-move case so the AI resolver keeps its value for
     ///     every other turn — semantic rewrites like "put it on" -> "wear X", resolving from response
@@ -798,14 +819,11 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         if (!LastCommandChangedRoom(context) && !DirectionParser.IsDirection(context.LastInput, out _))
             return false;
 
-        // Only "it"/"them" are resolved deterministically from LastNoun/LastNouns; for any other
+        // Only "it" is resolved deterministically from LastNoun; for any other
         // pronoun (him, her, that, ...) the AI resolver is the only thing that can help, so let it run.
         if (Regex.IsMatch(input, @"\bit\b", RegexOptions.IgnoreCase))
             return !string.IsNullOrEmpty(context.LastNoun) &&
                    context.HasMatchingNoun(context.LastNoun).HasItem;
-
-        if (Regex.IsMatch(input, @"\bthem\b", RegexOptions.IgnoreCase))
-            return context.LastNouns.Any(noun => context.HasMatchingNoun(noun).HasItem);
 
         return false;
     }
@@ -822,7 +840,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         && context.LastInputLocationKey != LocationKey(context.CurrentLocation);
 
     /// <summary>
-    ///     After a move, "it"/"them" may only point at things the player still carries or can reach here.
+    ///     After a move, "it" may only point at things the player still carries or can reach here.
     ///     MoveEngine does this for the moves it makes; this covers the rest (room scripts, sub-locations).
     /// </summary>
     private static void ForgetAntecedentsLeftBehind(IContext context)
@@ -832,7 +850,6 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         if (!string.IsNullOrEmpty(context.LastNoun) && !StillReachable(context.LastNoun))
             context.LastNoun = "";
-        context.LastNouns = context.LastNouns.Where(StillReachable).ToList();
     }
 
     /// <summary>
@@ -840,8 +857,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     ///     e.g. "drop it" -&gt; "drop rope and knife" (issue #341). This happens after a multi-object
     ///     action like "take all": the resolver's only context is the previous command/response naming
     ///     every object that was handled, so it conflates "it" with the whole set instead of the one
-    ///     object the player actually meant. "them" is the collection pronoun (issue #248) and is not
-    ///     affected - this guard only fires when the ORIGINAL command used singular "it". When it fires,
+    ///     object the player actually meant. When this fires,
     ///     the rewrite is discarded and the deterministic <see cref="ItProcessor" /> downstream resolves
     ///     "it" from the single last-handled antecedent instead.
     /// </summary>
@@ -1072,10 +1088,10 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
                     GenerationClient
                 ),
 
-            TakeIntent takeIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser).Process(
+            TakeIntent takeIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser, _takeDropSelector).Process(
                 takeIntent, Context, GenerationClient),
             
-            DropIntent dropIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser).Process(
+            DropIntent dropIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser, _takeDropSelector).Process(
                 dropIntent, Context, GenerationClient),
             
             SimpleIntent simpleInteraction => await ProcessSimpleIntent(simpleInteraction),
@@ -1292,9 +1308,10 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     /// </summary>
     private void ArmDisambiguation(DisambiguationInteractionResult disambiguation)
     {
-        _processorInProgress = new DisambiguationProcessor(disambiguation);
+        _processorInProgress = new DisambiguationProcessor(disambiguation, _whichOneReply);
         Context.PendingDisambiguation = new PendingDisambiguation
         {
+            Question = disambiguation.InteractionMessage,
             PossibleResponses = disambiguation.PossibleResponses,
             ReplacementString = disambiguation.ReplacementString
         };
@@ -1323,11 +1340,9 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     {
         if (Context.PendingDisambiguation is { } pending)
         {
-            // The stored prompt text is irrelevant when answering — only the response map and template
-            // drive resolution — so rebuild the result with an empty message.
             _processorInProgress = new DisambiguationProcessor(
                 new DisambiguationInteractionResult(
-                    string.Empty, pending.PossibleResponses, pending.ReplacementString));
+                    pending.Question, pending.PossibleResponses, pending.ReplacementString), _whichOneReply);
             return;
         }
 
