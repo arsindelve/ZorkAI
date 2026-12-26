@@ -35,6 +35,15 @@ public class ParseConversationTests
     [TestCase("say hello to floyd", "hello")]
     [TestCase("tell blather I'm sorry about the mess", "sorry")]
     [TestCase("ask the ambassador about the celery", "celery")]
+    // Questions about a character go to that character, who answers in person (#628). The narrator
+    // would otherwise refuse them as pointless actions ("is" parsed as a verb on Floyd).
+    [TestCase("is floyd ok?", "ok")]
+    [TestCase("does floyd have the key?", "key")]
+    [TestCase("did floyd follow me?", "follow")]
+    [TestCase("how is floyd powered?", "powered")]
+    [TestCase("is floyd dead?", "dead")]
+    [TestCase("does the ambassador have anything?", "anything")]
+    [TestCase("is blather still here?", "here")]
     public async Task ParseConversation_IsConversational(string input, string keyword)
     {
         var result = await CreateTarget().ParseAsync(input);
