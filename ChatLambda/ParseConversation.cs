@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using Amazon;
 using Amazon.Lambda;
 using Amazon.Lambda.Model;
@@ -69,6 +68,9 @@ public class ParseConversation : IParseConversation
             Logger.LogDebug("[PARSE CONVERSATION DEBUG] Input is null or whitespace, throwing exception");
             throw new ArgumentException("Input cannot be empty", nameof(input));
         }
+
+        if (CharacterSpeech.Rewrite(input) is { } speech)
+            return (true, speech);
 
         try
         {
@@ -139,9 +141,7 @@ public class ParseConversation : IParseConversation
             bool isConversational = !string.Equals(trimmedResponse, "No", StringComparison.OrdinalIgnoreCase);
             Logger.LogDebug($"[PARSE CONVERSATION DEBUG] Trimmed response: '{trimmedResponse}', isConversational: {isConversational}");
 
-            var finalResult = isConversational
-                ? (true, lambdaResponseText)
-                : TryRecoverCharacterSpeech(input);
+            var finalResult = (isConversational, isConversational ? lambdaResponseText : string.Empty);
             Logger.LogDebug($"[PARSE CONVERSATION DEBUG] Final result: isConversational={finalResult.Item1}, response='{finalResult.Item2}'");
 
             return finalResult;
@@ -153,26 +153,6 @@ public class ParseConversation : IParseConversation
             Logger.LogDebug($"[PARSE CONVERSATION DEBUG] Stack trace: {ex.StackTrace}");
             throw new Exception($"Error communicating with Parse Lambda: {ex.Message}", ex);
         }
-    }
-
-    // RewriteSecondPerson can reject bare social actions and "what is Blather doing?".
-    // Match the whole line so a topic or quoted dialogue is never replaced with a greeting.
-    private static (bool, string) TryRecoverCharacterSpeech(string input)
-    {
-        const string character = @"(?:the )?(?:floyd|robot|(?:ensign )?blather|alien|(?:alien )?ambassador)";
-        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-        var line = Regex.Replace(input.Trim(), @"\s+", " ");
-
-        if (Regex.IsMatch(line, @"^what is " + character + @" doing\??$", options))
-            return (true, "What are you doing?");
-
-        var action = Regex.Match(line, @"^(talk to|speak with|speak to|greet|insult) " + character + @"[.!?]?$", options);
-        if (!action.Success)
-            return (false, string.Empty);
-
-        return (true, action.Groups[1].Value.Equals("insult", StringComparison.OrdinalIgnoreCase)
-            ? "You idiot!"
-            : "Hello!");
     }
 
     // Records for JSON deserialization (same as ChatWithFloyd)

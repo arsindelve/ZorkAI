@@ -45,12 +45,10 @@ public class JevGatedParseConversationTests
     }
 
     [TestCase("is floyd ok", 0.06, "are you ok?")]
-    [TestCase("what is floyd doing", 0.01, "what are you doing?")]
     [TestCase("what does floyd want", 0.05, "what do you want?")]
     [TestCase("how is floyd", 0.09, "how are you?")]
     [TestCase("Why is Floyd sad?", 0.09, "why are you sad?")]
     [TestCase("does floyd know about the lab", 0.03, "do you know about the lab?")]
-    [TestCase("what is blather doing", 0.02, "what are you doing?")]
     public async Task Should_ForwardThirdPersonQuestions_When_JevRejectsSpeech(
         string input, double probability, string rewrite)
     {
@@ -63,6 +61,7 @@ public class JevGatedParseConversationTests
         _inner.Verify(i => i.ParseAsync(input), Times.Once);
     }
 
+    [TestCase("what is floyd doing", "What are you doing?")]
     [TestCase("talk to floyd", "Hello!")]
     [TestCase("talk to the robot", "Hello!")]
     [TestCase("talk to blather", "Hello!")]
@@ -72,13 +71,15 @@ public class JevGatedParseConversationTests
     [TestCase("greet blather", "Hello!")]
     [TestCase("insult Blather", "You idiot!")]
     [TestCase("what is blather doing", "What are you doing?")]
-    public async Task Should_RecoverSpokenWords_When_LambdaRejectsCharacterSpeech(string input, string expected)
+    public async Task Should_ResolveCharacterInput_BeforeJevOrEitherClassifier(string input, string expected)
     {
-        JevSays(input.StartsWith("what") ? 0.01 : 0.99);
+        JevSays(0.01);
 
-        var result = await GateWithLambdaReply("No").ParseAsync(input);
+        var result = await Gate().ParseAsync(input);
 
         result.Should().Be((true, expected));
+        _jev.VerifyNoOtherCalls();
+        _inner.Verify(i => i.ParseAsync(It.IsAny<string>()), Times.Never);
     }
 
     [TestCase("examine blather")]
@@ -95,16 +96,21 @@ public class JevGatedParseConversationTests
     }
 
     [Test]
-    public async Task Should_KeepLambdaRewrite_When_ItRecognizesAGreeting()
+    public async Task Should_ResolveCharacterInput_BeforeTheDirectLambda()
     {
-        JevSays(0.99);
+        var lambda = LambdaWithReply("greet him");
+        var classifier = new ParseConversation(lambda.Object, NullLogger<ParseConversation>.Instance);
 
-        var result = await GateWithLambdaReply("Good morning!").ParseAsync("greet blather");
+        var result = await classifier.ParseAsync("greet blather");
 
-        result.Should().Be((true, "Good morning!"));
+        result.Should().Be((true, "Hello!"));
+        lambda.VerifyNoOtherCalls();
     }
 
-    private JevGatedParseConversation GateWithLambdaReply(string reply)
+    private JevGatedParseConversation GateWithLambdaReply(string reply) =>
+        new(new ParseConversation(LambdaWithReply(reply).Object, NullLogger<ParseConversation>.Instance), _jev.Object);
+
+    private static Mock<IAmazonLambda> LambdaWithReply(string reply)
     {
         var body = JsonSerializer.Serialize(new { results = new { single_message = reply } });
         var lambda = new Mock<IAmazonLambda>();
@@ -114,8 +120,7 @@ public class JevGatedParseConversationTests
                 StatusCode = 200,
                 Payload = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new { statusCode = 200, body }))
             });
-        return new JevGatedParseConversation(new ParseConversation(lambda.Object, NullLogger<ParseConversation>.Instance),
-            _jev.Object);
+        return lambda;
     }
 
     [TestCase(0.3)]

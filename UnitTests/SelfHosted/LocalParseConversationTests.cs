@@ -1,5 +1,7 @@
 using ChatLambda;
 using FluentAssertions;
+using OpenAI.Chat;
+using ZorkAI.OpenAI;
 
 namespace UnitTests.SelfHosted;
 
@@ -11,6 +13,59 @@ namespace UnitTests.SelfHosted;
 /// </summary>
 public class LocalParseConversationTests
 {
+    [TestCase("talk to floyd", "talk", "Hello!")]
+    [TestCase("talk to the robot", "talk to the robot", "Hello!")]
+    [TestCase("talk to blather", "talk to me", "Hello!")]
+    [TestCase("talk to the alien ambassador", "talk to the alien ambassador", "Hello!")]
+    [TestCase("speak with the ambassador", "speak with the ambassador", "Hello!")]
+    [TestCase("greet floyd", "greet", "Hello!")]
+    [TestCase("greet blather", "greet him", "Hello!")]
+    [TestCase("insult Blather", "insult him", "You idiot!")]
+    [TestCase("what is blather doing", "what is blather doing?", "What are you doing?")]
+    public async Task Should_ResolveCharacterInput_BeforeAnEchoingModel(string input, string echo, string expected)
+    {
+        var client = EchoingModel(echo);
+
+        var result = await new LocalParseConversation(client.Object).ParseAsync(input);
+
+        result.Should().Be((true, expected));
+        client.VerifyNoOtherCalls();
+    }
+
+    [TestCase("kick Floyd", "kick")]
+    [TestCase("push floyd", "push")]
+    [TestCase("turn on floyd", "turn on")]
+    [TestCase("follow floyd", "follow me")]
+    [TestCase("give the key to floyd", "give the key")]
+    [TestCase("show the card to floyd", "show the card")]
+    public async Task Should_ResolveCharacterInput_AsPlayerAction_When_ModelMisreadsIt(string input, string echo)
+    {
+        var client = EchoingModel(echo);
+
+        var result = await new LocalParseConversation(client.Object).ParseAsync(input);
+
+        result.Should().Be((false, string.Empty));
+    }
+
+    [TestCase("tell floyd to follow me", "follow me")]
+    [TestCase("talk to floyd about the lab", "what about the lab?")]
+    [TestCase("floyd, give the key to blather", "give the key to blather")]
+    [TestCase("ask ambassador about his home planet", "what's your home planet?")]
+    public async Task Should_PreserveExplicitDialogue_When_TheModelRewritesIt(string input, string speech)
+    {
+        var client = EchoingModel(speech);
+        var result = await new LocalParseConversation(client.Object).ParseAsync(input);
+        result.Should().Be((true, speech));
+    }
+
+    private static Mock<IChatCompletionClient> EchoingModel(string rewrite)
+    {
+        var client = new Mock<IChatCompletionClient>();
+        client.Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<ChatMessage>>(), It.IsAny<ChatCompletionOptions>()))
+            .ReturnsAsync(System.Text.Json.JsonSerializer.Serialize(new { is_conversational = true, rewritten = rewrite }));
+        return client;
+    }
+
     [Test]
     public void Should_ParseCleanClassification()
     {

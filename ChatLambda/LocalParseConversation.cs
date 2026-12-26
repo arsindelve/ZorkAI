@@ -18,7 +18,7 @@ namespace ChatLambda;
 ///     on its own, so a flaky local model degrades the subtle cases only.
 ///     </para>
 /// </summary>
-public class LocalParseConversation : IParseConversation
+public class LocalParseConversation(IChatCompletionClient? client = null) : IParseConversation
 {
     private const string DefaultModel = ZorkAI.OpenAI.AiModels.SelfHostedDefault;
 
@@ -27,6 +27,9 @@ public class LocalParseConversation : IParseConversation
         "characters (such as a robot named Floyd).\n" +
         "Decide: is the input SPEECH OR A COMMAND DIRECTED AT A CHARACTER, or is it an ordinary " +
         "game command the player themselves performs?\n" +
+        "A character can be the target of a player's action without being addressed. Giving, showing, " +
+        "following, activating or using force on a character are player actions. An instruction to a " +
+        "character to perform one of those actions is speech.\n" +
         "If it IS directed at a character, rewrite it as second-person text to say to that " +
         "character, dropping the character's name.\n" +
         "\n" +
@@ -34,6 +37,9 @@ public class LocalParseConversation : IParseConversation
         "  \"floyd, go north\" -> {\"is_conversational\": true, \"rewritten\": \"go north\"}\n" +
         "  \"tell floyd to wait here\" -> {\"is_conversational\": true, \"rewritten\": \"wait here\"}\n" +
         "  \"ask the robot what happened\" -> {\"is_conversational\": true, \"rewritten\": \"what happened?\"}\n" +
+        "  \"push the robot\" -> {\"is_conversational\": false, \"rewritten\": \"\"}\n" +
+        "  \"give the card to Floyd\" -> {\"is_conversational\": false, \"rewritten\": \"\"}\n" +
+        "  \"Floyd, give me the card\" -> {\"is_conversational\": true, \"rewritten\": \"give me the card\"}\n" +
         "  \"go north\" -> {\"is_conversational\": false, \"rewritten\": \"\"}\n" +
         "  \"examine floyd\" -> {\"is_conversational\": false, \"rewritten\": \"\"}\n" +
         "  \"take the lamp\" -> {\"is_conversational\": false, \"rewritten\": \"\"}\n" +
@@ -43,13 +49,18 @@ public class LocalParseConversation : IParseConversation
         "\n" +
         "Player input: \"{0}\"";
 
-    private readonly Lazy<ChatClient> _client = new(() =>
-        OpenAIEndpointSettings.FromEnvironment().CreateClient(DefaultModel));
+    private readonly Lazy<IChatCompletionClient> _client = new(() => client ??
+        new OpenAIChatCompletionClient(OpenAIEndpointSettings.FromEnvironment().CreateClient(DefaultModel)));
 
     public ILogger Logger { get; set; } = NullLogger.Instance;
 
     public async Task<(bool isConversational, string response)> ParseAsync(string input)
     {
+        if (CharacterSpeech.Rewrite(input) is { } speech)
+            return (true, speech);
+        if (CharacterSpeech.IsPlayerAction(input))
+            return (false, string.Empty);
+
         try
         {
             var messages = new List<ChatMessage>
@@ -60,8 +71,7 @@ public class LocalParseConversation : IParseConversation
             // No JSON response format on purpose: some local servers reject it. The prompt plus
             // tolerant extraction below is the compatible path.
             var options = new ChatCompletionOptions { Temperature = 0f };
-            ChatCompletion completion = await _client.Value.CompleteChatAsync(messages, options);
-            var raw = completion.Content[0].Text;
+            var raw = await _client.Value.CompleteChatAsync(messages, options);
 
             if (TryExtractClassification(raw, out var isConversational, out var rewritten))
                 return (isConversational, rewritten);
