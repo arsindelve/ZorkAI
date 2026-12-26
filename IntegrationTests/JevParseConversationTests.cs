@@ -16,15 +16,26 @@ namespace IntegrationTests;
 [Parallelizable(ParallelScope.Children)]
 public class JevGatedParseConversationTests : ParseConversationTests
 {
-    protected override IParseConversation CreateTarget()
+    protected override IParseConversation CreateTarget() =>
+        WithJev(new ParseConversation(null, Mock.Of<ILogger<ParseConversation>>()));
+
+    internal static IParseConversation WithJev(IParseConversation inner)
     {
         var key = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
         if (string.IsNullOrWhiteSpace(key))
             Assert.Ignore($"{JevApiKey.EnvironmentVariable} is not set");
 
-        return new JevGatedParseConversation(
-            new ParseConversation(null, Mock.Of<ILogger<ParseConversation>>()),
+        return new JevGatedParseConversation(inner,
             new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, () => Task.FromResult<string?>(key)),
             Environment.GetEnvironmentVariable("JEV_MODEL") ?? JevGatedParseConversation.Model);
     }
+}
+
+[TestFixture]
+[Explicit("Calls Jev and the configured self-hosted classifier")]
+[Parallelizable(ParallelScope.Children)]
+public class JevGatedLocalParseConversationTests : ParseConversationTests
+{
+    protected override IParseConversation CreateTarget() =>
+        JevGatedParseConversationTests.WithJev(new LocalParseConversation());
 }

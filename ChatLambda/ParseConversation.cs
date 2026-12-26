@@ -69,6 +69,9 @@ public class ParseConversation : IParseConversation
             throw new ArgumentException("Input cannot be empty", nameof(input));
         }
 
+        if (CharacterSpeech.Rewrite(input) is { } speech)
+            return (true, speech);
+
         try
         {
             // Create the request payload for RewriteSecondPerson endpoint

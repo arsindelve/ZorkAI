@@ -11,7 +11,7 @@ public interface IChatCompletionClient
     Task<string> CompleteChatAsync(IReadOnlyList<ChatMessage> messages, ChatCompletionOptions options);
 }
 
-internal sealed class OpenAIChatCompletionClient(ChatClient client) : IChatCompletionClient
+public sealed class OpenAIChatCompletionClient(ChatClient client) : IChatCompletionClient
 {
     public async Task<string> CompleteChatAsync(IReadOnlyList<ChatMessage> messages, ChatCompletionOptions options)
     {

@@ -35,6 +35,15 @@ public class ParseConversationTests
     [TestCase("say hello to floyd", "hello")]
     [TestCase("tell blather I'm sorry about the mess", "sorry")]
     [TestCase("ask the ambassador about the celery", "celery")]
+    // Questions about a character go to that character, who answers in person (#628). The narrator
+    // would otherwise refuse them as pointless actions ("is" parsed as a verb on Floyd).
+    [TestCase("is floyd ok?", "ok")]
+    [TestCase("does floyd have the key?", "key")]
+    [TestCase("did floyd follow me?", "follow")]
+    [TestCase("how is floyd powered?", "powered")]
+    [TestCase("is floyd dead?", "dead")]
+    [TestCase("does the ambassador have anything?", "anything")]
+    [TestCase("is blather still here?", "here")]
     public async Task ParseConversation_IsConversational(string input, string keyword)
     {
         var result = await CreateTarget().ParseAsync(input);
@@ -48,18 +57,28 @@ public class ParseConversationTests
             "Rewrite should drop the addressee");
     }
 
+    [Test]
+    public async Task ParseConversation_Should_AddressBlatherInSecondPerson()
+    {
+        var result = await CreateTarget().ParseAsync("what is blather doing");
+
+        Assert.That(result.isConversational, Is.True);
+        Assert.That(result.response, Does.Match(@"(?i)\byou\b.*\bdoing\b"));
+        Assert.That(result.response, Does.Not.Contain("blather").IgnoreCase);
+    }
+
     // Social verbs aimed at a character with no quoted words still count as speech: the character
     // answers. Taken from real player inputs the production classifier rejected.
     [Test]
-    [TestCase("talk to floyd")]
-    [TestCase("talk to the robot")]
-    [TestCase("talk to blather")]
-    [TestCase("talk to the alien ambassador")]
-    [TestCase("speak with the ambassador")]
-    [TestCase("greet floyd")]
-    [TestCase("greet blather")]
-    [TestCase("insult Blather")]
-    public async Task ParseConversation_SocialVerbWithNoWords_IsConversational(string input)
+    [TestCase("talk to floyd", "Hello!")]
+    [TestCase("talk to the robot", "Hello!")]
+    [TestCase("talk to blather", "Hello!")]
+    [TestCase("talk to the alien ambassador", "Hello!")]
+    [TestCase("speak with the ambassador", "Hello!")]
+    [TestCase("greet floyd", "Hello!")]
+    [TestCase("greet blather", "Hello!")]
+    [TestCase("insult Blather", "You idiot!")]
+    public async Task ParseConversation_SocialVerbWithNoWords_IsConversational(string input, string expected)
     {
         var result = await CreateTarget().ParseAsync(input);
         Console.WriteLine($"Input: {input}");
@@ -67,13 +86,8 @@ public class ParseConversationTests
         Console.WriteLine($"Response: '{result.response}'");
 
         Assert.That(result.isConversational, Is.True, "Talking to, greeting or insulting a character is speech");
-        Assert.That(result.response, Is.Not.Empty, "The character needs something to respond to");
-
-        // The rewrite is the line the character hears, so it must be something said to them, not the
-        // player's command echoed back ("talk to Floyd", "greet him").
-        var line = result.response.ToLowerInvariant();
-        foreach (var echo in new[] { "talk to", "speak with", "greet", "insult", "floyd", "blather", "robot", "ambassador" })
-            Assert.That(line, Does.Not.Contain(echo), "Rewrite should be spoken words, not the command");
+        // A blacklist missed bare echoes such as "talk". Check the complete spoken line.
+        Assert.That(result.response, Is.EqualTo(expected));
     }
 
     // Physical actions on a character, and ordinary commands: these must go to the command parser.
@@ -179,8 +193,9 @@ public class ParseConversationTests
 
         Assert.That(result.isConversational, Is.True, "'ask [character] about [topic]' should be conversational");
         Assert.That(result.response, Is.Not.Empty, "Response should contain rewritten message about the topic");
-        Assert.That(result.response.ToLowerInvariant(), Does.Contain("about"),
-            "Response should preserve the 'about [topic]' pattern");
+        // "What's your home planet?" keeps the topic without the word "about".
+        Assert.That(result.response, Does.Contain("home planet").IgnoreCase);
+        Assert.That(result.response, Does.Not.Contain("ambassador").IgnoreCase);
     }
 }
 /// <summary>
