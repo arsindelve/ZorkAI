@@ -1,3 +1,6 @@
+using System.Text.Json;
+using Amazon.Lambda;
+using Amazon.Lambda.Model;
 using ChatLambda;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -58,6 +61,61 @@ public class JevGatedParseConversationTests
 
         result.Should().Be((true, rewrite));
         _inner.Verify(i => i.ParseAsync(input), Times.Once);
+    }
+
+    [TestCase("talk to floyd", "Hello!")]
+    [TestCase("talk to the robot", "Hello!")]
+    [TestCase("talk to blather", "Hello!")]
+    [TestCase("talk to the alien ambassador", "Hello!")]
+    [TestCase("speak with the ambassador", "Hello!")]
+    [TestCase("greet floyd", "Hello!")]
+    [TestCase("greet blather", "Hello!")]
+    [TestCase("insult Blather", "You idiot!")]
+    [TestCase("what is blather doing", "What are you doing?")]
+    public async Task Should_RecoverSpokenWords_When_LambdaRejectsCharacterSpeech(string input, string expected)
+    {
+        JevSays(input.StartsWith("what") ? 0.01 : 0.99);
+
+        var result = await GateWithLambdaReply("No").ParseAsync(input);
+
+        result.Should().Be((true, expected));
+    }
+
+    [TestCase("examine blather")]
+    [TestCase("greet the door")]
+    [TestCase("talk to floyd about the lab")]
+    [TestCase("what is blather doing to the robot")]
+    public async Task Should_PreserveLambdaRejection_When_InputIsNotABareSocialAction(string input)
+    {
+        JevSays(0.99);
+
+        var result = await GateWithLambdaReply("No").ParseAsync(input);
+
+        result.Should().Be((false, string.Empty));
+    }
+
+    [Test]
+    public async Task Should_KeepLambdaRewrite_When_ItRecognizesAGreeting()
+    {
+        JevSays(0.99);
+
+        var result = await GateWithLambdaReply("Good morning!").ParseAsync("greet blather");
+
+        result.Should().Be((true, "Good morning!"));
+    }
+
+    private JevGatedParseConversation GateWithLambdaReply(string reply)
+    {
+        var body = JsonSerializer.Serialize(new { results = new { single_message = reply } });
+        var lambda = new Mock<IAmazonLambda>();
+        lambda.Setup(l => l.InvokeAsync(It.IsAny<InvokeRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new InvokeResponse
+            {
+                StatusCode = 200,
+                Payload = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new { statusCode = 200, body }))
+            });
+        return new JevGatedParseConversation(new ParseConversation(lambda.Object, NullLogger<ParseConversation>.Instance),
+            _jev.Object);
     }
 
     [TestCase(0.3)]

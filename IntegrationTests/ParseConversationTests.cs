@@ -21,6 +21,7 @@ public class ParseConversationTests
 
     // Speech aimed at a character. The rewrite must keep the substance (keyword) and drop the addressee.
     [Test]
+    [TestCase("what is blather doing", "doing")]
     [TestCase("floyd, go north", "north")]
     [TestCase("Floyd, do you like me?", "like")]
     [TestCase("floyd, pick up the key", "key")]
