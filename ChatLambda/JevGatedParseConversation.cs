@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using ZorkAI.Jev;
 
@@ -57,6 +58,12 @@ public sealed class JevGatedParseConversation(IParseConversation inner, IJevClie
 
     public async Task<(bool isConversational, string response)> ParseAsync(string input)
     {
+        // Jev rejects third-person questions like "is Floyd ok?" (#628). Let the classifier
+        // rewrite them for the named character, while keeping "where is Floyd" on the normal path.
+        if (Regex.IsMatch(input, @"^\s*(?:(?:what|who|why|how)\s+)?(?:is|does|was|did)\s+",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            return await inner.ParseAsync(input);
+
         var probability = await AskJev(input);
 
         if (probability is < NotSpeechBelow)

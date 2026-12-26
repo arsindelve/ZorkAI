@@ -29,15 +29,35 @@ public class JevGatedParseConversationTests
 
     private JevGatedParseConversation Gate() => new(_inner.Object, _jev.Object);
 
-    [Test]
-    public async Task Should_SkipTheClassifier_When_JevIsSureItIsNotSpeech()
+    [TestCase("examine floyd")]
+    [TestCase("where is floyd")]
+    public async Task Should_SkipTheClassifier_When_JevIsSureItIsNotSpeech(string input)
     {
         JevSays(0.05);
 
-        var result = await Gate().ParseAsync("examine floyd");
+        var result = await Gate().ParseAsync(input);
 
         result.Should().Be((false, string.Empty));
         _inner.Verify(i => i.ParseAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [TestCase("is floyd ok", 0.06, "are you ok?")]
+    [TestCase("what is floyd doing", 0.01, "what are you doing?")]
+    [TestCase("what does floyd want", 0.05, "what do you want?")]
+    [TestCase("how is floyd", 0.09, "how are you?")]
+    [TestCase("Why is Floyd sad?", 0.09, "why are you sad?")]
+    [TestCase("does floyd know about the lab", 0.03, "do you know about the lab?")]
+    [TestCase("what is blather doing", 0.02, "what are you doing?")]
+    public async Task Should_ForwardThirdPersonQuestions_When_JevRejectsSpeech(
+        string input, double probability, string rewrite)
+    {
+        JevSays(probability);
+        _inner.Setup(i => i.ParseAsync(input)).ReturnsAsync((true, rewrite));
+
+        var result = await Gate().ParseAsync(input);
+
+        result.Should().Be((true, rewrite));
+        _inner.Verify(i => i.ParseAsync(input), Times.Once);
     }
 
     [TestCase(0.3)]
