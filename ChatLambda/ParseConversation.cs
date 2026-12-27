@@ -91,8 +91,11 @@ public class ParseConversation : IParseConversation
             
             Logger.LogDebug($"[PARSE CONVERSATION DEBUG] Invoking Lambda function: {FunctionName}");
 
-            // Invoke the Lambda function
+            // Invoke the Lambda function, which calls a model: report it (see AiCallMeter).
+            var call = new AiCall(AiCallMeter.Lambda, "RewriteSecondPerson");
+            AiCallMeter.Current?.BeforeCall(call);
             var response = await _lambdaClient.InvokeAsync(invokeRequest, cancellationToken);
+            AiCallMeter.Current?.AfterCall(call, 0, 0);
             Logger.LogDebug($"[PARSE CONVERSATION DEBUG] Lambda response status code: {response.StatusCode}");
 
             // Process the response
@@ -179,4 +182,4 @@ public class ParseConversation : IParseConversation
         [property: JsonPropertyName("parameters")]
         Dictionary<string, object>? Parameters
     );
-}
+}
