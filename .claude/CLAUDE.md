@@ -80,9 +80,17 @@ Rules:
 - **ZorkOne.Tests**: Game-specific tests for Zork I
 - **Planetfall.Tests**: Game-specific tests for Planetfall
 - **EscapeRoom.Tests**: Game-specific tests for Escape Room
-- **IntegrationTests**: Cross-service integration tests (marked [Explicit], require AWS credentials). One exception:
-  `IntegrationTests/Pronouns/` holds the pronoun corpus (issue #612, see its README); its integrity tests need
-  nothing and run in CI, and its Jev run (`--filter "TestCategory=PronounCorpus"`) is [Explicit].
+- **IntegrationTests**: the live model evals (marked [Explicit]: real OpenAI, Jev and Floyd Lambda calls), plus the
+  offline tests that keep them sound, which need nothing and run in CI. See `IntegrationTests/Evals/README.md`.
+  - **They cost money. Nothing runs them on a schedule and nothing may: never add a schedule, push or
+    pull_request trigger to `.github/workflows/evals.yml`, and never run a live suite unasked.**
+  - Run them through `dotnet run scripts/eval.cs -- plan | run <suite or tier> --max-openai N ...`. Every paid call
+    reports to `ZorkAI.OpenAI/AiCallMeter`, where the test run's cap (`Evals/EvalBudget`) refuses the next call
+    before it is sent. A new kind of paid call must report there too (`UnitTests/AiCallMeterTests`).
+  - Every [Explicit] fixture must be in `Evals/catalog.json` (tier and calls per case); `EvalCatalogTests` insists.
+    A case's name is its identity in `Evals/Baselines/`: keep names the same from run to run.
+  - `IntegrationTests/Pronouns/` holds the pronoun corpus (issue #612, see its README) and
+    `IntegrationTests/Parser/` the command parser's real-input cases; both have integrity tests in CI.
 
 The Lambda APIs have **no test projects of their own** — the controllers, entry points and Startup
 wiring for both are tested from `UnitTests/Lambda/` and `UnitTests/PlanetfallLambda/`. (The old
@@ -135,7 +143,7 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   the spaceship in "the bottle and the spaceship"), pinned to `jev-1.16.0`. Pronouns reach it as the objects the pronoun resolver
   chose (`IntentBase.Pronouns`), never as nouns. When Jev picks wrong, give it the missing fact; don't override its
   answer. No answer falls back to the GPT `OpenAITakeAndDropListParser`. Rerun `IntegrationTests/TakeDropSelectorTests`
-  (both models on the same game state) and `TakeDropPlayThroughTests` (the whole engine, live command parser included)
+  (Jev on every case, the GPT fallback on eight of them) and `TakeDropPlayThroughTests` (the whole engine, live command parser included)
   before changing it or its model.
 - **"them"**: not understood, on purpose: the game answers "You'll have to specify what you mean by "them"." So
   are "these" and "those", when Jev says they stand for things. The sessions that use them wait, skipped, in the unit tests and in `IntegrationTests/Pronouns`.

@@ -1,0 +1,145 @@
+{
+  // Every [Explicit] fixture in this project: what it is for and roughly what one case costs.
+  // "calls" is the average number of calls ONE CASE makes to each provider: an estimate, used only to plan
+  // a run (scripts/eval.cs plan). The cap on a run is enforced by counting real calls, not by these numbers.
+  // "tolerance" is how many failures that are not in the baseline a run may have and still be OK.
+  // EvalCatalogTests fails the build's tests when a fixture is missing here.
+
+  "SmokeTests": {
+    "tier": "smoke",
+    "what": "Each pinned OpenAI and Jev model answers; each kind of OpenAI client works.",
+    "calls": { "openai": 0.8, "jev": 0.2 }
+  },
+  "LambdaSmokeTests": {
+    "tier": "smoke",
+    "what": "The Floyd Lambda can be reached and answers.",
+    "calls": { "lambda": 1 },
+    "needs": "AWS credentials for the delve account"
+  },
+  "JevClientTests": {
+    "tier": "smoke",
+    "what": "JevClient still matches the Jev API's request and response.",
+    "calls": { "jev": 1 }
+  },
+
+  "OpenAIParserTests": {
+    "tier": "eval",
+    "what": "The command parser: hand-written commands, graded on intent, verb and nouns.",
+    "calls": { "openai": 1.3 }
+  },
+  "ParserRealInputTests": {
+    "tier": "eval",
+    "what": "The command parser on commands real players typed.",
+    "calls": { "openai": 1 },
+    "tolerance": 2
+  },
+  "EnterTheHouseLiveParserTests": {
+    "tier": "eval",
+    "what": "The command parser inside the engine: every way of entering the house reaches the Kitchen.",
+    "calls": { "openai": 1.5 }
+  },
+  "OpenAITakeAndDropParserTests": {
+    "tier": "eval",
+    "what": "The GPT take/drop list parser on names of more than one word.",
+    "calls": { "openai": 1 }
+  },
+  "PronounResolverTests": {
+    "tier": "eval",
+    "what": "The GPT pronoun resolver, which runs when Jev gives no answer.",
+    "calls": { "openai": 1 }
+  },
+  "PronounCorpusEngineTests": {
+    "tier": "eval",
+    "what": "The Jev pronoun resolver on the corpus of real and synthetic cases.",
+    "calls": { "jev": 2.3 },
+    "tolerance": 5,
+    "filter": "TestCategory=PronounCorpus"
+  },
+  "PronounPlayCorpusTests": {
+    "tier": "eval",
+    "what": "Play sessions typed into the whole engine: Jev pronouns and take/drop, live command parser.",
+    "calls": { "openai": 1.2, "jev": 2.5 },
+    "tolerance": 3
+  },
+  "TakeDropSelectorTests": {
+    "tier": "eval",
+    "what": "What a take or drop command means: Jev on every case, the GPT fallback on eight.",
+    "calls": { "openai": 0.1, "jev": 1.2 }
+  },
+  "TakeDropPlayThroughTests": {
+    "tier": "eval",
+    "what": "Take and drop sessions typed into the whole engine, live command parser included.",
+    "calls": { "openai": 3, "jev": 6 }
+  },
+  "ParseConversationTests": {
+    "tier": "eval",
+    "what": "Is the input speech to a character? The Floyd Lambda alone.",
+    "calls": { "lambda": 1 },
+    "needs": "AWS credentials for the delve account"
+  },
+  "JevGatedParseConversationTests": {
+    "tier": "eval",
+    "what": "The same cases through production's Jev gate in front of the Lambda.",
+    "calls": { "jev": 1, "lambda": 0.6 },
+    "needs": "AWS credentials for the delve account"
+  },
+  "LocalParseConversationTests": {
+    "tier": "eval",
+    "what": "The same cases through the self-hosted classifier, which asks an OpenAI model.",
+    "calls": { "openai": 1 }
+  },
+  "NarratorRecallTests": {
+    "tier": "eval",
+    "what": "The narrator answers from the turn history: three runs of each case.",
+    "calls": { "openai": 3 },
+    "needs": "AWS credentials for the delve account (the narrator's prompt is a secret)"
+  },
+  "LivePlaythroughTests": {
+    "tier": "eval",
+    "what": "A short game of Zork and of Planetfall with every model live, checked by game state.",
+    "calls": { "openai": 20, "jev": 35, "lambda": 1 },
+    "needs": "AWS credentials for the delve account"
+  },
+
+  "NarrationSampleTests": {
+    "tier": "sample",
+    "what": "Narrator replies to failed actions under each game's real prompt, printed and judged.",
+    "calls": { "openai": 1, "jev": 1 },
+    "needs": "AWS credentials for the delve account (the narrator's prompt is a secret)"
+  },
+  "FloydRandomActionPromptTests": {
+    "tier": "sample",
+    "what": "What Floyd says when idle, one per prompt and room, printed and judged.",
+    "calls": { "openai": 1, "jev": 1 }
+  },
+  "FloydLocationCommentTests": {
+    "tier": "sample",
+    "what": "Floyd's one-time comment on entering each special room.",
+    "calls": { "openai": 1 }
+  },
+  "ChatWithFloydTests": {
+    "tier": "sample",
+    "what": "Floyd's replies to things said to him, printed.",
+    "calls": { "lambda": 1 },
+    "needs": "AWS credentials for the delve account"
+  },
+  "ChatWithBlatherTests": {
+    "tier": "sample",
+    "what": "Blather's replies to things said to him, printed.",
+    "calls": { "lambda": 1 },
+    "needs": "AWS credentials for the delve account"
+  },
+
+  "JevVersusLambdaOnRealInputs": {
+    "tier": "tool",
+    "what": "Compares the Jev gate with the Lambda on a file of logged inputs (JEV_INPUTS) and writes a report.",
+    "calls": { "jev": 1, "lambda": 1 },
+    "needs": "JEV_INPUTS, JEV_OUTPUT and AWS credentials for the delve account"
+  },
+  "SavedGameTests": {
+    "tier": "tool",
+    "what": "One saved game written to and deleted from DynamoDB. Calls no model.",
+    "calls": {},
+    "needs": "AWS credentials for the delve account"
+  }
+}

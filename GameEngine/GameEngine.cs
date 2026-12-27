@@ -11,6 +11,7 @@ using GameEngine.StaticCommand;
 using GameEngine.StaticCommand.Implementation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Model.AIParsing;
 using Model.AIGeneration;
 using Model.AIGeneration.Requests;
 using Model.Interface;
@@ -55,7 +56,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     // This sentence's pronoun decision, read at the ItProcessor step; null when Jev did not decide.
     private PronounOutcome? _pronounOutcome;
     private readonly Guid _turnCorrelationId = Guid.NewGuid();
-    private readonly OpenAITakeAndDropListParser _openAITakeAndDropListParser;
+    private readonly IAITakeAndAndDropParser _openAITakeAndDropListParser;
     private readonly TakeDropSelector? _takeDropSelector;
 
     /// <summary>Reads replies to "which one?" with Jev; null leaves it to matching words.</summary>
@@ -155,6 +156,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     /// <param name="turnLogger"></param>
     /// <param name="parseConversation"></param>
     /// <param name="jevClient">Jev, for pronouns and for what a take or drop means; null leaves both to GPT.</param>
+    /// <param name="takeAndDropParser">The list parser a take or drop falls back to when Jev gives no answer.</param>
     public GameEngine(
         IItemProcessorFactory itemProcessorFactory,
         IIntentParser parser,
@@ -162,7 +164,8 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         ISecretsManager secretsManager,
         ICloudWatchLogger<TurnLog> turnLogger,
         IParseConversation parseConversation,
-        IJevClient? jevClient = null)
+        IJevClient? jevClient = null,
+        IAITakeAndAndDropParser? takeAndDropParser = null)
     {
         Repository.Reset();
         _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
@@ -179,7 +182,9 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         _gameInstance.Init(Context);
         _itemProcessorFactory = itemProcessorFactory;
         _turnLogger = turnLogger;
-        _openAITakeAndDropListParser = null!;
+        // What reads a take or drop when Jev gives no answer. A test that never takes or drops without Jev
+        // can leave it out.
+        _openAITakeAndDropListParser = takeAndDropParser!;
         _conversationHandler = new ConversationHandler(null, parseConversation1, GenerationClient,
             _gameInstance.TalkableCharacterTypes);
     }

@@ -18,25 +18,6 @@ namespace IntegrationTests;
 [Parallelizable(ParallelScope.Children)]
 public class OpenAIParserTests
 {
-    [SetUp]
-    public void Setup()
-    {
-        var homePath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var resolvedPath = Path.Combine(homePath, "RiderProjects/ZorkAI/.env");
-        Console.WriteLine($"Resolved path: {resolvedPath}");
-        if (!File.Exists(resolvedPath))
-        {
-            Console.WriteLine($"File does not exist at path: {resolvedPath}");
-        }
-        else
-        {
-            Console.WriteLine($"File exists at path: {resolvedPath}");
-            // NoClobber: the assembly-wide IntegrationTestSetup has already loaded the current keys;
-            // a stale key in a repo-root .env must not overwrite them.
-            Env.NoClobber().Load(resolvedPath);
-        }
-    }
-
     private readonly object _lockObject = new();
 
     [Test]
@@ -139,14 +120,7 @@ public class OpenAIParserTests
         new[] { "<intent>move</intent>", "<direction>north</direction>" })]
     [TestCase(typeof(EastOfChasm), "continue down the path",
         new[] { "<intent>move</intent>", "<direction>east</direction>" })]
-    [TestCase(typeof(BehindHouse), "enter the house", new[] { "<intent>move</intent>", "<verb>enter</verb>" })]
-    [TestCase(typeof(BehindHouse), "enter the house through the window",
-        new[] { "<intent>move</intent>", "<verb>enter</verb>" })]
-    [TestCase(typeof(BehindHouse), "go through the window",
-        new[] { "<intent>move</intent>", "<direction>in</direction>" })]
-    [TestCase(typeof(BehindHouse), "use the window to go into the house",
-        new[] { "<intent>move</intent>", "<direction>in</direction>" })]
-    [TestCase(typeof(BehindHouse), "go into the house", new[] { "<intent>move</intent>", "<direction>in</direction>" })]
+    // Entering the house through the window is graded in EnterTheHouseLiveParserTests, in the real room.
 
     // Single noun
     [TestCase(typeof(WestOfHouse), "drop the card",

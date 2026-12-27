@@ -2,58 +2,42 @@ using DynamoDb;
 
 namespace IntegrationTests;
 
+/// <summary>
+///     The one live check of DynamoDB: a saved game written, overwritten, listed, read back and deleted in the
+///     real <c>zork_savegame</c> table, under a session id made up for the run so nothing of a player's is
+///     touched and nothing is left behind. Calls no model. What each repository method sends and reads is
+///     tested without AWS in <c>UnitTests/AWS/DynamoDbRepositoryBehaviorTests</c>.
+/// </summary>
 [TestFixture]
-[Explicit]
-[Parallelizable(ParallelScope.Children)]
-[Ignore("")]
+[Explicit("Writes to DynamoDB in the delve account")]
 public class SavedGameTests
 {
-    [SetUp]
-    public void Setup()
-    {
-        Env.Load("/Users/michael/RiderProjects/ZorkAI/.env",
-            new LoadOptions());
-    }
+    private const string Table = "zork_savegame";
 
     [Test]
-    public async Task WriteSaveGame_New()
+    public async Task Should_SaveOverwriteListReadAndDeleteAGame()
     {
-        var name = Guid.NewGuid().ToString();
+        var session = "integration-test-" + Guid.NewGuid();
+        var name = "round trip " + Guid.NewGuid();
         var target = new DynamoDbSavedGameRepository();
+        var id = await target.SaveGame(null, session, name, "GameEngine Data", Table);
 
-        var id = await target.SaveGame(null, "bob", name, "GameEngine Data", "zork_savegame");
+        try
+        {
+            id.Should().NotBeEmpty();
+            (await target.GetSavedGame(id, session, Table)).Should().Be("GameEngine Data");
 
-        id.Should().NotBeEmpty();
+            (await target.SaveGame(id, session, name, "GameEngine Data #2", Table)).Should().Be(id);
+            (await target.GetSavedGame(id, session, Table)).Should().Be("GameEngine Data #2");
 
-        var allGames = await target.GetSavedGames("bob", "zork_savegame");
-        allGames.Select(s => s.Name).Should().Contain(name);
-    }
+            var games = await target.GetSavedGames(session, Table);
+            games.Should().ContainSingle("overwriting must not add a second game").Which.Name.Should().Be(name);
+        }
+        finally
+        {
+            await target.DeleteSavedGameAsync(id, session, Table);
+        }
 
-    [Test]
-    public async Task WriteSaveGame_Overwrite()
-    {
-        var name = Guid.NewGuid().ToString();
-        var target = new DynamoDbSavedGameRepository();
-
-        var id = await target.SaveGame(null, "bob", name, "GameEngine Data", "zork_savegame");
-        await target.SaveGame(id, "bob", name, "GameEngine Data #2", "zork_savegame");
-
-        id.Should().NotBeEmpty();
-
-        var result = await target.GetSavedGame(id, "bob", "zork_savegame");
-        result.Should().Be("GameEngine Data #2");
-    }
-
-
-    [Test]
-    public async Task GetSaveGame()
-    {
-        var name = Guid.NewGuid().ToString();
-        var target = new DynamoDbSavedGameRepository();
-
-        var id = await target.SaveGame(null, "bob", name, "GameEngine Data", "zork_savegame");
-
-        var result = await target.GetSavedGame(id, "bob", "zork_savegame");
-        result.Should().Be("GameEngine Data");
+        (await target.GetSavedGames(session, Table)).Should().BeEmpty();
     }
 }

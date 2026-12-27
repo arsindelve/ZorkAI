@@ -1,0 +1,93 @@
+name: Model evals
+
+# Runs the live model evals in IntegrationTests against real OpenAI, Jev and (optionally) the Floyd Lambda.
+# These calls cost money, so this workflow has NO schedule and NO push or pull_request trigger, on purpose:
+# it only ever runs when a person starts it from the Actions tab and types how many calls it may make.
+# Do not add another trigger. See IntegrationTests/Evals/README.md.
+#
+# Needs the repository secrets OPEN_AI_KEY and TYPESAFE_API_KEY. Suites that read the narrator's prompt or
+# invoke the Floyd Lambda also need EVAL_AWS_ACCESS_KEY_ID and EVAL_AWS_SECRET_ACCESS_KEY for the delve
+# account; without them those suites fail and the rest still run.
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: 'Suites or tiers to run, space separated (smoke, evals, samples, or fixture class names)'
+        required: true
+        default: 'smoke'
+      max_openai:
+        description: 'Most OpenAI calls this run may make'
+        required: true
+        default: '10'
+      max_jev:
+        description: 'Most Jev calls this run may make'
+        required: true
+        default: '5'
+      max_lambda:
+        description: 'Most Floyd Lambda invocations this run may make'
+        required: true
+        default: '0'
+      allow_partial:
+        description: 'Run what fits when a cap is below the estimate'
+        type: boolean
+        default: false
+      baseline:
+        description: 'Save this run as the baseline (download it from the run and commit it yourself)'
+        type: choice
+        options: [ 'no', 'write', 'merge' ]
+        default: 'no'
+
+permissions:
+  contents: read
+
+# One paid run at a time.
+concurrency:
+  group: model-evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OPEN_AI_KEY: ${{ secrets.OPEN_AI_KEY }}
+      TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.EVAL_AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.EVAL_AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: us-east-1
+      # Inputs reach the shell as variables, never as text pasted into the script.
+      TARGETS: ${{ inputs.targets }}
+      MAX_OPENAI: ${{ inputs.max_openai }}
+      MAX_JEV: ${{ inputs.max_jev }}
+      MAX_LAMBDA: ${{ inputs.max_lambda }}
+      ALLOW_PARTIAL: ${{ inputs.allow_partial }}
+      BASELINE: ${{ inputs.baseline }}
+    steps:
+    - uses: actions/checkout@v5
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Run the evals
+      run: |
+        [[ "$TARGETS" =~ ^[A-Za-z\ ]+$ ]] || { echo "targets must be names separated by spaces"; exit 64; }
+        for cap in "$MAX_OPENAI" "$MAX_JEV" "$MAX_LAMBDA"; do
+          [[ "$cap" =~ ^[0-9]+$ ]] || { echo "a cap must be a whole number"; exit 64; }
+        done
+        options=(--max-openai "$MAX_OPENAI" --max-jev "$MAX_JEV" --max-lambda "$MAX_LAMBDA")
+        [[ "$ALLOW_PARTIAL" == "true" ]] && options+=(--allow-partial)
+        [[ "$BASELINE" == "write" || "$BASELINE" == "merge" ]] && options+=(--baseline "$BASELINE")
+        # $TARGETS is split into words on purpose: it was checked to be names and spaces only.
+        dotnet run scripts/eval.cs -- run $TARGETS "${options[@]}"
+
+    - name: Keep the results
+      if: always()
+      uses: actions/upload-artifact@v6
+      with:
+        name: eval-results
+        path: |
+          IntegrationTests/eval-results/
+          IntegrationTests/Evals/Baselines/
+        if-no-files-found: ignore

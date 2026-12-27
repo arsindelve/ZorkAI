@@ -16,10 +16,10 @@ namespace IntegrationTests;
 public class PronounResolverTests
 {
     [Test]
-    // The four examples in the resolver's own prompt.
+    // Examples in the resolver's own prompt. Nothing with "them": the engine answers that word itself and
+    // never sends it here (GameEngine: "You'll have to specify what you mean by \"them\".").
     [TestCase("take lamp", "Taken.", "turn it on", "turn lamp on|turn on lamp")]
     [TestCase("examine door", "The door is locked.", "open it", "open door")]
-    [TestCase("look", "You see a sword and shield here.", "take them", "take sword and shield|take the sword and shield")]
     [TestCase("drop lamp", "Dropped.", "take it", "take lamp")]
     // Not in the prompt.
     [TestCase("open mailbox", "Opening the small mailbox reveals a leaflet.", "read it", "read leaflet|read the leaflet")]
@@ -32,11 +32,8 @@ public class PronounResolverTests
     [TestCase("open window", "With great effort, you open the window far enough to allow entry.", "enter it",
         "enter window|enter the window")]
     [TestCase("examine rug", "There is a large oriental rug in the center of the room.", "move it", "move rug|move the rug")]
-    [TestCase("take keys", "Taken.", "unlock the door with them", "unlock the door with keys|unlock the door with the keys|unlock door with keys")]
     [TestCase("examine floyd", "Floyd is a multiple-purpose robot of the latest design.", "turn him on",
         "turn floyd on|turn on floyd")]
-    [TestCase("take sword and lamp", "sword: Taken. brass lantern: Taken.", "drop them",
-        "drop sword and lamp|drop sword and lantern|drop sword and brass lantern|drop the sword and lamp|drop the sword and the lamp|drop the sword and the lantern")]
     // No previous command: the referent is only in the game's reply.
     [TestCase("", "You are standing in an open field west of a white house. There is a small mailbox here.",
         "open it", "open mailbox|open the mailbox|open small mailbox|open the small mailbox")]
