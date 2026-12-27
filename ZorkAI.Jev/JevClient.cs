@@ -93,6 +93,10 @@ public class JevClient(
                 })
             });
 
+            var call = new AiCall(AiCallMeter.Jev, model);
+            var meter = AiCallMeter.Current;
+            meter?.BeforeCall(call);
+
             using var response = await httpClient.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
@@ -108,11 +112,17 @@ public class JevClient(
             using var json = await JsonDocument.ParseAsync(
                 await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
             var answers = json.RootElement.GetProperty("answers");
+            meter?.AfterCall(call, Usage(json.RootElement, "input_tokens"), Usage(json.RootElement, "output_tokens"));
 
             return questions.ToDictionary(q => q.Key, q => ReadAnswer(answers.GetProperty(q.Key), q.Value));
         }
         // The caller stopped waiting (e.g. the turn moved on). Not a fault of Jev's, so no alarm.
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        // A meter refused the call (see AiCallMeter). Nothing is wrong with Jev, so no alarm.
+        catch (AiCallRefusedException)
         {
             return null;
         }
@@ -125,6 +135,13 @@ public class JevClient(
             return null;
         }
     }
+
+    // For the meter only: a response without usage counts as zero, never as a failed call.
+    private static int Usage(JsonElement root, string name) =>
+        root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object &&
+        usage.TryGetProperty(name, out var value) && value.TryGetInt32(out var count)
+            ? count
+            : 0;
 
     private static JevAnswer ReadAnswer(JsonElement answer, JevQuestion question)
     {

@@ -33,6 +33,9 @@
     <ItemGroup>
         <!-- The pronoun corpus (see Pronouns/README.md), read from next to the test assembly. -->
         <None Update="Pronouns\Corpus\*" CopyToOutputDirectory="PreserveNewest" />
+        <!-- The live fixtures and what each costs (see Evals/README.md). -->
+        <None Update="Evals\catalog.json" CopyToOutputDirectory="PreserveNewest" />
+        <None Update="Parser\*.json" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>

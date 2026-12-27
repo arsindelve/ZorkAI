@@ -81,8 +81,11 @@ public abstract class ChatWithCompanion
                 Payload = requestJson
             };
 
-            // Invoke the Lambda function
+            // Invoke the Lambda function, which calls a model: report it (see AiCallMeter).
+            var call = new AiCall(AiCallMeter.Lambda, AssistantName);
+            AiCallMeter.Current?.BeforeCall(call);
             var response = await _lambdaClient.InvokeAsync(invokeRequest, cancellationToken);
+            AiCallMeter.Current?.AfterCall(call, 0, 0);
 
             // Process the response
             if (response.StatusCode != 200)

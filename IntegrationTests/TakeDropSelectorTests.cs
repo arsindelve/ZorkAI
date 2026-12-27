@@ -16,9 +16,9 @@ using ZorkOne.Location;
 namespace IntegrationTests;
 
 /// <summary>
-///     Which objects a take or drop command means, decided in real game state: once by Jev
-///     (<see cref="TakeDropSelector" />) and once by the GPT list parser the game falls back to, from the same
-///     room or inventory. Each answer is graded by the objects its names resolve to in the game, the way
+///     Which objects a take or drop command means, decided in real game state: by Jev
+///     (<see cref="TakeDropSelector" />) and, for a few of the same cases, by the GPT list parser the game
+///     falls back to, from the same room or inventory. Each answer is graded by the objects its names resolve to in the game, the way
 ///     <see cref="TakeOrDropInteractionProcessor" /> uses it: exactly the intended objects, nothing extra.
 ///     <para>
 ///     The Jev cases need <c>TYPESAFE_API_KEY</c> (skipped without it); the GPT cases need an OpenAI key.
@@ -328,7 +328,34 @@ public class TakeDropSelectorTests
         Grade(command, await JevSelector().SelectToTake(command, context), expected);
     }
 
-    [TestCaseSource(nameof(TakeCases))]
+    /// <summary>
+    ///     The commands the GPT list parser is graded on. It only runs when Jev gives no answer, and each case
+    ///     is a paid OpenAI call, so it gets the few that are hard (exceptions, groups, a synonym) rather than
+    ///     every case Jev gets. The pronoun cases are Jev's alone: the list parser is never told what a
+    ///     pronoun stands for.
+    /// </summary>
+    private static readonly string[] FallbackCommands =
+    [
+        "take all the tools but don't take the tube",
+        "pick up everything except the tube and the tool chests, I don't want those",
+        "take the sword and the lamp",
+        "take lamp",
+        "drop the weapons",
+        "drop the sack, the knife and the rope",
+        "drop everything",
+        "drop all except the leaflet"
+    ];
+
+    // Named apart from Jev's cases: a case's name is its identity in the saved results.
+    public static IEnumerable<TestCaseData> FallbackTakeCases() =>
+        TakeCases().Where(c => FallbackCommands.Contains((string)c.Arguments[1]!))
+            .Select(c => new TestCaseData(c.Arguments).SetName("GPT fallback " + c.TestName));
+
+    public static IEnumerable<TestCaseData> FallbackDropCases() =>
+        DropCases().Where(c => FallbackCommands.Contains((string)c.Arguments[0]!))
+            .Select(c => new TestCaseData(c.Arguments).SetName("GPT fallback " + c.TestName));
+
+    [TestCaseSource(nameof(FallbackTakeCases))]
     public async Task Gpt_Take(Type room, string command, Type[] expected)
     {
         var context = InRoom(room);
@@ -343,7 +370,7 @@ public class TakeDropSelectorTests
         Grade(command, await JevSelector().SelectToDrop(command, context), expected);
     }
 
-    [TestCaseSource(nameof(DropCases))]
+    [TestCaseSource(nameof(FallbackDropCases))]
     public async Task Gpt_Drop(string command, Type[] expected)
     {
         var context = Carrying();
@@ -385,16 +412,6 @@ public class TakeDropSelectorTests
         Grade(command, dropped
             ? await selector.SelectToTake(command, context, pronouns)
             : await selector.SelectToDrop(command, context, pronouns), expected);
-    }
-
-    [TestCaseSource(nameof(PronounCases))]
-    public async Task Gpt_Pronoun(string command, bool dropped, bool alsoSword, Type[] expected)
-    {
-        var context = AfterARun(dropped, alsoSword);
-        var names = dropped
-            ? await Gpt().GetListOfItemsToTake(command, context.CurrentLocation.GetDescriptionForGeneration(context))
-            : await Gpt().GetListOfItemsToDrop(command, context.ItemListDescription(string.Empty + Environment.NewLine, null));
-        Grade(command, names, context, take: dropped, expected);
     }
 
     private static IContext AfterARun(bool dropped, bool alsoSword)

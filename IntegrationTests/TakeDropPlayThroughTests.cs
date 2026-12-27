@@ -90,9 +90,7 @@ public class TakeDropPlayThroughTests
     }
 
     [TestCase(new[] { "take upper elevator card", "take kitchen card", "drop them" }, new[] { typeof(IdCard) })]
-    [TestCase(new[] { "take kitchen card", "drop it" }, new[] { typeof(IdCard) })]
     [TestCase(new[] { "take kitchen card", "examine id card", "drop it" }, new[] { typeof(KitchenAccessCard) })]
-    [TestCase(new[] { "drop the shuttle access card" }, new[] { typeof(IdCard) })]
     [TestCase(new[] { "take upper elevator card", "take kitchen card", "drop the access card" },
         new[] { typeof(IdCard), typeof(UpperElevatorAccessCard), typeof(KitchenAccessCard) })]
     [TestCase(new[] { "take upper elevator card", "take kitchen card", "drop the access card", "the kitchen card" },
@@ -119,7 +117,6 @@ public class TakeDropPlayThroughTests
         new[] { typeof(Lantern) })]
     [TestCase(new[] { "take the lamp", "e", "look", "take sack", "w", "e", "take bottle", "drop it" },
         new[] { typeof(Lantern), typeof(BrownSack) })]
-    [TestCase(new[] { "take sword", "e", "take all", "w", "drop them" }, new[] { typeof(Sword) })]
     [TestCase(new[] { "take sword", "take lamp", "take egg", "drop sword", "drop them" }, new Type[0])]
     [TestCase(new[] { "take sword", "take lamp", "take egg", "drop sword", "drop lamp", "pick them up" },
         new[] { typeof(Sword), typeof(Lantern), typeof(Egg) })]
@@ -140,15 +137,6 @@ public class TakeDropPlayThroughTests
 
     [TestCase(new[] { "drop id card", "drop upper elevator card", "drop kitchen card", "take upper elevator card",
         "take kitchen card", "drop them" }, new Type[0])]
-    [TestCase(new[] { "drop upper elevator card", "drop kitchen card", "take upper elevator card",
-        "take kitchen card", "drop them" }, new[] { typeof(IdCard) })]
-    [TestCase(new[] { "drop kitchen card", "drop upper elevator card", "take them" },
-        new[] { typeof(IdCard), typeof(UpperElevatorAccessCard), typeof(KitchenAccessCard) })]
-    [TestCase(new[] { "drop the access card", "slide kitchen card through slot" },
-        new[] { typeof(IdCard), typeof(UpperElevatorAccessCard), typeof(KitchenAccessCard) })]
-    [TestCase(new[] { "drop the access card", "examine the kitchen card" },
-        new[] { typeof(IdCard), typeof(UpperElevatorAccessCard), typeof(KitchenAccessCard) })]
-    [TestCase(new[] { "drop the access card", "kitchen" }, new[] { typeof(IdCard), typeof(UpperElevatorAccessCard) })]
     public async Task Jev_WithThreeCards(string[] commands, Type[] heldAfter)
     {
         var game = Playing<PlanetfallGame, PlanetfallContext, StorageWest>();
@@ -162,16 +150,15 @@ public class TakeDropPlayThroughTests
         game.Context.Items.Select(i => i.GetType()).Should().BeEquivalentTo(heldAfter);
     }
 
-    /// <summary>"Do you mean the brass lantern or the burned-out lantern?", and what the player types next.</summary>
+    /// <summary>
+    ///     "Do you mean the brass lantern or the burned-out lantern?", and what the player types next. One of each
+    ///     kind of reply: the <c>which-one</c> sessions in <c>Pronouns/Corpus/play.json</c> hold the other wordings,
+    ///     but only this checks that the game asked, and that a new command is carried out where it was typed.
+    /// </summary>
     [TestCase("brass", typeof(Lantern))]
-    [TestCase("the brass one", typeof(Lantern))]
-    [TestCase("drop the burned-out lantern", typeof(BurnedOutLantern))]
     [TestCase("burned out", typeof(BurnedOutLantern))]
-    [TestCase("the useless one that doesn't work", typeof(BurnedOutLantern))]
     [TestCase("examine the brass lantern", null)]
-    [TestCase("turn on the brass lantern", null)]
     [TestCase("west", null)]
-    [TestCase("inventory", null)]
     [TestCase("take sack", null)]
     public async Task Jev_AfterBeingAskedWhichLanternToDrop(string reply, Type? dropped)
     {

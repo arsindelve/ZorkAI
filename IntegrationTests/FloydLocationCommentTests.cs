@@ -31,13 +31,6 @@ namespace IntegrationTests;
 [NonParallelizable]
 public class FloydLocationCommentTests
 {
-    [SetUp]
-    public void Setup()
-    {
-        // Load environment variables from .env file if present
-        Env.TraversePath().Load();
-    }
-
     /// <summary>
     /// Configures Floyd for testing by setting standard properties and mocking the random chooser
     /// to ensure deterministic behavior (Floyd always follows the player instead of randomly wandering).

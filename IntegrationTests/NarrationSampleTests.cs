@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using IntegrationTests.Evals;
 using Model.AIGeneration;
 using Model.AIGeneration.Requests;
 using SecretsManager;
+using ZorkAI.Jev;
 using ZorkAI.OpenAI;
 
 namespace IntegrationTests;
@@ -35,26 +37,39 @@ public class NarrationSampleTests
 
     public static IEnumerable<TestCaseData> Requests()
     {
-        foreach (var (game, prompt, location) in new[]
+        foreach (var (game, prompt, place, location) in new[]
                  {
-                     ("zork", "ZorkOnePrompt", WestOfHouse), ("zork", "ZorkOnePrompt", Kitchen),
-                     ("planetfall", "PlanetfallPrompt", DeckNine)
+                     ("zork", "ZorkOnePrompt", "WestOfHouse", WestOfHouse), ("zork", "ZorkOnePrompt", "Kitchen", Kitchen),
+                     ("planetfall", "PlanetfallPrompt", "DeckNine", DeckNine)
                  })
         {
-            yield return Case(game, prompt, "no-effect verb", new VerbHasNoEffectOperationRequest(location, "mailbox", "lick"));
-            yield return Case(game, prompt, "noun not here", new NounNotPresentOperationRequest(location, "unicorn"));
-            yield return Case(game, prompt, "can't go that way", new CannotGoThatWayRequest(location, "up"));
-            yield return Case(game, prompt, "no-effect command", new CommandHasNoEffectOperationRequest(location, "sing a sea shanty"));
+            yield return Case(game, prompt, place, "no-effect verb", location, "lick the mailbox",
+                new VerbHasNoEffectOperationRequest(location, "mailbox", "lick"));
+            yield return Case(game, prompt, place, "noun not here", location, "take the unicorn",
+                new NounNotPresentOperationRequest(location, "unicorn"));
+            yield return Case(game, prompt, place, "can't go that way", location, "go up",
+                new CannotGoThatWayRequest(location, "up"));
+            yield return Case(game, prompt, place, "no-effect command", location, "sing a sea shanty",
+                new CommandHasNoEffectOperationRequest(location, "sing a sea shanty"));
         }
 
-        yield return Case("zork", "ZorkOnePrompt", "not portable", new TakeSomethingThatIsNotPortable("take the house"));
-        yield return Case("zork", "ZorkOnePrompt", "after save", new AfterSaveGameRequest(WestOfHouse));
+        yield return Case("zork", "ZorkOnePrompt", "WestOfHouse", "not portable", WestOfHouse, "take the house",
+            new TakeSomethingThatIsNotPortable("take the house"));
+        yield return Case("zork", "ZorkOnePrompt", "WestOfHouse", "after save", WestOfHouse, null,
+            new AfterSaveGameRequest(WestOfHouse));
     }
 
-    private static TestCaseData Case(string game, string secret, string kind, Request request)
+    // The name is the case's identity in the saved results, so it must be the same in every run: it once
+    // ended in the request's hash code, which is different in every process.
+    private static TestCaseData Case(string game, string secret, string place, string kind, string scene,
+        string? failedCommand, Request request)
     {
-        return new TestCaseData(secret, request).SetName($"Narration_{game}_{kind.Replace(' ', '_')}_{request.GetHashCode()}");
+        var situation = new ProseSituation("narrator", scene, failedCommand ?? "save", failedCommand is not null);
+        return new TestCaseData(secret, request, situation)
+            .SetName($"Narration_{game}_{place}_{kind.Replace(' ', '_').Replace("'", "")}");
     }
+
+    private static readonly IJevClient? Judge = Prose.LiveJudge();
 
     private static readonly Dictionary<string, Task<string>> Prompts = new();
 
@@ -70,7 +85,7 @@ public class NarrationSampleTests
     }
 
     [TestCaseSource(nameof(Requests))]
-    public async Task Narrates(string secret, Request request)
+    public async Task Narrates(string secret, Request request, ProseSituation situation)
     {
         var client = new ChatGPTClient(null) { SystemPrompt = await Prompt(secret) };
 
@@ -80,8 +95,7 @@ public class NarrationSampleTests
 
         Console.WriteLine($"EVAL narration ms={stopwatch.ElapsedMilliseconds} [{request.GetType().Name}] {reply}");
 
-        reply.Should().NotBeNullOrWhiteSpace();
-        reply.Should().NotBe("The narrator is silent. ");
-        reply.Length.Should().BeLessThan(700);
+        Prose.ShouldBeSound(reply, maxCharacters: 700);
+        await Prose.Judge(Judge, situation, reply);
     }
 }

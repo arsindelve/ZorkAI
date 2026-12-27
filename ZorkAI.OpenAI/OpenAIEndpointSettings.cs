@@ -1,4 +1,5 @@
 using System.ClientModel;
+using System.ClientModel.Primitives;
 using OpenAI;
 using OpenAI.Chat;
 
@@ -101,19 +102,30 @@ public sealed class OpenAIEndpointSettings
 
     /// <summary>
     ///     Creates a chat client for the requested model, honoring the endpoint and model overrides.
+    ///     Every client reports its calls to <see cref="AiCallMeter" />.
     /// </summary>
-    public ChatClient CreateClient(string modelName)
+    /// <param name="modelName">The model to ask for, unless OPENAI_MODEL overrides it.</param>
+    /// <param name="transport">Sends the requests; tests pass one with a stub handler.</param>
+    public ChatClient CreateClient(string modelName, PipelineTransport? transport = null)
     {
         var model = ModelOverride ?? modelName;
 
-        if (Endpoint is null)
-            return new ChatClient(model, ApiKey ?? throw new InvalidOperationException(
-                "An OpenAI API key is required when no custom endpoint is configured."));
+        if (Endpoint is null && ApiKey is null)
+            throw new InvalidOperationException(
+                "An OpenAI API key is required when no custom endpoint is configured.");
 
-        return new ChatClient(
-            model,
-            new ApiKeyCredential(ApiKey ?? KeylessPlaceholder),
-            new OpenAIClientOptions { Endpoint = Endpoint });
+        var options = new OpenAIClientOptions();
+        if (Endpoint is not null)
+            options.Endpoint = Endpoint;
+        if (transport is not null)
+            options.Transport = transport;
+
+        // Here, not in a wrapper, so no client can be built around the meter.
+        options.AddPolicy(
+            new AiCallMeterPolicy(new AiCall(IsSelfHosted ? AiCallMeter.SelfHosted : AiCallMeter.OpenAI, model)),
+            PipelinePosition.PerCall);
+
+        return new ChatClient(model, new ApiKeyCredential(ApiKey ?? KeylessPlaceholder), options);
     }
 
     private static string? NullIfEmpty(string? value)
