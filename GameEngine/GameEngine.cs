@@ -1,4 +1,3 @@
-using System.Reflection;
 using ChatLambda;
 using CloudWatch;
 using CloudWatch.Model;
@@ -14,8 +13,6 @@ using Model.AIGeneration;
 using Model.AIGeneration.Requests;
 using Model.Interface;
 using Model.Movement;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Serialization;
 using Utilities;
 using ZorkAI.Jev;
 using ZorkAI.OpenAI;
@@ -39,7 +36,6 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
     where TContext : class, IContext, new()
 {
     private readonly IItemProcessorFactory _itemProcessorFactory;
-    private const int MaxRecentTurns = 5;
     private readonly ILogger<GameEngine<TInfocomGame, TContext>>? _logger;
     private readonly IIntentParser _parser;
     private readonly ISecretsManager _secretsManager;
@@ -65,8 +61,15 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
     /// <summary>The question the game is waiting on, if any (save name, "which one?").</summary>
     private readonly PendingQuestion _pendingQuestion;
     private TInfocomGame _gameInstance;
-    private bool _lastResponseWasGenerated;
-    private ICloudWatchLogger<TurnLog>? _turnLogger;
+
+    /// <summary>Writes the turn log and the narrator's short history.</summary>
+    private readonly TurnRecorder _turnRecorder;
+
+    /// <summary>Finishes a turn once a step has answered: actors, end of turn, death.</summary>
+    private readonly TurnEnding _turnEnding;
+
+    /// <summary>The safety net for a turn that throws (issue #271).</summary>
+    private readonly EngineErrorHandler _errorHandler;
 
     public TContext Context { get; private set; }
 
@@ -76,8 +79,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
     ///     cannot be reached (generation disabled, or it threw while producing the "oops" narration), so
     ///     that turn processing still returns a graceful, in-character 200 body instead of a hard failure.
     /// </summary>
-    public const string EngineErrorFallbackMessage =
-        "Something goes wrong, and for a moment the world seems to flicker. Perhaps try that a different way.";
+    public const string EngineErrorFallbackMessage = EngineErrorHandler.FallbackMessage;
 
     /// <summary>
     ///     The flat list of held item names, used by the web clients to render the player's hands.
@@ -139,7 +141,6 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
                      """;
 
         GenerationClient = new ChatGPTClient(_logger);
-        GenerationClient.OnGenerate += () => _lastResponseWasGenerated = true;
 
         _openAITakeAndDropListParser = new OpenAITakeAndDropListParser(logger);
         _itemProcessorFactory = new ItemProcessorFactory(_openAITakeAndDropListParser, _takeDropSelector);
@@ -147,6 +148,10 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
         _conversationHandler = new ConversationHandler(_logger, parseConversation, GenerationClient,
             _gameInstance.TalkableCharacterTypes);
         _pendingQuestion = new PendingQuestion(this, _whichOneReply);
+        _turnRecorder = new TurnRecorder(this);
+        GenerationClient.OnGenerate += _turnRecorder.NoteGeneratedResponse;
+        _turnEnding = new TurnEnding(this, _pendingQuestion, _turnRecorder);
+        _errorHandler = new EngineErrorHandler(this, _pendingQuestion, _turnRecorder, _turnCorrelationId);
         _turnSteps = BuildTurnSteps();
     }
 
@@ -183,11 +188,13 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
         _gameInstance = (TInfocomGame)Context.Game;
         _gameInstance.Init(Context);
         _itemProcessorFactory = itemProcessorFactory;
-        _turnLogger = turnLogger;
         _openAITakeAndDropListParser = null!;
         _conversationHandler = new ConversationHandler(null, parseConversation1, GenerationClient,
             _gameInstance.TalkableCharacterTypes);
         _pendingQuestion = new PendingQuestion(this, _whichOneReply);
+        _turnRecorder = new TurnRecorder(this) { TurnLogger = turnLogger };
+        _turnEnding = new TurnEnding(this, _pendingQuestion, _turnRecorder);
+        _errorHandler = new EngineErrorHandler(this, _pendingQuestion, _turnRecorder, _turnCorrelationId);
         _turnSteps = BuildTurnSteps();
     }
 
@@ -300,96 +307,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
             // failures that must degrade gracefully. GetResponse has no CancellationToken to tell a
             // real client-cancel apart from a timeout, so filtering cancellation out here would let
             // timeouts regress straight back into the HTTP 500s this net exists to prevent.
-            return await HandleUnexpectedEngineError(ex);
-        }
-    }
-
-    /// <summary>
-    ///     Converts an unhandled turn-processing exception into a graceful, in-character narrator
-    ///     "oops" response (issue #271). The exception is logged loudly — via the engine logger and,
-    ///     best-effort, to CloudWatch with the turn correlation id — so the underlying bug is still
-    ///     discoverable; the safety net must never <em>hide</em> a bug. The player gets a normal-shaped
-    ///     200 turn response and can keep playing.
-    /// </summary>
-    private async Task<string> HandleUnexpectedEngineError(Exception ex)
-    {
-        // Abandon any half-finished stateful interaction (disambiguation, save/quit confirmation,
-        // "it" clarification). A crash can occur *after* the question was armed but before
-        // the turn completed; if we leave it set, the NEXT turn's input is fed into that orphaned
-        // processor instead of being parsed normally — soft-locking the player in a long-lived engine
-        // (e.g. console runtime). Clearing it — and its persisted descriptors (issue #472), so the
-        // orphaned prompt cannot be rehydrated on a later request either — keeps the "player can keep
-        // playing" guarantee (issue #271).
-        _pendingQuestion.Clear();
-
-        // Set before either log is written so both this turn's explicit error entry AND the ordinary
-        // entry SafePostProcess writes below agree on how the turn ended (issue #578). Whatever
-        // branch was mid-flight when the exception was thrown never got to finish, so its own
-        // classification would be a lie.
-        _turn.TerminalPath = TurnTerminalPath.EngineError;
-
-        _logger?.LogError(ex,
-            "Unhandled exception during turn processing for input '{Input}'. TurnCorrelationId: {TurnCorrelationId}",
-            _turn.Command, _turnCorrelationId);
-
-        // Best-effort structured log with the turn correlation id so the swallowed exception stays
-        // discoverable. Logging must never be allowed to defeat the safety net it supports.
-        try
-        {
-            _turnLogger?.WriteLogEvents(new TurnLog
-            {
-                SessionId = Context.TurnLogSessionId,
-                Location = Context.CurrentLocation.Name,
-                Score = Context.Score,
-                Moves = Context.Moves,
-                Input = _turn.Command ?? string.Empty,
-                Response = $"ENGINE ERROR ({_turnCorrelationId}): {ex}",
-                ParsedIntent = _turn.ParsedIntent,
-                TerminalPath = _turn.TerminalPath
-            });
-        }
-        catch (Exception loggingEx)
-        {
-            _logger?.LogError(loggingEx, "Failed to write engine-error turn log.");
-        }
-
-        // Prefer an AI-generated, in-character acknowledgement (consistent with the engine's other
-        // deflection narration). Only fall back to the canned sentence when the narrator itself is
-        // unavailable — i.e. generation is disabled, or the AI client is the very thing that failed.
-        if (!NoGeneratedResponses)
-        {
-            try
-            {
-                var narration = await GenerationClient.GenerateNarration(
-                    new EngineErrorRequest(), Context.SystemPromptAddendum);
-
-                if (!string.IsNullOrWhiteSpace(narration))
-                    return SafePostProcess(narration);
-            }
-            catch (Exception generationEx)
-            {
-                _logger?.LogError(generationEx,
-                    "Engine-error narration generation itself failed; using static fallback.");
-            }
-        }
-
-        return SafePostProcess(EngineErrorFallbackMessage);
-    }
-
-    /// <summary>
-    ///     Runs the normal <see cref="PostProcessing" /> pipeline but, as the safety net's last line of
-    ///     defense, guarantees a non-empty 200 body even if post-processing itself throws.
-    /// </summary>
-    private string SafePostProcess(string message)
-    {
-        try
-        {
-            return PostProcessing(message);
-        }
-        catch (Exception postEx)
-        {
-            _logger?.LogError(postEx, "Post-processing failed inside the engine-error safety net.");
-            return message + Environment.NewLine;
+            return await _errorHandler.Handle(ex, _turn, NoGeneratedResponses);
         }
     }
 
@@ -437,10 +355,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
             if (result is null)
                 continue;
 
-            return result.CountsAsTurn
-                ? await ProcessActorsAndContextEndOfTurn(turn.ContextPrepend, result.Message,
-                    result.SkipSurvivalClock)
-                : PostProcessing(result.Message!);
+            return await _turnEnding.Finish(turn, result);
         }
 
         throw new InvalidOperationException("The last turn step always ends the turn.");
@@ -480,16 +395,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
 
     public IContext RestoreGame(string data)
     {
-        var deserializeObject = JsonConvert.DeserializeObject<SavedGame<TContext>>(
-            data,
-            JsonSettings()
-        );
-        var allItems = deserializeObject?.AllItems ?? throw new ArgumentException();
-        var allLocations = deserializeObject.AllLocations ?? throw new ArgumentException();
-
-        Repository.Restore(allItems, allLocations);
-
-        Context = deserializeObject.Context ?? throw new ArgumentException();
+        Context = SavedGameSerializer.Restore<TContext>(data);
         Context.Engine = this;
         Context.Game = new TInfocomGame();
         GenerationClient.LastFiveInputOutputs = Context.RecentTurns.ToList();
@@ -566,9 +472,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
     /// </returns>
     public string SaveGame()
     {
-        var savedGame = Repository.Save<TContext>();
-        savedGame.Context = Context;
-        return JsonConvert.SerializeObject(savedGame, JsonSettings());
+        return SavedGameSerializer.Save(Context);
     }
 
     public async Task<string> GenerateSaveGameNarration()
@@ -606,7 +510,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
 
         try
         {
-            _turnLogger =
+            _turnRecorder.TurnLogger =
                 await CloudWatchLoggerFactory.Get<TurnLog>(_gameInstance.GameName, "Turns", _turnCorrelationId);
 
             GenerationClient.TurnCorrelationId = _turnCorrelationId;
@@ -623,163 +527,5 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
         {
             Console.WriteLine(ex);
         }
-    }
-
-    private string FormatResult(string? contextPrepend, string? mainBody, string? actorResult, string? contextAppend)
-    {
-        var sb = new StringBuilder();
-
-        if (!string.IsNullOrEmpty(contextPrepend))
-            sb.AppendLine(contextPrepend.TrimEnd());
-
-        if (!string.IsNullOrEmpty(mainBody))
-            sb.AppendLine(mainBody.TrimEnd());
-
-        if (!string.IsNullOrEmpty(actorResult))
-            sb.AppendLine("\n" + actorResult.TrimEnd());
-
-        if (!string.IsNullOrEmpty(contextAppend))
-            sb.AppendLine("\n" + contextAppend.TrimEnd());
-
-        return sb.ToString();
-    }
-
-    private async Task<string> ProcessActorsAndContextEndOfTurn(string? contextPrepend, string? turnResult,
-        bool isFreeCommand = false)
-    {
-        // Check if player died during the turn (e.g., from location hazards, items, etc.)
-        if (Context.PendingDeath is not null)
-        {
-            var deathResult = Context.PendingDeath;
-            // Include any context and turn result before the death message (e.g., "The door opens.")
-            // The death message is already in turnResult since it was returned from the interaction
-            var preDeathOutput = FormatResult(contextPrepend, turnResult, null, null);
-            RestartAfterDeath(deathResult.DeathCount);
-            return PostProcessing(preDeathOutput + "\n" + Context.CurrentLocation.GetDescription(Context));
-        }
-
-        // Skip actor processing when disambiguation question is being asked
-        // The player hasn't completed a real action yet - just asking for clarification
-        // Note: When disambiguation is resolved (player answers), the clarified command IS a real action
-        var actors = _pendingQuestion.IsWhichOne
-            ? string.Empty
-            : await ProcessActors();
-
-        // Check if player died during actor processing (e.g., Bio Lock mutations)
-        if (Context.PendingDeath is not null)
-        {
-            var deathResult = Context.PendingDeath;
-            // The death message is already included in actors output (from BioLockStateMachineManager etc.)
-            // We just need to format everything before death, restart, and append the new location
-            var preDeathOutput = FormatResult(contextPrepend, turnResult, actors, null);
-            RestartAfterDeath(deathResult.DeathCount);
-            return PostProcessing(preDeathOutput + "\n" + Context.CurrentLocation.GetDescription(Context));
-        }
-
-        // Free commands (issue #354) skip end-of-turn survival-clock processing (e.g. Planetfall's
-        // Chronometer tick) - actors above still ran, so the world keeps moving, but the player's own
-        // status check doesn't itself consume survival-clock time.
-        var contextAppend = isFreeCommand ? null : Context.ProcessEndOfTurn();
-        return PostProcessing(FormatResult(contextPrepend, turnResult, actors, contextAppend));
-    }
-
-    private string PostProcessing(string finalResult)
-    {
-        _logger?.LogDebug($"Items in inventory: {Context.LogItems()}");
-        _logger?.LogDebug($"Items in location: {Context.CurrentLocation.LogItems()}");
-        _logger?.LogDebug($"Moves: {Context.Moves}");
-
-        if (!string.IsNullOrEmpty(_turn.Command))
-            _turnLogger?.WriteLogEvents(new TurnLog
-            {
-                SessionId = Context.TurnLogSessionId,
-                Location = Context.CurrentLocation.Name,
-                Score = Context.Score,
-                Moves = Context.Moves,
-                Input = _turn.Command,
-                Response = finalResult.Trim(),
-                ParsedIntent = _turn.ParsedIntent,
-                TerminalPath = _turn.TerminalPath
-            });
-
-        if (!string.IsNullOrEmpty(finalResult))
-        {
-            Context.RecentTurns.Add((_turn.Command!, finalResult, _lastResponseWasGenerated));
-            // Five turns, like the narrator prompt says; this list is saved with every web session.
-            if (Context.RecentTurns.Count > MaxRecentTurns)
-                Context.RecentTurns.RemoveRange(0, Context.RecentTurns.Count - MaxRecentTurns);
-            GenerationClient.LastFiveInputOutputs = Context.RecentTurns.ToList();
-        }
-
-        _lastResponseWasGenerated = false;
-
-        // Store response for pronoun resolution
-        var trimmedResult = finalResult.TrimEnd();
-        if (!string.IsNullOrWhiteSpace(trimmedResult))
-            Context.LastResponse = trimmedResult;
-
-        return trimmedResult + Environment.NewLine;
-    }
-
-    private async Task<string> ProcessActors()
-    {
-        var actorResults = string.Empty;
-        foreach (var actor in Context.Actors.ToList())
-        {
-            _logger?.LogDebug($"Processing actor: {actor.GetType()}");
-            var task = await actor.Act(Context, GenerationClient);
-            actorResults += $"{task} ";
-
-            // Stop processing actors if death occurred - subsequent actors should not run
-            if (Context.PendingDeath is not null)
-            {
-                _logger?.LogDebug("Death occurred during actor processing, stopping remaining actors");
-                break;
-            }
-        }
-
-        return actorResults.Trim();
-    }
-
-    private static JsonSerializerSettings JsonSettings()
-    {
-        return new JsonSerializerSettings
-        {
-            ReferenceLoopHandling = ReferenceLoopHandling.Ignore,
-            TypeNameHandling = TypeNameHandling.All,
-            PreserveReferencesHandling = PreserveReferencesHandling.Objects,
-            ContractResolver = new DoNotSerializeReadOnlyPropertiesResolver(),
-            ConstructorHandling = ConstructorHandling.AllowNonPublicDefaultConstructor,
-            // Replace collections during deserialization instead of adding to them.
-            // This prevents items from accumulating in Items lists across session restores.
-            ObjectCreationHandling = ObjectCreationHandling.Replace
-        };
-    }
-}
-
-/// <summary>
-/// A custom resolver used to modify the serialization behavior of JSON objects
-/// to exclude read-only properties. Extends <see cref="DefaultContractResolver" />
-/// and provides a mechanism to exclude non-writable properties from being serialized.
-/// </summary>
-/// <remarks>
-/// This class is useful for scenarios where serialization of read-only properties
-/// is not desired, such as when saving the state of objects or generating JSON
-/// responses to ensure only editable or writable properties are included.
-/// This is achieved by overriding the <see cref="CreateProperty" /> method and adjusting
-/// the serialization behavior based on property writability.
-/// </remarks>
-public class DoNotSerializeReadOnlyPropertiesResolver : DefaultContractResolver
-{
-    protected override JsonProperty CreateProperty(
-        MemberInfo member,
-        MemberSerialization memberSerialization
-        )
-    {
-        var property = base.CreateProperty(member, memberSerialization);
-
-        if (!property.Writable) property.ShouldSerialize = _ => false;
-
-        return property;
     }
 }
