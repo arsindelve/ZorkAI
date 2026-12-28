@@ -20,87 +20,6 @@ public static class ParsingHelper
         "location"
     };
 
-    public static readonly string TakeUserPrompt = """
-                                                         The player is in this location:
-                                                         -------------------------
-                                                         {0}
-                                                         -------------------------
-                                                         They wrote: "{1}"
-
-                                                         Reply with a JSON object containing an "items" array with the item name(s) they wish to take. Keep compound nouns together as single items (e.g., "id card", "brass lantern", "scrub brush"). Only return multiple array elements if the player wants multiple different items. Example: {{"items": ["id card"]}} or {{"items": ["sword", "shield"]}}
-                                                         """;
-    
-    public static readonly string DropUserPrompt = """
-                                                   The player has the following items in their inventory:
-                                                   -------------------------
-                                                   {0}
-                                                   -------------------------
-                                                   They wrote: "{1}"
-
-                                                   Reply with a JSON object containing an "items" array with the item name(s) they wish to drop. Keep compound nouns together as single items (e.g., "id card", "brass lantern", "scrub brush"). Only return multiple array elements if the player wants multiple different items. Example: {{"items": ["id card"]}} or {{"items": ["sword", "shield"]}}
-                                                   """;
-    
-    public static readonly string SystemPrompt =
-        """
-        You are a parser for an interactive fiction game. The player is in this location: "{0}"
-
-        I need to know the player's intent. Given the sentence "{1}":
-
-        1. Tell me in <intent> tags if:
-            a) If the player is expressing a desire to move, go, or travel in a cardinal or relative DIRECTION (e.g. north, south, up, down, in, out), put "move"
-            b) If the player wants to travel to a SPECIFIC NAMED place or room rather than a direction (e.g. "go to the kitchen", "walk into the shuttle", "head to the reactor", "enter the mess"), put "goto". In the <noun> tags, put the destination, NORMALIZING a colloquial or slang place-name to the common room noun it refers to (e.g. "the galley" -> "kitchen"; "the train" -> "shuttle"; "the cafeteria" -> "mess hall"; "the loo" -> "bathroom"). Keep a plain room name as-is.
-            c) If the player wants to enter a vehicle or sub-location, put "board"
-            d) If the player wants to exit a vehicle or sub-location, put "disembark"
-            e) If the player wants to take or pick up one or more items, put "take" (EXCEPTION: if "take" is used WITH a tool or another object using prepositions like "with" or "using", put "act" instead)
-            f) If the player wants to drop one or more items, put "drop"
-            g) If the players want to "look" or "look around" or asks "where am I?", put "look"
-            h) If the player wants to know what they are carrying, what is in their inventory or what items they have, put "inventory"
-            i) Something else, put "Act"
-             
-        2. In <verb> tags, put the single most important verb I need to know, which best expresses the player's intention. If there is a simpler, more common synonym for the verb, use that instead.
-           To avoid confusion, if the player wants to turn something on, or turn on something like a light, use the verb "activate". if the player wants to turn something off, or turn off something light a lamp, use the verb "deactivate"
-           To avoid confusion, if the player wants wear or put on clothing, replace their verb with the verb "don". If the player wants take off clothing, or remove clothing, replace their verb with the the verb "doff"
-
-        3. For each noun phrase that is an argument or modifier of the main verb, wrap the head noun (and any immediately preceding adjectives) in <noun>…</noun> tags. Do NOT include any preceding preposition (e.g., 'with', 'under') inside the tags
-
-        4. If there are two nouns, in separate <preposition> tags outside any other tags, put the preposition which connects the nouns. Otherwise, omit these tags.
-
-        5. If the sentence expresses a desire to move in a certain direction or go a certain way based on their current location, put in <direction> tags the exact word from this list which 
-        best describes where they want to go: "in, out, enter, exit, up, down, east, west, north, south, north-west, north-east, south-west, or south-east." If the sentence includes a term like 
-        'follow' or 'go towards' combined with a specific location described in the player's current environment, use the corresponding direction. If you cannot match any of these words, put "other."
-
-        Do not provide any analysis or explanation, just the tags.
-
-        Examples: 
-
-        "prompt": "type 1", "completion": "<intent>act</intent>\n<verb>type</verb>\n<noun>1</noun>"
-        "prompt": "press 0", "completion": "<intent>act</intent>\n<verb>press</verb>\n<noun>0</noun>"
-        "prompt": "drop the sword", "completion": "<intent>drop</intent>\n<verb>drop</verb>\n<noun>sword</noun>"
-        "prompt": "look under the rug", "completion": "<intent>act</intent>\n<verb>look</verb>\n<noun>rug</noun>"
-        "prompt": "take the sword", "completion": "<intent>take</intent>\n<verb>take</verb>\n<noun>sword</noun>"
-        "prompt": "pull the lever", "completion": "<intent>act</intent>\n<verb>pull</verb>\n<noun>lever</noun>"
-        "prompt": "put on the hat", "completion": "<intent>act</intent>\n<verb>don</verb>\n<noun>hat</noun>"
-        "prompt": "inflate the pile of plastic with the air pump", "completion":"<intent>act</intent>\n<verb>inflate</verb>\n<noun>pile of plastic</noun>\n<noun>air pump</noun>\n<preposition>with</preposition>"
-        "prompt": "put on the jacket", "completion": "<intent>act</intent>\n<verb>don</verb>\n<noun>jacket</noun>"
-        "prompt": "turn on lamp", "completion": "<intent>act</intent>\n<verb>activate</verb>\n<noun>lamp</noun>"
-        "prompt": "exit the boat", "completion": "<intent>disembark</intent>\n<noun>boat</noun>"
-        "prompt": "go to the kitchen", "completion": "<intent>goto</intent>\n<noun>kitchen</noun>"
-        "prompt": "walk into the shuttle", "completion": "<intent>goto</intent>\n<noun>shuttle</noun>"
-        "prompt": "enter the mess", "completion": "<intent>goto</intent>\n<noun>mess</noun>"
-        "prompt": "go to the galley", "completion": "<intent>goto</intent>\n<noun>kitchen</noun>"
-        "prompt": "head to the reactor", "completion": "<intent>goto</intent>\n<noun>reactor</noun>"
-        "prompt": "enter the dome room", "completion": "<intent>goto</intent>\n<noun>dome room</noun>"
-        "prompt": "take off the jacket", "completion": "<intent>act</intent>\n<verb>doff</verb>\n<noun>jacket</noun>"
-        "prompt": "tie the rope to the railing", "completion": "<intent>act</intent>\n<verb>tie</verb>\n<noun>rope</noun>\n<noun>railing</noun>\n<preposition>to</preposition>"
-        "prompt": "take the bedistor with pliers", "completion": "<intent>act</intent>\n<verb>take</verb>\n<noun>bedistor</noun>\n<noun>pliers</noun>\n<preposition>with</preposition>"
-        "prompt": "remove the bedistor using pliers", "completion": "<intent>act</intent>\n<verb>remove</verb>\n<noun>bedistor</noun>\n<noun>pliers</noun>\n<preposition>using</preposition>"
-        "prompt": "where am I?", "completion": "<intent>look</intent>"
-        "prompt": "what is this place?", "completion": "<intent>look</intent>"
-        "prompt": "what items do I have on me?", "completion": "<intent>inventory</intent>"
-        "prompt": "tell me all the items I am carrying", "completion": "<intent>inventory</intent>"
-
-        """;
-
     private static ExitSubLocationIntent? DetermineDisembarkIntent(string? response)
     {
         var intentTag = ExtractElementsByTag(response, "intent").SingleOrDefault();
@@ -117,7 +36,7 @@ public static class ParsingHelper
         return new ExitSubLocationIntent
             { NounOne = nouns.First(), NounTwo = nouns.LastOrDefault(), Message = response };
     }
-    
+
     private static TakeIntent? DetermineTakeIntent(string? response, string input)
     {
         var intentTag = ExtractElementsByTag(response, "intent").SingleOrDefault();
@@ -150,7 +69,7 @@ public static class ParsingHelper
             Noun = nouns.FirstOrDefault()
         };
     }
-    
+
     private static DropIntent? DetermineDropIntent(string? response, string input)
     {
         var intentTag = ExtractElementsByTag(response, "intent").SingleOrDefault();
@@ -228,7 +147,7 @@ public static class ParsingHelper
             // dropped "press 3" — the only single-noun phrasing in the report — because rule 3 asks the
             // model to tag noun PHRASES and a bare numeral is not one, so it sometimes leaves the digit
             // out. The player named the object, so recover it from their own words.
-            var recovered = RecoverNounFromInput(originalInput, verbTag);
+            var recovered = PlayerWordRecovery.RecoverNounFromInput(originalInput, verbTag);
             if (recovered is null)
             {
                 logger?.LogDebug("No noun was found, and none could be recovered from the player's input");
@@ -271,7 +190,7 @@ public static class ParsingHelper
                 // The player's own words are ground truth for which preposition joins the two nouns,
                 // so recover it from them; "with" stays the fallback only when the input genuinely has
                 // no preposition to recover ("unlock door key").
-                prepositionTag = RecoverPrepositionFromInput(originalInput, nouns[1]) ?? "with";
+                prepositionTag = PlayerWordRecovery.RecoverPrepositionFromInput(originalInput, nouns[1]) ?? "with";
             }
 
             return new MultiNounIntent
@@ -345,7 +264,7 @@ public static class ParsingHelper
             // thing, so read it back out of their own sentence, exactly as the noun and preposition
             // recoveries for issue #538 do.
             if (string.IsNullOrWhiteSpace(noun) && direction is Direction.In or Direction.Out)
-                noun = RecoverBoardingNounFromInput(originalInput);
+                noun = PlayerWordRecovery.RecoverBoardingNounFromInput(originalInput);
 
             return new MoveIntent { Direction = direction, Noun = noun, Message = response };
         }
@@ -357,37 +276,6 @@ public static class ParsingHelper
             ? null
             : new GoToDestinationIntent { Destination = noun, Message = response };
     }
-    
-    /// <summary>
-    ///     Issue #580. Reads the object of an "enter &lt;thing&gt;" / "exit &lt;thing&gt;" command out of
-    ///     the player's own input, for the turns where the AI parser bucketed it as a bare directional
-    ///     move and tagged no &lt;noun&gt; at all. Returns null when there was no object to recover.
-    /// </summary>
-    /// <remarks>
-    ///     Keyed off the player's LEADING word rather than the &lt;verb&gt; tag, because this shape is
-    ///     precisely the one where the model has stopped describing the command as a verb plus an
-    ///     object - it may tag the direction word as the verb, or emit no verb at all.
-    ///     <para>
-    ///         A recovered noun that is itself a direction is discarded: "go in" and "out" name no
-    ///         object, and handing one to <c>MoveEngine</c> would have it hunt the room for an item
-    ///         called "in". Everything else is still checked against what is actually in scope there
-    ///         before it can change the turn, so the worst this can do is recover a word that resolves
-    ///         to nothing and leave the refusal exactly as it was.
-    ///     </para>
-    /// </remarks>
-    private static string? RecoverBoardingNounFromInput(string? originalInput)
-    {
-        var leadingWord = originalInput?
-            .Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault();
-
-        if (string.IsNullOrEmpty(leadingWord))
-            return null;
-
-        var recovered = RecoverNounFromInput(originalInput, leadingWord)?.Noun;
-
-        return DirectionParser.ParseDirection(recovered) == Direction.Unknown ? recovered : null;
-    }
 
     private static T? DetermineSimpleIntent<T>(string? response) where T : IntentBase, new()
     {
@@ -397,136 +285,6 @@ public static class ParsingHelper
             return null;
 
         return intentTag != tag ? null : new T();
-    }
-
-    // Issue #538. The prepositions a player can realistically use to join two nouns in a command.
-    // Matched whole-word, so this is only ever used to read the preposition back out of the player's
-    // own sentence when the AI parser failed to tag it — never to decide whether a command is valid.
-    private static readonly string[] KnownPrepositions =
-    [
-        "underneath", "throughout", "through", "between", "beneath", "against", "towards", "outside",
-        "inside", "beside", "behind", "across", "around", "toward", "under", "using", "above", "along",
-        "about", "after", "onto", "into", "over", "with", "from", "down", "upon", "past", "off", "out",
-        "for", "at", "by", "in", "on", "to", "up"
-    ];
-
-    private static readonly char[] WordSeparators = [' ', '\t', '\r', '\n', ',', '.', ';', ':', '!', '?', '"', '\''];
-
-    /// <summary>
-    ///     Issue #538. Reads the preposition that joins the two nouns out of the player's original
-    ///     input, for the turns where the AI parser omitted the &lt;preposition&gt; tag. Returns null
-    ///     when the player used no preposition at all ("unlock door key"), leaving the caller's
-    ///     historical "with" default in place.
-    /// </summary>
-    /// <remarks>
-    ///     The search runs BACKWARDS from the second noun so it finds the preposition that actually
-    ///     binds the pair rather than any earlier one in the sentence ("with the pliers, slide the card
-    ///     through the slot" is "through", not "with"). Index 0 is excluded because that position is
-    ///     the verb, not a connector.
-    /// </remarks>
-    private static string? RecoverPrepositionFromInput(string? originalInput, string secondNoun)
-    {
-        if (string.IsNullOrWhiteSpace(originalInput))
-            return null;
-
-        var words = originalInput
-            .Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries)
-            .Select(word => word.ToLowerInvariant())
-            .ToList();
-
-        // Start just before the second noun where we can find it. The model sometimes normalizes or
-        // re-words a noun, in which case we fall back to scanning from the end of the sentence.
-        var startIndex = words.Count - 1;
-        var headOfSecondNoun = secondNoun
-            .Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault()?.ToLowerInvariant();
-
-        if (!string.IsNullOrEmpty(headOfSecondNoun))
-        {
-            var nounIndex = words.LastIndexOf(headOfSecondNoun);
-            if (nounIndex > 0)
-                startIndex = nounIndex - 1;
-        }
-
-        for (var i = startIndex; i >= 1; i--)
-            if (KnownPrepositions.Contains(words[i]))
-                return words[i];
-
-        return null;
-    }
-
-    // Issue #538. Words that lead a noun phrase without being part of it; dropped when reading a noun
-    // back out of the player's own sentence.
-    private static readonly string[] Determiners =
-        ["the", "a", "an", "my", "your", "his", "her", "their", "its", "some", "this", "that", "these", "those"];
-
-    /// <summary>
-    ///     Issue #538. Reads the object of the command out of the player's original input, for the
-    ///     turns where the AI parser tagged an intent and a verb but no &lt;noun&gt; at all. Returns
-    ///     null — leaving the historical <see cref="NullIntent" /> in place — when there is nothing
-    ///     trustworthy to recover.
-    /// </summary>
-    /// <remarks>
-    ///     Deliberately conservative on two counts, so this can only ever turn a dropped turn into a
-    ///     working one and never change a turn that already worked:
-    ///     <list type="bullet">
-    ///         <item>
-    ///             The tagged verb must actually appear in the input. The prompt asks the model to
-    ///             normalize verbs ("turn on" -&gt; "activate", "put on" -&gt; "don"), and when it has
-    ///             done so we cannot tell where the verb ends and the object begins — "turn on lamp"
-    ///             would yield the nonsense noun "on lamp".
-    ///         </item>
-    ///         <item>
-    ///             A genuinely object-less command ("jump") recovers nothing and stays a NullIntent.
-    ///         </item>
-    ///     </list>
-    ///     A preposition is peeled off either end of the phrase and returned separately, so
-    ///     "look under the rug" recovers the noun "rug" with the adverb "under", and "set dial to 42"
-    ///     recovers "dial" with "to" — the shapes the handlers are actually written against.
-    /// </remarks>
-    private static (string Noun, string? Preposition)? RecoverNounFromInput(string? originalInput, string verb)
-    {
-        if (string.IsNullOrWhiteSpace(originalInput) || string.IsNullOrWhiteSpace(verb))
-            return null;
-
-        var words = originalInput
-            .Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries)
-            .Select(word => word.ToLowerInvariant())
-            .ToList();
-
-        var verbIndex = words.IndexOf(verb.Trim().ToLowerInvariant());
-        if (verbIndex < 0)
-            return null;
-
-        var remainder = words.Skip(verbIndex + 1).ToList();
-
-        string? preposition = null;
-
-        // A phrase that OPENS with a preposition is modifying the verb ("look under the rug"), so the
-        // preposition is the adverb and the noun is whatever follows it.
-        remainder = DropLeadingDeterminers(remainder);
-        if (remainder.Count > 1 && KnownPrepositions.Contains(remainder[0]))
-        {
-            preposition = remainder[0];
-            remainder = DropLeadingDeterminers(remainder.Skip(1).ToList());
-        }
-
-        // A preposition LATER in the phrase begins a second argument ("set dial to 42"). The noun ends
-        // there; the tail is still reachable through OriginalInput, which is what the handlers for
-        // those commands read.
-        var tailPreposition = remainder.FindIndex(KnownPrepositions.Contains);
-        if (tailPreposition > 0)
-        {
-            preposition ??= remainder[tailPreposition];
-            remainder = remainder.Take(tailPreposition).ToList();
-        }
-
-        return remainder.Count == 0 ? null : (string.Join(' ', remainder), preposition);
-    }
-
-    private static List<string> DropLeadingDeterminers(List<string> words)
-    {
-        return words.SkipWhile(Determiners.Contains).ToList();
     }
 
     /// <summary>
@@ -548,7 +306,7 @@ public static class ParsingHelper
             return false;
 
         return originalInput
-            .Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries)
+            .Split(PlayerWordRecovery.WordSeparators, StringSplitOptions.RemoveEmptyEntries)
             .Skip(1)
             .Any(word => toolPrepositions.Contains(word, StringComparer.OrdinalIgnoreCase));
     }

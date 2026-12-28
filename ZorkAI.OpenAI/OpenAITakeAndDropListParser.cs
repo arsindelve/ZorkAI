@@ -21,12 +21,12 @@ public class OpenAITakeAndDropListParser : OpenAIClientBase, IAITakeAndAndDropPa
 
     public async Task<string[]> GetListOfItemsToTake(string input, string locationDescription)
     {
-        return await Go(locationDescription, input, ParsingHelper.TakeUserPrompt);
+        return await Go(locationDescription, input, ParserPrompts.TakeUserPrompt);
     }
 
     public async Task<string[]> GetListOfItemsToDrop(string input, string inventoryDescription)
     {
-        return await Go(inventoryDescription, input, ParsingHelper.DropUserPrompt);
+        return await Go(inventoryDescription, input, ParserPrompts.DropUserPrompt);
     }
 
     private async Task<string[]> Go(string formatStringOne, string formatStringTwo, string promptName)
