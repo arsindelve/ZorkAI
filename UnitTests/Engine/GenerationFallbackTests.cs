@@ -38,12 +38,14 @@ public class GenerationFallbackTests
         var secrets = Mock.Of<ISecretsManager>();
 
         var engine = new GameEngine<ZorkI, ZorkIContext>(
-            itemProcessorFactory,
             parser,
             client.Object,
+            takeAndDropParser.Object,
+            Mock.Of<IParseConversation>(),
             secrets,
-            turnLogger ?? Mock.Of<CloudWatch.ICloudWatchLogger<CloudWatch.Model.TurnLog>>(),
-            Mock.Of<IParseConversation>()
+            turnLogger: turnLogger ?? Mock.Of<CloudWatch.ICloudWatchLogger<CloudWatch.Model.TurnLog>>(),
+            itemProcessorFactory: itemProcessorFactory,
+            startingWorld: StartingWorld.Bare
         );
 
         // Ensure consistent starting location
@@ -109,7 +111,7 @@ public class GenerationFallbackTests
         client.Object.LastFiveInputOutputs.Should().NotBeNull();
         client.Object.LastFiveInputOutputs.Should().NotBeEmpty();
         var last = client.Object.LastFiveInputOutputs.Last();
-        // In DI constructor path, OnGenerate hook is not wired; flag may be false. Assert presence only.
+        // This mock does not raise OnGenerate from GenerateNarration, so the flag may be false. Assert presence only.
         last.Item2.Should().NotBeNullOrEmpty();
     }
 

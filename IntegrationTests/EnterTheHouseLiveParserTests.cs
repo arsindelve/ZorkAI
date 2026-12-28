@@ -43,10 +43,11 @@ public class EnterTheHouseLiveParserTests
         narrator.Setup(n => n.IsDisabled).Returns(true);
 
         var engine = new GameEngine<ZorkI, ZorkIContext>(
-            new ItemProcessorFactory(Mock.Of<IAITakeAndAndDropParser>()),
             new IntentParser(new OpenAIParser(null), new ZorkOneGlobalCommandFactory()),
-            narrator.Object, Mock.Of<ISecretsManager>(), Mock.Of<ICloudWatchLogger<TurnLog>>(),
-            conversation.Object);
+            narrator.Object, Mock.Of<IAITakeAndAndDropParser>(), conversation.Object, Mock.Of<ISecretsManager>(),
+            turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
+            itemProcessorFactory: new ItemProcessorFactory(Mock.Of<IAITakeAndAndDropParser>()),
+            startingWorld: StartingWorld.Bare);
 
         engine.Context.CurrentLocation = Repository.GetLocation<BehindHouse>();
         Repository.GetItem<KitchenWindow>().IsOpen = windowOpen;

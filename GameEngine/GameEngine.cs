@@ -7,15 +7,14 @@ using GameEngine.Item.ItemProcessor;
 using GameEngine.Pronouns;
 using GameEngine.StaticCommand.Implementation;
 using GameEngine.Turn;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Model.AIGeneration;
+using Model.AIParsing;
 using Model.AIGeneration.Requests;
 using Model.Interface;
 using Model.Movement;
 using Utilities;
 using ZorkAI.Jev;
-using ZorkAI.OpenAI;
 
 namespace GameEngine;
 
@@ -45,7 +44,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
     private readonly ScopedPronounResolver? _scopedPronouns;
 
     private readonly Guid _turnCorrelationId = Guid.NewGuid();
-    private readonly OpenAITakeAndDropListParser _openAITakeAndDropListParser;
+    private readonly IAITakeAndAndDropParser _takeAndDropListParser;
     private readonly TakeDropSelector? _takeDropSelector;
 
     /// <summary>Reads replies to "which one?" with Jev; null leaves it to matching words.</summary>
@@ -103,96 +102,79 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
 
     void ITurnHost.RestartAfterDeath(int deathCount) => RestartAfterDeath(deathCount);
     
-    /// <param name="logger">Where the engine logs.</param>
-    /// <param name="secretsManager">Reads the game's prompts and keys.</param>
+    /// <summary>
+    ///     The one way to make an engine. Everything it talks to comes in from outside; the engine builds no
+    ///     AI client of its own. The web backends and the console get theirs from
+    ///     <see cref="GameEngineBuilder" />.
+    /// </summary>
+    /// <param name="parser">Turns a command into an intent.</param>
+    /// <param name="generationClient">The narrator.</param>
+    /// <param name="takeAndDropListParser">The GPT take/drop list parser, used when Jev has no answer.</param>
     /// <param name="parseConversation">Finds who the player is talking to.</param>
+    /// <param name="secretsManager">Reads the game's prompts and keys.</param>
     /// <param name="jevClient">
     ///     Jev, for pronoun resolution and for choosing what take/drop commands mean; null leaves both to GPT.
     /// </param>
-    [ActivatorUtilitiesConstructor]
+    /// <param name="logger">Where the engine logs.</param>
+    /// <param name="turnLogger">The turn log, when it is known up front; otherwise <see cref="InitializeEngine" /> makes one.</param>
+    /// <param name="itemProcessorFactory">Which verbs an item answers to; the standard set when null.</param>
+    /// <param name="startingWorld">A new game, or the bare world tests build on.</param>
     public GameEngine(
-        ILogger<GameEngine<TInfocomGame, TContext>> logger,
-        ISecretsManager secretsManager,
+        IIntentParser parser,
+        IGenerationClient generationClient,
+        IAITakeAndAndDropParser takeAndDropListParser,
         IParseConversation parseConversation,
-        IJevClient? jevClient = null)
+        ISecretsManager secretsManager,
+        IJevClient? jevClient = null,
+        ILogger<GameEngine<TInfocomGame, TContext>>? logger = null,
+        ICloudWatchLogger<TurnLog>? turnLogger = null,
+        IItemProcessorFactory? itemProcessorFactory = null,
+        StartingWorld startingWorld = StartingWorld.NewGame)
     {
         _logger = logger;
         _secretsManager = secretsManager;
+        _parser = parser;
+        GenerationClient = generationClient;
+        _takeAndDropListParser = takeAndDropListParser;
         _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
         _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
         _whichOneReply = jevClient is null ? null : new WhichOneReply(jevClient);
-        parseConversation.Logger = logger;
-        _gameInstance = new TInfocomGame();
-        Context = new TContext
+        _itemProcessorFactory = itemProcessorFactory
+                                ?? new ItemProcessorFactory(takeAndDropListParser, _takeDropSelector);
+
+        if (startingWorld == StartingWorld.Bare)
         {
-            Engine = this,
-            Game = _gameInstance,
-            Verbosity = Verbosity.Brief
-        };
+            Repository.Reset();
+            Context = new TContext { Engine = this };
+            _gameInstance = (TInfocomGame)Context.Game;
+            _gameInstance.Init(Context);
+            IntroText = string.Empty;
+        }
+        else
+        {
+            _gameInstance = new TInfocomGame();
+            Context = new TContext
+            {
+                Engine = this,
+                Game = _gameInstance,
+                Verbosity = Verbosity.Brief
+            };
 
-        Context.CurrentLocation.Init();
-        Context.Init();
-        _gameInstance.Init(Context);
+            Context.CurrentLocation.Init();
+            Context.Init();
+            _gameInstance.Init(Context);
 
-        Runtime = Runtime.Web;
-        IntroText = $"""
-                     {_gameInstance.StartText}
-                     {Context.CurrentLocation.GetDescription(Context)}
-                     """;
+            IntroText = $"""
+                         {_gameInstance.StartText}
+                         {Context.CurrentLocation.GetDescription(Context)}
+                         """;
+        }
 
-        GenerationClient = new ChatGPTClient(_logger);
-
-        _openAITakeAndDropListParser = new OpenAITakeAndDropListParser(logger);
-        _itemProcessorFactory = new ItemProcessorFactory(_openAITakeAndDropListParser, _takeDropSelector);
-        _parser = new IntentParser(_gameInstance.GetGlobalCommandFactory(), _logger);
         _conversationHandler = new ConversationHandler(_logger, parseConversation, GenerationClient,
             _gameInstance.TalkableCharacterTypes);
         _pendingQuestion = new PendingQuestion(this, _whichOneReply);
-        _turnRecorder = new TurnRecorder(this);
-        GenerationClient.OnGenerate += _turnRecorder.NoteGeneratedResponse;
-        _turnEnding = new TurnEnding(this, _pendingQuestion, _turnRecorder);
-        _errorHandler = new EngineErrorHandler(this, _pendingQuestion, _turnRecorder, _turnCorrelationId);
-        _turnSteps = BuildTurnSteps();
-    }
-
-    /// <summary>
-    ///     Constructor for unit test dependency injection.
-    /// </summary>
-    /// <param name="itemProcessorFactory"></param>
-    /// <param name="parser"></param>
-    /// <param name="generationClient"></param>
-    /// <param name="secretsManager"></param>
-    /// <param name="turnLogger"></param>
-    /// <param name="parseConversation"></param>
-    /// <param name="jevClient">Jev, for pronouns and for what a take or drop means; null leaves both to GPT.</param>
-    public GameEngine(
-        IItemProcessorFactory itemProcessorFactory,
-        IIntentParser parser,
-        IGenerationClient generationClient,
-        ISecretsManager secretsManager,
-        ICloudWatchLogger<TurnLog> turnLogger,
-        IParseConversation parseConversation,
-        IJevClient? jevClient = null)
-    {
-        Repository.Reset();
-        _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
-        _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
-        _whichOneReply = jevClient is null ? null : new WhichOneReply(jevClient);
-
-        Context = new TContext { Engine = this };
-        IntroText = string.Empty;
-        _parser = parser;
-        GenerationClient = generationClient;
-        _secretsManager = secretsManager;
-        var parseConversation1 = parseConversation;
-        _gameInstance = (TInfocomGame)Context.Game;
-        _gameInstance.Init(Context);
-        _itemProcessorFactory = itemProcessorFactory;
-        _openAITakeAndDropListParser = null!;
-        _conversationHandler = new ConversationHandler(null, parseConversation1, GenerationClient,
-            _gameInstance.TalkableCharacterTypes);
-        _pendingQuestion = new PendingQuestion(this, _whichOneReply);
         _turnRecorder = new TurnRecorder(this) { TurnLogger = turnLogger };
+        GenerationClient.OnGenerate += _turnRecorder.NoteGeneratedResponse;
         _turnEnding = new TurnEnding(this, _pendingQuestion, _turnRecorder);
         _errorHandler = new EngineErrorHandler(this, _pendingQuestion, _turnRecorder, _turnCorrelationId);
         _turnSteps = BuildTurnSteps();
@@ -388,7 +370,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
             new GlobalCommandStep(this, globalCommands),
             new ConversationStep(this, _conversationHandler),
             new UnclearPronounStep(this, new ItProcessor(), _pendingQuestion),
-            new ParseAndDispatchStep(this, _itemProcessorFactory, _openAITakeAndDropListParser, _takeDropSelector,
+            new ParseAndDispatchStep(this, _itemProcessorFactory, _takeAndDropListParser, _takeDropSelector,
                 globalCommands, _pendingQuestion)
         ];
     }

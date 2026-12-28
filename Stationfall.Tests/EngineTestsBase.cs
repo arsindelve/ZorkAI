@@ -75,11 +75,13 @@ public class EngineTestsBase
             () => (built?.Context.LastInput ?? "(none)", built?.Context.CurrentLocation.Name ?? "(none)"));
 
         var engine = new GameEngine<StationfallGame, StationfallContext>(
-            new ItemProcessorFactory(takeAndDropParser.Object), _parser, LeakRecorder,
-            Mock.Of<ISecretsManager>(), Mock.Of<ICloudWatchLogger<TurnLog>>(), ParseConversationMock.Object);
+            _parser, LeakRecorder, takeAndDropParser.Object, ParseConversationMock.Object,
+            Mock.Of<ISecretsManager>(), turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
+            itemProcessorFactory: new ItemProcessorFactory(takeAndDropParser.Object),
+            startingWorld: StartingWorld.Bare);
         engine.Context.Verbosity = Verbosity.Verbose;
 
-        // The test-facing GameEngine constructor skips the boot sequence the production one runs
+        // StartingWorld.Bare skips the boot sequence a new game runs
         // (GameEngine.cs:98-99), so seed the starting room and the player's starting inventory here.
         Repository.GetLocation<DeckTwelve>().Init();
         engine.Context.Init();

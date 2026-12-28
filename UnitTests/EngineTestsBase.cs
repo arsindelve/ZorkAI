@@ -42,9 +42,11 @@ public class EngineTestsBase : EngineTestsBaseCommon<ZorkIContext>
         // Create a mock ParseConversation that mimics the old pattern behavior
         var mockParseConversation = CreateMockParseConversation();
 
-        var engine = new GameEngine<ZorkI, ZorkIContext>(new ItemProcessorFactory(TakeAndDropParser.Object),
-            Parser, Client.Object, Mock.Of<ISecretsManager>(),
-            Mock.Of<ICloudWatchLogger<TurnLog>>(), mockParseConversation.Object, jev);
+        var engine = new GameEngine<ZorkI, ZorkIContext>(Parser, Client.Object, TakeAndDropParser.Object,
+            mockParseConversation.Object, Mock.Of<ISecretsManager>(), jev,
+            turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
+            itemProcessorFactory: new ItemProcessorFactory(TakeAndDropParser.Object),
+            startingWorld: StartingWorld.Bare);
         
         engine.Context.Verbosity = Verbosity.Verbose;
         Repository.GetLocation<WestOfHouse>().Init();

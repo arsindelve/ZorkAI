@@ -40,11 +40,12 @@ internal static class LiveGame
 
         // Strict: a call to the GPT list parser means Jev did not answer, and the case proved nothing.
         Repository.Reset();
+        var listParser = Mock.Of<IAITakeAndAndDropParser>(MockBehavior.Strict);
         return new GameEngine<TGame, TContext>(
-            new ItemProcessorFactory(Mock.Of<IAITakeAndAndDropParser>(MockBehavior.Strict)),
             new IntentParser(new OpenAIParser(null), new TGame().GetGlobalCommandFactory()),
-            narrator.Object, Mock.Of<ISecretsManager>(), Mock.Of<ICloudWatchLogger<TurnLog>>(),
-            conversation.Object, jev);
+            narrator.Object, listParser, conversation.Object,
+            Mock.Of<ISecretsManager>(), jev, turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
+            itemProcessorFactory: new ItemProcessorFactory(listParser), startingWorld: StartingWorld.Bare);
     }
 
     /// <summary>
