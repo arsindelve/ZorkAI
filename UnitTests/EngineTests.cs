@@ -628,4 +628,19 @@ public class EngineTests : EngineTestsBase
 
         restoredTarget.TurnSequence.Should().Be(5);
     }
+
+    [Test]
+    public async Task Again_RepeatsACommandTheRoomItselfAnswers()
+    {
+        // "swim" at the Shore is answered by the room from the raw text, before any parsing. "g" must
+        // hand the room the command it stands for, not the letter "g".
+        var target = GetTarget();
+        target.Context.CurrentLocation = Repository.GetLocation<Shore>();
+
+        var first = await target.GetResponse("swim");
+        var again = await target.GetResponse("g");
+
+        first.Should().Contain(RiverBankGlobalObjects.SwimmingMessage.Trim());
+        again.Should().Contain(RiverBankGlobalObjects.SwimmingMessage.Trim());
+    }
 }

@@ -591,6 +591,10 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         if (returnResponseFromAgainProcessor)
             return PostProcessing(_currentInput);
 
+        // "g" now stands for the command it repeats. The room's raw-text hook below reads playerInput,
+        // and it used to get the letter "g": "swim" at the Shore could not be repeated.
+        playerInput = _currentInput;
+
         // Resolve pronouns from recent player input and game response (BEFORE ItProcessor), UNLESS a
         // just-completed move left the deterministic engine holding a still-carried antecedent for
         // this pronoun. After a move, LastInput is the movement command ("north") and LastResponse is
