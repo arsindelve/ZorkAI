@@ -25,7 +25,7 @@ internal sealed class ParseAndDispatchStep(
         var parsedResult = await host.Parser.DetermineComplexIntentType(
             turn.Command,
             host.Context.CurrentLocation.GetDescription(host.Context),
-            host.Context.TurnLogSessionId
+            host.Memory.TurnLogSessionId
         );
 
         // The command now has nouns where its pronouns were, and a noun can fit two objects. Pass on which ones Jev

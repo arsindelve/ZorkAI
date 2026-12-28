@@ -34,7 +34,7 @@ internal sealed class RoomRawInputStep(ITurnHost host) : ITurnStep
         // effect could land "early".
         if (turn.IsFreeCommand)
         {
-            turn.ContextPrepend = host.Context.ProcessBeginningOfTurn();
+            turn.ContextPrepend = host.Hooks.ProcessBeginningOfTurn();
 
             if (PlayerDeath.BeforeTheCommand(host) is { } death)
                 return death;

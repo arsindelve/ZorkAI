@@ -34,9 +34,9 @@ internal sealed class BeginTurnStep(ITurnHost host, AgainProcessor againProcesso
         // every turn regardless of IsFreeCommand: actor processing always runs, even for free
         // commands, so a flag it consumes must always get its one-shot reset too - otherwise it leaks
         // across consecutive free commands and suppresses an actor for longer than intended.
-        host.Context.ResetPerTurnActorFlags();
+        host.Hooks.ResetPerTurnActorFlags();
 
-        turn.ContextPrepend = turn.IsFreeCommand ? null : host.Context.ProcessBeginningOfTurn();
+        turn.ContextPrepend = turn.IsFreeCommand ? null : host.Hooks.ProcessBeginningOfTurn();
 
         // The player died during beginning-of-turn processing (e.g., hunger death).
         if (PlayerDeath.BeforeTheCommand(host) is { } death)
@@ -50,9 +50,9 @@ internal sealed class BeginTurnStep(ITurnHost host, AgainProcessor againProcesso
         // again. Short-circuit here, mirroring the death check above: report wherever the
         // player actually is instead of running their command, which is deferred to next turn. It still
         // counts as a turn, so the clock ticks and actors act, exactly as they would for any other.
-        if (host.Context.TurnConsumedByForcedEvent)
+        if (host.Hooks.TurnConsumedByForcedEvent)
         {
-            host.Context.TurnConsumedByForcedEvent = false;
+            host.Hooks.TurnConsumedByForcedEvent = false;
             return TurnResult.Turn(host.Context.CurrentLocation.GetDescription(host.Context));
         }
 

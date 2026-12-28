@@ -10,6 +10,12 @@ internal interface ITurnHost
     /// <summary>The current context. Read it each time; do not keep it.</summary>
     IContext Context { get; }
 
+    /// <summary>The context, seen only as what the engine remembers between turns.</summary>
+    ITurnMemory Memory => Context;
+
+    /// <summary>The context, seen only as the game's say in how a turn runs.</summary>
+    ITurnHooks Hooks => Context;
+
     IGenerationClient GenerationClient { get; }
 
     IIntentParser Parser { get; }

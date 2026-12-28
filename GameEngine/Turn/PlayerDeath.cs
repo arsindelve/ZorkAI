@@ -8,7 +8,7 @@ internal static class PlayerDeath
     /// </summary>
     public static TurnResult? BeforeTheCommand(ITurnHost host)
     {
-        if (host.Context.PendingDeath is not { } death)
+        if (host.Hooks.PendingDeath is not { } death)
             return null;
 
         var deathMessage = death.InteractionMessage;

@@ -31,7 +31,7 @@ internal sealed class PendingQuestion(ITurnHost host, WhichOneReply? whichOneRep
     public void AskWhichOne(DisambiguationInteractionResult disambiguation)
     {
         _waiting = new DisambiguationProcessor(disambiguation, whichOneReply);
-        host.Context.PendingDisambiguation = new PendingDisambiguation
+        host.Memory.PendingDisambiguation = new PendingDisambiguation
         {
             Question = disambiguation.InteractionMessage,
             PossibleResponses = disambiguation.PossibleResponses,
@@ -46,7 +46,7 @@ internal sealed class PendingQuestion(ITurnHost host, WhichOneReply? whichOneRep
     public void AskWhatItIs(ItProcessor itProcessor, string? commandAwaitingANoun)
     {
         _waiting = itProcessor;
-        host.Context.PendingClarificationCommand = commandAwaitingANoun;
+        host.Memory.PendingClarificationCommand = commandAwaitingANoun;
     }
 
     /// <summary>
@@ -57,8 +57,8 @@ internal sealed class PendingQuestion(ITurnHost host, WhichOneReply? whichOneRep
     public void Clear()
     {
         _waiting = null;
-        host.Context.PendingDisambiguation = null;
-        host.Context.PendingClarificationCommand = null;
+        host.Memory.PendingDisambiguation = null;
+        host.Memory.PendingClarificationCommand = null;
     }
 
     /// <summary>
@@ -68,7 +68,7 @@ internal sealed class PendingQuestion(ITurnHost host, WhichOneReply? whichOneRep
     /// </summary>
     public void Rehydrate()
     {
-        if (host.Context.PendingDisambiguation is { } pending)
+        if (host.Memory.PendingDisambiguation is { } pending)
         {
             _waiting = new DisambiguationProcessor(
                 new DisambiguationInteractionResult(
@@ -76,8 +76,8 @@ internal sealed class PendingQuestion(ITurnHost host, WhichOneReply? whichOneRep
             return;
         }
 
-        if (!string.IsNullOrEmpty(host.Context.PendingClarificationCommand))
-            _waiting = new ItProcessor(host.Context.PendingClarificationCommand);
+        if (!string.IsNullOrEmpty(host.Memory.PendingClarificationCommand))
+            _waiting = new ItProcessor(host.Memory.PendingClarificationCommand);
     }
 
     /// <summary>Gives the input to the waiting question. Call only when <see cref="IsWaiting" />.</summary>

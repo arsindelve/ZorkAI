@@ -20,7 +20,7 @@ internal sealed class TurnEnding(ITurnHost host, PendingQuestion pendingQuestion
         // The player died during the turn (e.g., from location hazards, items, etc.). Include any context
         // and turn result before the death message (e.g., "The door opens."). The death message is already
         // in turnResult since it was returned from the interaction.
-        if (host.Context.PendingDeath is not null)
+        if (host.Hooks.PendingDeath is not null)
             return DeathAfter(turn, FormatResult(contextPrepend, turnResult, null, null));
 
         // Skip actor processing when disambiguation question is being asked
@@ -32,20 +32,20 @@ internal sealed class TurnEnding(ITurnHost host, PendingQuestion pendingQuestion
 
         // The player died during actor processing (e.g., Bio Lock mutations). The death message is already
         // included in the actors' output (from BioLockStateMachineManager etc.).
-        if (host.Context.PendingDeath is not null)
+        if (host.Hooks.PendingDeath is not null)
             return DeathAfter(turn, FormatResult(contextPrepend, turnResult, actors, null));
 
         // Free commands (issue #354) skip end-of-turn survival-clock processing (e.g. Planetfall's
         // Chronometer tick) - actors above still ran, so the world keeps moving, but the player's own
         // status check doesn't itself consume survival-clock time.
-        var contextAppend = isFreeCommand ? null : host.Context.ProcessEndOfTurn();
+        var contextAppend = isFreeCommand ? null : host.Hooks.ProcessEndOfTurn();
         return recorder.Record(turn, FormatResult(contextPrepend, turnResult, actors, contextAppend));
     }
 
     /// <summary>Everything said before the death, then the game restarts and the new room is described.</summary>
     private string DeathAfter(TurnState turn, string preDeathOutput)
     {
-        host.RestartAfterDeath(host.Context.PendingDeath!.DeathCount);
+        host.RestartAfterDeath(host.Hooks.PendingDeath!.DeathCount);
         return recorder.Record(turn,
             preDeathOutput + "\n" + host.Context.CurrentLocation.GetDescription(host.Context));
     }
@@ -60,7 +60,7 @@ internal sealed class TurnEnding(ITurnHost host, PendingQuestion pendingQuestion
             actorResults += $"{task} ";
 
             // Stop processing actors if death occurred - subsequent actors should not run
-            if (host.Context.PendingDeath is not null)
+            if (host.Hooks.PendingDeath is not null)
             {
                 host.Logger?.LogDebug("Death occurred during actor processing, stopping remaining actors");
                 break;

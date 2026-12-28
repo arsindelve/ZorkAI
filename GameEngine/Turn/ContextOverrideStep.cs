@@ -9,7 +9,7 @@ internal sealed class ContextOverrideStep(ITurnHost host) : ITurnStep
 {
     public Task<TurnResult?> Run(TurnState turn)
     {
-        var contextOverride = host.Context.InterceptPlayerCommand(turn.Command);
+        var contextOverride = host.Hooks.InterceptPlayerCommand(turn.Command);
         return Task.FromResult(contextOverride is null ? null : TurnResult.NotATurn(contextOverride));
     }
 }
