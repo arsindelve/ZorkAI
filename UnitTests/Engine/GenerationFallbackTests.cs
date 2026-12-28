@@ -111,7 +111,7 @@ public class GenerationFallbackTests
         client.Object.LastFiveInputOutputs.Should().NotBeNull();
         client.Object.LastFiveInputOutputs.Should().NotBeEmpty();
         var last = client.Object.LastFiveInputOutputs.Last();
-        // This mock does not raise OnGenerate from GenerateNarration, so the flag may be false. Assert presence only.
+        // Assert presence only; this test does not pin the generated flag.
         last.Item2.Should().NotBeNullOrEmpty();
     }
 
