@@ -54,6 +54,7 @@
 
     <ItemGroup>
       <EmbeddedResource Include="IntentMappings\*.json" />
+      <EmbeddedResource Include="Engine\Fixtures\*.json" />
     </ItemGroup>
 
 </Project>
