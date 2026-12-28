@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using Model;
 using Model.AIParsing;
 using OpenAI.Chat;
 
@@ -24,8 +25,7 @@ public class PronounResolver : OpenAIClientBase, IPronounResolver
     protected override string ModelName => AiModels.PronounResolver;
 
     // Pronouns we want to resolve
-    private static readonly string[] Pronouns =
-        ["it", "them", "that", "this", "those", "these", "him", "her"];
+    private static readonly IReadOnlySet<string> Pronouns = PronounWords.All;
 
     // Base class handles API key setup with graceful degradation
 

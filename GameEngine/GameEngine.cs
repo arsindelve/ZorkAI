@@ -825,7 +825,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         // Only "it" is resolved deterministically from LastNoun; for any other
         // pronoun (him, her, that, ...) the AI resolver is the only thing that can help, so let it run.
-        if (Regex.IsMatch(input, @"\bit\b", RegexOptions.IgnoreCase))
+        if (PronounWords.SaysIt(input))
             return !string.IsNullOrEmpty(context.LastNoun) &&
                    context.HasMatchingNoun(context.LastNoun).HasItem;
 
@@ -867,7 +867,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     /// </summary>
     private static bool ResolverConflatedSingularItWithASet(string original, string resolved)
     {
-        if (!Regex.IsMatch(original, @"\bit\b", RegexOptions.IgnoreCase))
+        if (!PronounWords.SaysIt(original))
             return false;
 
         // A correct singular rewrite swaps "it" for exactly one noun phrase. A rewrite that introduces
@@ -1051,7 +1051,8 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // parser-shape defects so expensive to find. Record the shape on the turn log instead (#578).
         _parsedIntent = IntentShapeDescriber.Describe(parsedResult);
 
-        // TODO: why does this return an interaction result and a result message? This feels vestigial.
+        // Each arm gives the text to show and, when there is one, the result object behind it. The object
+        // is how a "which one do you mean?" question reaches ArmDisambiguation below.
         var complexIntentResult = parsedResult switch
         {
             GlobalCommandIntent intent => (null, await ProcessGlobalCommandIntent(intent)),
@@ -1138,7 +1139,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     private async Task<string> ProcessNullIntent()
     {
         _terminalPath = TurnTerminalPath.NullIntent;
-        return await GetGeneratedNoOpResponse(_currentInput!, GenerationClient, Context);
+        return await NarratorDeflections.NothingHappened(_currentInput!, GenerationClient, Context);
     }
 
     /// <summary>
@@ -1148,7 +1149,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     private async Task<string> ProcessUnmatchedIntent()
     {
         _terminalPath = TurnTerminalPath.UnmatchedIntentType;
-        return await GetGeneratedNoOpResponse(_currentInput!, GenerationClient, Context);
+        return await NarratorDeflections.NothingHappened(_currentInput!, GenerationClient, Context);
     }
 
     private async Task<string> ProcessActorsAndContextEndOfTurn(string? contextPrepend, string? turnResult,
@@ -1353,24 +1354,6 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         if (!string.IsNullOrEmpty(Context.PendingClarificationCommand))
             _processorInProgress = new ItProcessor(Context.PendingClarificationCommand);
     }
-
-    private static async Task<string> GetGeneratedNoOpResponse(
-        string input,
-        IGenerationClient generationClient,
-        IContext context
-        )
-    {
-        // The previous reply goes in beside the input (issue #609): a bare "no" lands here, and it is
-        // usually an answer to a question that reply asked.
-        var request = new CommandHasNoEffectOperationRequest(
-            context.CurrentLocation.GetDescriptionForGeneration(context),
-            input,
-            context.LastResponse
-        );
-        var result = await generationClient.GenerateNarration(request, context.SystemPromptAddendum);
-        return result + Environment.NewLine;
-    }
-
 
     private static async Task<string> GetGeneratedMultipleCommandsResponse(
         string input,

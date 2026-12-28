@@ -16,8 +16,7 @@ public sealed record FoundPronoun(int Index, string Word, int Start, int End);
 /// </summary>
 public static partial class PronounSlots
 {
-    public static readonly IReadOnlySet<string> Pronouns =
-        new HashSet<string> { "it", "them", "him", "her", "this", "that", "these", "those" };
+    public static readonly IReadOnlySet<string> Pronouns = PronounWords.All;
 
     public static readonly IReadOnlySet<string> Personal = new HashSet<string> { "him", "her" };
     public static readonly IReadOnlySet<string> Demonstratives = new HashSet<string> { "this", "that", "these", "those" };

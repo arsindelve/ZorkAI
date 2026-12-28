@@ -92,7 +92,7 @@ internal class SimpleInteractionEngine(IItemProcessorFactory itemProcessorFactor
         // There is no matching noun at all, anywhere in the game. The user might have
         // talked about a unicorn, a bottle of tequila or some other meaningless item.
         TerminalPath = TurnTerminalPath.NounNotInTheStory;
-        return (null, await GetGeneratedNoOpResponse(simpleInteraction.OriginalInput ?? "", generationClient, context));
+        return (null, await NarratorDeflections.NothingHappened(simpleInteraction.OriginalInput ?? "", generationClient, context));
     }
 
     private static DisambiguationInteractionResult? CheckDisambiguation(SimpleIntent intent, IContext context)
@@ -143,15 +143,6 @@ internal class SimpleInteractionEngine(IItemProcessorFactory itemProcessorFactor
         IGenerationClient generationClient, IContext context)
     {
         var request = new NounNotPresentOperationRequest(context.CurrentLocation.GetDescriptionForGeneration(context), noun);
-        var result = await generationClient.GenerateNarration(request, context.SystemPromptAddendum) + Environment.NewLine;
-        return result;
-    }
-
-    private static async Task<string> GetGeneratedNoOpResponse(string input, IGenerationClient generationClient,
-        IContext context)
-    {
-        var request = new CommandHasNoEffectOperationRequest(
-            context.CurrentLocation.GetDescriptionForGeneration(context), input, context.LastResponse);
         var result = await generationClient.GenerateNarration(request, context.SystemPromptAddendum) + Environment.NewLine;
         return result;
     }

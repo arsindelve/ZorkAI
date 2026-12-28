@@ -81,7 +81,7 @@ public class MultiNounEngine : IIntentEngine
             !Repository.ItemExistsInTheStory(interaction.NounTwo))
         {
             TerminalPath = TurnTerminalPath.MultiNounNeitherNounInTheStory;
-            return (null, await GetGeneratedNoOpResponse(interaction.OriginalInput, generationClient, context));
+            return (null, await NarratorDeflections.NothingHappened(interaction.OriginalInput, generationClient, context));
         }
 
         var (nounOneExistsHere, itemOne) = IsItemHere(context, interaction.NounOne);
@@ -230,15 +230,6 @@ public class MultiNounEngine : IIntentEngine
                     : string.Empty
             };
 
-        var result = await generationClient.GenerateNarration(request, context.SystemPromptAddendum) + Environment.NewLine;
-        return result;
-    }
-
-    private static async Task<string> GetGeneratedNoOpResponse(string input, IGenerationClient generationClient,
-        IContext context)
-    {
-        var request = new CommandHasNoEffectOperationRequest(
-            context.CurrentLocation.GetDescriptionForGeneration(context), input, context.LastResponse);
         var result = await generationClient.GenerateNarration(request, context.SystemPromptAddendum) + Environment.NewLine;
         return result;
     }

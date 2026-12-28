@@ -25,9 +25,6 @@ public class ItemProcessorFactory(IAITakeAndAndDropParser aiTakeAndAndDropParser
         else
             result.Add(new CannotBeTakenProcessor());
 
-        if (item is ICanBeTakenAndDropped)
-            result.Add(new TakeOrDropInteractionProcessor(aiTakeAndAndDropParser, takeDropSelector));
-
         if (item is ICanBeRead)
             result.Add(new ReadInteractionProcessor());
 
