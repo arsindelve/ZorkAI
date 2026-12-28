@@ -252,7 +252,7 @@ public class GenerationFallbackTests
     [Test]
     public async Task UnhandledException_AfterStatefulProcessorAssigned_ClearsIt_SoNextTurnIsNotSoftLocked()
     {
-        // A stateful global command that assigns _processorInProgress (Completed == false).
+        // A stateful global command that leaves a question pending (Completed == false).
         var statefulCommand = new Mock<IStatefulProcessor>();
         statefulCommand
             .Setup(c => c.Process(It.IsAny<string?>(), It.IsAny<IContext>(),
@@ -291,7 +291,7 @@ public class GenerationFallbackTests
         turn1.Should().NotBeNullOrEmpty();
 
         // Turn 2: a normal command. If the orphaned processor were still in progress,
-        // RunProcessorInProgress would feed this input into it (a 2nd Process call).
+        // PendingQuestionStep would feed this input into it (a 2nd Process call).
         var act2 = async () => await engine.GetResponse("look");
         await act2.Should().NotThrowAsync();
 

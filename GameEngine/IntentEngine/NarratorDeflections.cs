@@ -18,4 +18,20 @@ internal static class NarratorDeflections
             context.CurrentLocation.GetDescriptionForGeneration(context), input, context.LastResponse);
         return await generationClient.GenerateNarration(request, context.SystemPromptAddendum) + Environment.NewLine;
     }
+
+    /// <summary>
+    ///     Issue #256: the player ran several commands together on one line with no periods. They are not run;
+    ///     the narrator asks for periods between them.
+    /// </summary>
+    public static async Task<string> SeparateYourCommands(string input, IGenerationClient generationClient,
+        IContext context)
+    {
+        var request = new MultipleCommandsRequest(context.CurrentLocation.GetDescriptionForGeneration(context),
+            input);
+        return await generationClient.GenerateNarration(request, context.SystemPromptAddendum) + Environment.NewLine;
+    }
+
+    /// <summary>The player sent nothing at all.</summary>
+    public static Task<string> NothingTyped(IGenerationClient generationClient) =>
+        generationClient.GenerateNarration(new EmptyRequest(), string.Empty);
 }

@@ -337,7 +337,7 @@ public class DisambiguationTests : EngineTestsBase
     [Test]
     public async Task It_Clarification_AnswerResolves_AcrossSaveRestore()
     {
-        // The "it"/"them" clarification path is the same _processorInProgress mechanism the issue calls
+        // The "it"/"them" clarification path is the same pending-question mechanism the issue calls
         // out. "take it" with no antecedent asks "What item are you referring to?"; the noun answer must
         // survive the request boundary too.
         var engine = GetTarget();
