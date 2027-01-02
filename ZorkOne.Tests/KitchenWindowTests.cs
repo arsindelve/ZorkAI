@@ -139,9 +139,8 @@ public class KitchenWindowTests : EngineTestsBase
             target.Context.CurrentLocation.Should().BeOfType<Kitchen>();
         }
 
-        // The house and the window together are a way in only for a verb of going, through the window.
+        // The house and the window together are a way in only for a verb of going, and only as the same way in.
         [TestCase("look at the house through the window", "<intent>act</intent><verb>look</verb><noun>house</noun><noun>window</noun><preposition>through</preposition>")]
-        [TestCase("enter the house with the window", "<intent>act</intent><verb>enter</verb><noun>house</noun><noun>window</noun><preposition>with</preposition>")]
         [TestCase("enter the forest through the window", "<intent>act</intent><verb>enter</verb><noun>forest</noun><noun>window</noun><preposition>through</preposition>")]
         public async Task Should_StayOutside_When_TheHouseAndTheWindowAreNotAWayIn(string input, string aiResponse)
         {

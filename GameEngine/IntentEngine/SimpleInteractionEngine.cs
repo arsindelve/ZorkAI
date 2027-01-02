@@ -60,6 +60,11 @@ internal class SimpleInteractionEngine(IItemProcessorFactory itemProcessorFactor
         if (contextInteraction.InteractionHappened)
             return (contextInteraction, contextInteraction.InteractionMessage + Environment.NewLine);
 
+        // Nothing here answered. "step through the trap door" and "enter the bulkhead" are walks the parser gave as
+        // actions: when the words say to go and name one way out of the room, go that way.
+        if (WayThrough.GoingThere(simpleInteraction, context) is { } goingThere)
+            return await new DestinationNavigationEngine().Process(goingThere, context, generationClient);
+
         // The noun was present in the given LOCATION, but the verb applied to
         // it has no meaning in the story. I.E: push the sword...that will accomplish nothing. 
         if (locationInteraction is NoVerbMatchInteractionResult noVerb)

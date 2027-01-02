@@ -24,6 +24,15 @@ internal class Bed : ItemBase, ISubLocation
         if (!(context is PlanetfallContext planetfallContext))
             return "You can't get in the bed right now. ";
 
+        // Being in bed is being in the bed's own place. The dorm used to move the player there itself, for the
+        // phrases it knew, so any other way of asking said "You are now in bed." and left the player standing.
+        if (context.CurrentLocation is not BedLocation)
+        {
+            var inBed = Repository.GetLocation<BedLocation>();
+            inBed.ParentLocation = context.CurrentLocation;
+            context.CurrentLocation = inBed;
+        }
+
         PlayerInBed = true;
 
         // If player is tired, queue the fall asleep interrupt

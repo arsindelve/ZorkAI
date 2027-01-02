@@ -11,22 +11,6 @@ namespace ZorkOne.Item;
 
 public class KitchenWindow : ItemBase, IOpenAndClose, ICanBeExamined
 {
-    // Verbs that name passing through the window by themselves: the original's BOARD and THROUGH
-    // ("enter window" parses as THROUGH, and "exit window" has always walked through the door it names,
-    // issue #262).
-    private static readonly string[] PassThroughVerbs = ["enter", "board", "through", "exit"];
-
-    // The original's WALK and its synonyms (zork1/gsyntax.zil:542). WALK OBJECT, WALK IN and WALK WITH
-    // pass through (V-WALK / V-THROUGH), but WALK TO is V-WALK-TO and WALK AROUND is V-WALK-AROUND
-    // (gsyntax.zil:532-539): approaching or circling the window must not climb through it. So these pass
-    // through with no preposition or a passing-through one, and never with any other.
-    private static readonly string[] WalkVerbs = ["walk", "go", "run", "proceed", "step"];
-
-    // Verbs that only mean "pass through" when the player also said through/into/out of the window -
-    // "climb through the window" is a way in, "climb the window" is not.
-    private static readonly string[] PassThroughWithPrepositionVerbs =
-        ["climb", "crawl", "squeeze", "jump", "leap", "slip", "dive", "get", "move", "head", "travel", "hop"];
-
     // Through the window works from either side (THROUGH and its synonyms, gsyntax.zil:20); in/into only
     // from outside and out/out of only from the Kitchen, so "climb out of the window" at Behind House is
     // never a way into the house.
@@ -96,17 +80,6 @@ public class KitchenWindow : ItemBase, IOpenAndClose, ICanBeExamined
                     ? "You can see a clear area leading towards a forest. "
                     : "You can see what appears to be a kitchen. ");
 
-            var goesThrough =
-                (action.MatchVerb(PassThroughVerbs) || action.MatchVerb(WalkVerbs)
-                    ? preposition is null || IsPassingThrough(preposition, inTheKitchen)
-                    : action.MatchVerb(PassThroughWithPrepositionVerbs) && IsPassingThrough(preposition, inTheKitchen));
-
-            if (goesThrough && context.CurrentLocation.DirectionGatedBy(this, context) is { } direction)
-            {
-                var (resultObject, resultMessage) = await new MoveEngine().Process(
-                    new MoveIntent { Direction = direction }, context, client);
-                return resultObject ?? new PositiveInteractionResult(resultMessage);
-            }
         }
 
         return await base.RespondToSimpleInteraction(action, context, client, itemProcessorFactory);

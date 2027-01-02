@@ -29,12 +29,10 @@ public static class ParsingHelper
         if (intentTag != "disembark")
             return null;
 
+        // No noun is a command too: "get out" and "stand up" leave whatever the player is in.
         var nouns = ExtractElementsByTag(response, "noun");
-        if (!nouns.Any())
-            return null;
-
         return new ExitSubLocationIntent
-            { NounOne = nouns.First(), NounTwo = nouns.LastOrDefault(), Message = response };
+            { NounOne = nouns.FirstOrDefault() ?? string.Empty, NounTwo = nouns.LastOrDefault(), Message = response };
     }
 
     private static TakeIntent? DetermineTakeIntent(string? response, string input)
@@ -98,11 +96,9 @@ public static class ParsingHelper
         if (intentTag != "board")
             return null;
 
+        // No noun is a command too: "get in" boards the one thing here that can be boarded.
         var nouns = ExtractElementsByTag(response, "noun");
-        if (!nouns.Any())
-            return null;
-
-        return new EnterSubLocationIntent { Noun = nouns.First(), Message = response };
+        return new EnterSubLocationIntent { Noun = nouns.FirstOrDefault() ?? string.Empty, Message = response };
     }
 
     private static IntentBase? DetermineActionIntent(string? response, string originalInput, ILogger? logger)

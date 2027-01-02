@@ -794,7 +794,7 @@ public class ParsingHelperTests
     }
 
     [Test]
-    public void GetIntent_WithNoNouns_ReturnsNull_ForBoardIntent()
+    public void GetIntent_WithNoNouns_IsStillABoardIntent()
     {
         // Arrange
         var input = "board";
@@ -805,11 +805,12 @@ public class ParsingHelperTests
         var result = ParsingHelper.GetIntent(input, response, _loggerMock?.Object);
 
         // Assert
-        result.Should().BeOfType<NullIntent>();
+        // "get in" names nothing and is still a command: the engine boards the one thing here that can be.
+        result.Should().BeOfType<EnterSubLocationIntent>().Which.Noun.Should().BeEmpty();
     }
 
     [Test]
-    public void GetIntent_WithNoNouns_ReturnsNull_ForDisembarkIntent()
+    public void GetIntent_WithNoNouns_IsStillADisembarkIntent()
     {
         // Arrange
         var input = "exit";
@@ -820,7 +821,8 @@ public class ParsingHelperTests
         var result = ParsingHelper.GetIntent(input, response, _loggerMock?.Object);
 
         // Assert
-        result.Should().BeOfType<NullIntent>();
+        // "get out" names nothing and is still a command: the engine leaves whatever the player is in.
+        result.Should().BeOfType<ExitSubLocationIntent>().Which.NounOne.Should().BeEmpty();
     }
 
     [Test]

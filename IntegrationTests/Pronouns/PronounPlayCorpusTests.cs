@@ -1,9 +1,13 @@
 using GameEngine;
+using IntegrationTests.Outcomes;
+using Model.AIParsing;
 using Model.AIGeneration.Requests;
 using Model.Interface;
 using Model.Item;
 using Model.Location;
 using Planetfall;
+using ZorkAI.Jev;
+using ZorkAI.OpenAI;
 using ZorkOne;
 
 namespace IntegrationTests.Pronouns;
@@ -52,9 +56,20 @@ public class PronounPlayCorpusTests
         session.Categories.Aggregate(new TestCaseData(session).SetName(session.Id), (data, c) => data.SetCategory(c)));
 
     [TestCaseSource(nameof(Sessions))]
-    public async Task Session(PronounSession session)
+    public Task Session(PronounSession session) => Plays(session, jevSilent: false);
+
+    /// <summary>
+    ///     The same sessions with Jev giving no answer at all, so that every pronoun, take and drop goes to its GPT
+    ///     fallback. The game must end in the same state: a fallback that is only reached when Jev is down is
+    ///     otherwise never played.
+    /// </summary>
+    [TestCaseSource(nameof(Sessions))]
+    [Category("JevSilent")]
+    public Task SessionWithJevSilent(PronounSession session) => Plays(session, jevSilent: true);
+
+    private static async Task Plays(PronounSession session, bool jevSilent)
     {
-        var (game, context) = Start(session);
+        var (game, context) = Start(session, jevSilent);
         var lastReply = await LiveGame.Play(game, [..session.Commands]);
 
         var held = context.Items.Select(i => i.GetType().Name).Order().ToList();
@@ -76,16 +91,18 @@ public class PronounPlayCorpusTests
         IItem Item(string name) => Repository.GetItem(session.ItemType(name));
     }
 
-    private static (IGameEngine, IContext) Start(PronounSession session)
+    private static (IGameEngine, IContext) Start(PronounSession session, bool jevSilent)
     {
+        IAITakeAndAndDropParser? listParser = jevSilent ? new OpenAITakeAndDropListParser(null) : null;
+        Func<IJevClient, IJevClient>? jevAs = jevSilent ? _ => new SilentJev() : null;
         if (session.Game == "zork1")
         {
-            var zork = LiveGame.Start<ZorkI, ZorkIContext>();
+            var zork = LiveGame.Start<ZorkI, ZorkIContext>(listParser: listParser, jevAs: jevAs);
             SetUp(session, zork.Context);
             return (zork, zork.Context);
         }
 
-        var planetfall = LiveGame.Start<PlanetfallGame, PlanetfallContext>();
+        var planetfall = LiveGame.Start<PlanetfallGame, PlanetfallContext>(listParser: listParser, jevAs: jevAs);
         SetUp(session, planetfall.Context);
         return (planetfall, planetfall.Context);
     }

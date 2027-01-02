@@ -24,9 +24,19 @@ public class MoveEngine : IIntentEngine
 
         if (movement == null)
         {
+            // "exit" and "leave" arrive as a move out. With no way out of the room, out of what the player is
+            // sitting in is the only out there is (V-EXIT, zork1/gverbs.zil:632-636).
+            if (moveTo.Direction == Direction.Out && SubLocations.ThePlayerIsIn(context) is { } seat)
+                return (null, seat.GetOut(context));
+
             var boarded = await TryBoardTheNamedObject(moveTo, context, generationClient);
             if (boarded is not null)
                 return boarded.Value;
+
+            // No exit that way, but the player named something: the place an exit leads to or the door it goes
+            // through ("leave through the bulkhead" arrives as out + bulkhead). The name says which way.
+            if (await DestinationNavigation.TryNavigate(moveTo.Noun, context, generationClient) is { } named)
+                return named;
 
             return (null, await GetGeneratedCantGoThatWayResponse(generationClient, moveTo.Direction.ToString(), context));
         }

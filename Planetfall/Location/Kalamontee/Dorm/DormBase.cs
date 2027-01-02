@@ -41,11 +41,7 @@ internal abstract class DormBase : LocationWithNoStartingItems
     {
         if (BedCommands.IsBedEntryCommand(input))
         {
-            var bed = Repository.GetItem<Bed>();
-            var bedLocation = Repository.GetLocation<BedLocation>();
-            bedLocation.ParentLocation = this;
-            context.CurrentLocation = bedLocation;
-            var message = bed.GetIn(context);
+            var message = Repository.GetItem<Bed>().GetIn(context);
             return Task.FromResult<InteractionResult>(new PositiveInteractionResult(message));
         }
 

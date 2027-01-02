@@ -31,6 +31,17 @@ the original implementation. Use it strictly to *understand and confirm* correct
 original C# that fits this engine's existing patterns. When in doubt, treat the ZIL as read-only
 documentation of intended behavior, not as source to be transcribed.
 
+## No Bandaids, Hacks or Bespoke Rules (Unbreakable)
+
+**Never fix something with a bandaid, a hack, or a rule made for one case. Fix the underlying cause. No exceptions.**
+
+- No branch keyed to one phrasing, one room, one object or one bug: no scenario-specific `if`/`else`, no special
+  noun or verb added to make one test pass, no override of a model's answer for one input.
+- The fix goes in the shared code where the cause lives, and must hold for every case of that kind.
+- If the only fix you can find is a special case, do not make it. Leave the case failing, say so, and report what
+  the underlying cause would take. One obscure edge case that fails is better than a hundred scenario-specific paths.
+- This applies to tests as well: never weaken, skip or special-case a test to get it green.
+
 ## Bug Fixes Require TDD (Mandatory)
 
 **Every bug fix MUST follow test-driven development. No exceptions.** A "fix" without a test that
