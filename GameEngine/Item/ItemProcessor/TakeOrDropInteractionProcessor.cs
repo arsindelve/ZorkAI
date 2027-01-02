@@ -215,8 +215,9 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
         if (castItem is IAmClothing { BeingWorn: true })
             return new PositiveInteractionResult("You'll have to take it off, first. ");
 
-        // "it" is the last object handled, also in "drop rope and knife" (issue #341).
-        context.LastNoun = castItem.NounsForMatching.FirstOrDefault() ?? context.LastNoun;
+        // "it" is the last object handled, also in "drop rope and knife" (issue #341). Remembered by a noun that
+        // says which object it was: after "take old battery", "take fresh battery", plain "battery" is either.
+        context.LastNoun = OwnName.NounFor(castItem);
 
         if (context.CurrentLocation is IDropSpecialLocation specialLocation)
             return specialLocation.DropSpecial(castItem, context);
@@ -263,7 +264,7 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
             return new NoNounMatchInteractionResult();
 
         context.Take(castItem);
-        context.LastNoun = castItem.NounsForMatching.FirstOrDefault() ?? context.LastNoun;
+        context.LastNoun = OwnName.NounFor(castItem);
 
         var onTakenText = takeItem.OnBeingTaken(context, container);
         container?.OnItemRemovedFromHere(castItem, context);

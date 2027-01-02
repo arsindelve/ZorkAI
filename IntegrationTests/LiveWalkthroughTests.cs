@@ -1,3 +1,5 @@
+using ZorkAI.OpenAI;
+using Model.AIParsing;
 using System.Reflection;
 using ChatLambda;
 using FluentAssertions.Execution;
@@ -26,7 +28,7 @@ public class LiveZorkWalkthroughTests : ZorkWalkthrough.WalkthroughTestBase
 {
     protected override GameEngine<ZorkI, ZorkIContext> StartGame()
     {
-        var engine = LiveGame.Start<ZorkI, ZorkIContext>(LiveWalkthrough.ParseConversation);
+        var engine = LiveGame.Start<ZorkI, ZorkIContext>(LiveWalkthrough.ParseConversation, LiveWalkthrough.ListParser);
         engine.Context.Verbosity = Verbosity.Verbose;
         Repository.GetLocation<WestOfHouse>().Init();
         return engine;
@@ -61,7 +63,8 @@ public class LivePlanetfallWalkthroughTests : PlanetfallWalkthrough.WalkthroughT
         // The base class arranges its conversation mock after this; the live engine never asks it.
         GetTarget();
 
-        var engine = LiveGame.Start<PlanetfallGame, PlanetfallContext>(LiveWalkthrough.ParseConversation);
+        var engine = LiveGame.Start<PlanetfallGame, PlanetfallContext>(LiveWalkthrough.ParseConversation,
+            LiveWalkthrough.ListParser);
         engine.Context.Verbosity = Verbosity.Verbose;
         Repository.GetLocation<DeckNine>().Init();
 
@@ -85,6 +88,12 @@ public class LivePlanetfallWalkthroughTests : PlanetfallWalkthrough.WalkthroughT
 internal static class LiveWalkthrough
 {
     public const string Category = "LiveWalkthrough";
+
+    /// <summary>
+    ///     What production falls back to when Jev gives no answer for a take or drop (it answers "overloaded" now and
+    ///     then): the GPT list parser. A walkthrough is about winning with live parsing, not about which model read it.
+    /// </summary>
+    public static IAITakeAndAndDropParser ListParser => new OpenAITakeAndDropListParser(null);
 
     /// <summary>The self-hosted classifier behind the Jev gate: live, and it needs no AWS account.</summary>
     public static IParseConversation ParseConversation(IJevClient jev)

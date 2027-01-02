@@ -49,8 +49,10 @@ public static partial class PronounScope
                     Describe(nouns[0], nouns), false));
             }
 
-        // The game remembers each object by its first noun, which another object can also answer to: "card" is the
-        // ID card's first noun and one of the kitchen access card's. The object whose first noun it is comes first.
+        // Take and drop remember the object by a noun only it answers to (OwnName). Other verbs remember the noun the
+        // player typed, and older saved games an object's first noun, either of which another object can answer to
+        // as well: "card" is the ID card's first noun and one of the kitchen access card's. The object whose first
+        // noun it is comes first.
         var lastNoun = context.LastNoun?.ToLowerInvariant().Trim();
         var lastActedOn = string.IsNullOrEmpty(lastNoun)
             ? null

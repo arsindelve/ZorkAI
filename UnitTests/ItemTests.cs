@@ -465,4 +465,42 @@ public class ItemTests : EngineTestsBase
         list.Should().Contain(Repository.GetItem<Lunch>());
         list.Should().Contain(Repository.GetItem<Garlic>());
     }
+
+    [TestCase(typeof(Planetfall.Item.Kalamontee.Mech.OldBattery), "old battery")]
+    [TestCase(typeof(Planetfall.Item.Lawanda.Lab.FreshBattery), "fresh battery")]
+    [TestCase(typeof(Planetfall.Item.Feinstein.IdCard), "id card")]
+    [TestCase(typeof(Planetfall.Item.Kalamontee.Admin.KitchenAccessCard), "kitchen access card")]
+    [TestCase(typeof(NastyKnife), "nasty knife")]
+    [TestCase(typeof(RustyKnife), "rusty knife")]
+    [TestCase(typeof(Lantern), "brass lantern")]
+    [TestCase(typeof(BurnedOutLantern), "burned-out lantern")]
+    [TestCase(typeof(Sword), "sword")]
+    [TestCase(typeof(Leaflet), "leaflet")]
+    public void Should_BeNamedByANounNoOtherObjectAnswersTo_When_ItsFirstNounIsShared(Type type, string name)
+    {
+        // An object's name has to say which object it is: the game lists it by name ("battery: Dropped"), tells
+        // the decision model about it by name, and remembers the last thing handled by it.
+        Repository.Reset();
+
+        ((IItem)Activator.CreateInstance(type)!).Name.Should().Be(name);
+    }
+
+    [Test]
+    public void Should_GiveEveryTakeableObjectItsOwnName()
+    {
+        foreach (var game in new[] { typeof(ZorkOne.ZorkI).Assembly, typeof(Planetfall.PlanetfallGame).Assembly })
+        {
+            var takeable = game.GetTypes()
+                .Where(t => t is { IsClass: true, IsAbstract: false, IsGenericType: false } &&
+                            t.IsSubclassOf(typeof(GameEngine.Item.ItemBase)) && typeof(ICanBeTakenAndDropped).IsAssignableFrom(t))
+                .Select(t => (GameEngine.Item.ItemBase)Activator.CreateInstance(t)!)
+                .Where(item => item.NounsForMatching.Length > 0)
+                .ToList();
+
+            takeable.GroupBy(item => item.Name.ToLowerInvariant())
+                .Where(sameName => sameName.Count() > 1)
+                .Select(sameName => $"{sameName.Key}: {string.Join(", ", sameName.Select(i => i.GetType().Name))}")
+                .Should().BeEmpty();
+        }
+    }
 }

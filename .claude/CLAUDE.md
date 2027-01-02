@@ -140,6 +140,11 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   answer. No answer falls back to the GPT `OpenAITakeAndDropListParser`. Rerun `IntegrationTests/TakeDropSelectorTests`
   (both models on the same game state) and `TakeDropPlayThroughTests` (the whole engine, live command parser included)
   before changing it or its model.
+- **Verbs are not names**: the pronoun resolver drops objects the pronoun's own clause names ("put the coin in it" is
+  not the coin), but not for the clause's verbs: "light it" must still offer the lantern, which answers to "light".
+- **Not a command**: the GPT parser answers `<intent>none</intent>` for a bare reply to the game ("no", "yes", "ok"),
+  which becomes a `NullIntent` and goes to the narrator with the game's last words. Without that rule "no" was read as
+  a move north in some rooms (`OpenAIParserTests.Should_NotReadAReplyAsACommand`, live).
 - **"them"**: not understood, on purpose: the game answers "You'll have to specify what you mean by "them"." So
   are "these" and "those", when Jev says they stand for things. The sessions that use them wait, skipped, in the unit tests and in `IntegrationTests/Pronouns`.
 - **Replies to "which one do you mean?"**: `GameEngine/IntentEngine/WhichOneReply` asks which one the reply names and
@@ -383,6 +388,11 @@ This Lambda integration demonstrates how the core game engine's excellent archit
 - Use `Repository.GetItem<T>()` and `Repository.GetLocation<T>()` to access game objects
 - **Critical**: Always call `Repository.Reset()` in test `[SetUp]` to ensure clean state between tests
 - **Item lookups**: `Repository.GetItem(string noun)` searches all loaded items by their `NounsForMatching` property
+- **An item's `Name` says which item it is** (`GameEngine/Item/OwnName`): the first noun, unless another kind of item
+  in the game answers to it too; then the first noun of its own that still says what it is ("old battery", "id card",
+  "brass lantern"). Lists ("old battery: Dropped"), the inventory, Jev's object descriptions, and the last thing taken
+  or dropped (`LastNoun`) all use it. Where a noun has to pick out one item, use `OwnName.NounFor(item)`, not
+  `NounsForMatching.First()`, which two items can share.
 - **Shared-instance pitfall — re-seeding overwrites `CurrentLocation`**: a single item instance placed
   into two locations has its `CurrentLocation` overwritten by whichever location's `Init()` runs **last**
   (e.g. `BulkheadDoor` lives in both `DeckNine` and `EscapePod`; the pod loads after Deck Nine, so the

@@ -40,19 +40,26 @@ public static partial class PronounSlots
         $"{command[..pronoun.Start]}[{command[pronoun.Start..pronoun.End]}]{command[pronoun.End..]}";
 
     /// <summary>
-    ///     The rest of the word's own clause, lower case and without the word: clauses end at "and", "then", a comma,
-    ///     a full stop or a semicolon.
+    ///     The rest of the word's own clause, lower case; clauses end at "and", "then", a comma, a full stop or a
+    ///     semicolon. Without the pronoun and without the clause's verbs, which are not names: the word that opens the
+    ///     clause, and the word that "it", "him" or "her" follows. "light it", "please light it" and "light the candles
+    ///     with it" name no light, though "light" is one of the lantern's nouns; "shake the light until it rattles"
+    ///     does. The word before "that" stays: in "kill the troll that is blocking the way" it is the troll.
     /// </summary>
-    public static string ClauseOf(string command, FoundPronoun pronoun)
+    public static string ThingsNamedInClauseOf(string command, FoundPronoun pronoun)
     {
         var lower = command.ToLowerInvariant();
-        var bounds = new List<int> { 0 };
-        bounds.AddRange(ClauseBreak().Matches(lower).Select(m => m.Index + m.Length));
-        bounds.Add(command.Length);
-        for (var i = 0; i + 1 < bounds.Count; i++)
-            if (bounds[i] <= pronoun.Start && pronoun.Start < bounds[i + 1])
-                return $"{lower[bounds[i]..pronoun.Start]} {lower[pronoun.End..bounds[i + 1]]}";
-        return "";
+        var start = ClauseBreak().Matches(lower).Select(m => m.Index + m.Length).LastOrDefault(b => b <= pronoun.Start);
+        var nextBreak = ClauseBreak().Match(lower, pronoun.End);
+        var end = nextBreak.Success ? nextBreak.Index : lower.Length;
+
+        var before = Word().Matches(lower[start..pronoun.Start]).Select(m => m.Value).ToList();
+        if (before.Count > 0 && !Demonstratives.Contains(pronoun.Word))
+            before.RemoveAt(before.Count - 1);
+        if (before.Count > 0)
+            before.RemoveAt(0);
+
+        return $"{string.Join(' ', before)} {lower[pronoun.End..end]}";
     }
 
     /// <summary>The words after the pronoun, lower case: "that" in "open that mailbox" is followed by "mailbox".</summary>

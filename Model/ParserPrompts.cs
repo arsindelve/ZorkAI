@@ -29,6 +29,10 @@ public static class ParserPrompts
 
         I need to know the player's intent. Given the sentence "{1}":
 
+        0. First decide whether the sentence is a command at all. If the player is only answering or reacting to what the game
+           just said, and is not asking to do anything (for example "no", "nope", "yes", "ok", "sure", "no thanks", "thanks"),
+           reply with exactly <intent>none</intent> and nothing else. Such a word is never a direction: "no" does not mean north.
+
         1. Tell me in <intent> tags if:
             a) If the player is expressing a desire to move, go, or travel in a cardinal or relative DIRECTION (e.g. north, south, up, down, in, out), put "move"
             b) If the player wants to travel to a SPECIFIC NAMED place or room rather than a direction (e.g. "go to the kitchen", "walk into the shuttle", "head to the reactor", "enter the mess"), put "goto". In the <noun> tags, put the destination, NORMALIZING a colloquial or slang place-name to the common room noun it refers to (e.g. "the galley" -> "kitchen"; "the train" -> "shuttle"; "the cafeteria" -> "mess hall"; "the loo" -> "bathroom"). Keep a plain room name as-is.
@@ -78,6 +82,8 @@ public static class ParserPrompts
         "prompt": "take the bedistor with pliers", "completion": "<intent>act</intent>\n<verb>take</verb>\n<noun>bedistor</noun>\n<noun>pliers</noun>\n<preposition>with</preposition>"
         "prompt": "remove the bedistor using pliers", "completion": "<intent>act</intent>\n<verb>remove</verb>\n<noun>bedistor</noun>\n<noun>pliers</noun>\n<preposition>using</preposition>"
         "prompt": "where am I?", "completion": "<intent>look</intent>"
+        "prompt": "no", "completion": "<intent>none</intent>"
+        "prompt": "yes", "completion": "<intent>none</intent>"
         "prompt": "what is this place?", "completion": "<intent>look</intent>"
         "prompt": "what items do I have on me?", "completion": "<intent>inventory</intent>"
         "prompt": "tell me all the items I am carrying", "completion": "<intent>inventory</intent>"

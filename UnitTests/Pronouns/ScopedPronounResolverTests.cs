@@ -72,6 +72,39 @@ public class ScopedPronounResolverTests
         got!.Single().Why.Should().StartWith("rule: determiner");
     }
 
+    [TestCase("light it")]
+    [TestCase("please light it")]
+    [TestCase("light the candles with it")]
+    public async Task Should_StillOfferAnObject_When_OneOfItsNamesIsTheVerb(string command)
+    {
+        // "light" is one of the lantern's nouns. As the verb it names nothing, so it must not take the lantern out
+        // of what "it" can mean: that left "take lantern", "light it" with nothing to refer to.
+        var lantern = new PronounCandidate("lantern", "lantern", ["lantern", "lamp", "light"], "the lantern", false);
+
+        var got = await Resolve(Query(command, lantern, Mailbox), "lantern", 0.95, 0.97);
+
+        got!.Single().Value.Should().Be("lantern");
+    }
+
+    [Test]
+    public async Task Should_NotOfferAnObject_When_TheClauseNamesItAsAThing()
+    {
+        var lantern = new PronounCandidate("lantern", "lantern", ["lantern", "lamp", "light"], "the lantern", false);
+
+        var got = await Resolve(Query("shake the light until it rattles", lantern), "lantern", 0.95, 0.97);
+
+        got!.Single().Why.Should().Be("rule: nothing in scope to refer to");
+    }
+
+    [Test]
+    public async Task Should_NotOfferAnObject_When_ThatFollowsItsName()
+    {
+        // "that" opens a clause about the troll; it is not a second mention to work out.
+        var got = await Resolve(Query("kill the troll that is blocking the way", Troll), "troll", 0.95, 0.97);
+
+        got!.Single().Why.Should().Be("rule: nothing in scope to refer to");
+    }
+
     [Test]
     public async Task OffersOnlyCreatures_ForHimAndHer()
     {

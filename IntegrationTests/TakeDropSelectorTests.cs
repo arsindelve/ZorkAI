@@ -451,7 +451,11 @@ public class TakeDropSelectorTests
     {
         Console.WriteLine($"'{command}' -> [{string.Join(", ", names.Select(n => $"'{n}'"))}]");
 
+        // The game takes the article off a name before it looks it up (issue #626): GPT sometimes answers with
+        // the listing's own lines, "A brown sack".
         var resolved = names
+            .Select(n => System.Text.RegularExpressions.Regex.Replace(n.Trim(), @"^(a|an|the)\s+", "",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             .Select(n => take ? Repository.GetItemInScope(n, context) : Repository.GetItemInInventory(n, context))
             .Select(item => item?.GetType())
             .ToList();

@@ -23,7 +23,12 @@ internal static class LiveGame
 {
     /// <summary>Starts a new game, rebuilding the static Repository. Skips the test when there is no Jev key.</summary>
     /// <param name="parseConversation">Decides what is said to a character; without one, nothing is.</param>
-    public static GameEngine<TGame, TContext> Start<TGame, TContext>(Func<IJevClient, IParseConversation>? parseConversation = null)
+    /// <param name="listParser">
+    ///     What reads a take or drop when Jev gives no answer. Without one, such a call fails the test: the case
+    ///     proved nothing about Jev.
+    /// </param>
+    public static GameEngine<TGame, TContext> Start<TGame, TContext>(
+        Func<IJevClient, IParseConversation>? parseConversation = null, IAITakeAndAndDropParser? listParser = null)
         where TGame : class, IInfocomGame, new()
         where TContext : Context<TGame>, new()
     {
@@ -43,7 +48,7 @@ internal static class LiveGame
 
         // Strict: a call to the GPT list parser means Jev did not answer, and the case proved nothing.
         Repository.Reset();
-        var listParser = Mock.Of<IAITakeAndAndDropParser>(MockBehavior.Strict);
+        listParser ??= Mock.Of<IAITakeAndAndDropParser>(MockBehavior.Strict);
         return new GameEngine<TGame, TContext>(
             new IntentParser(new OpenAIParser(null), new TGame().GetGlobalCommandFactory()),
             narrator.Object, listParser, conversation.Object,

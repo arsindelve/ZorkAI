@@ -67,7 +67,33 @@ public class MultiNounEngine : IIntentEngine
                 return (result, result.InteractionMessage);
         }
 
+        if (PutOnTheFloor(interaction, context) is { } dropped)
+            return (dropped, dropped.InteractionMessage);
+
         return await ProcessNonLocationTwoItemInteraction(context, generationClient, interaction);
+    }
+
+    private static readonly string[] PutDownVerbs = ["put", "place", "set", "lay", "leave", "drop"];
+    private static readonly string[] TheFloor = ["floor", "ground"];
+    private static readonly string[] OnPrepositions = ["on", "onto", "upon", "to", "down"];
+
+    /// <summary>
+    ///     "put the egg on the floor" is a drop. The parser usually says so itself; when it reads the floor as a second
+    ///     object instead, no object here goes by that name, and the turn went to the narrator with the egg still in
+    ///     hand. A room or an object that has a floor of its own (the crack in the Admin corridor) has answered before
+    ///     this, and a real object called "floor" is left to the ordinary two-object handling.
+    /// </summary>
+    private static InteractionResult? PutOnTheFloor(MultiNounIntent interaction, IContext context)
+    {
+        if (!interaction.MatchVerb(PutDownVerbs) ||
+            !TheFloor.Contains(interaction.NounTwo.ToLowerInvariant().Trim()) ||
+            !OnPrepositions.Contains(interaction.Preposition.ToLowerInvariant().Trim()) ||
+            IsItemHere(context, interaction.NounTwo).IsHere)
+            return null;
+
+        var item = Repository.GetItemInInventory(interaction.NounOne, context) ??
+                   Repository.GetItemInScope(interaction.NounOne, context);
+        return item is null ? null : TakeOrDropInteractionProcessor.DropIt(context, item);
     }
 
     private async Task<(InteractionResult? resultObject, string ResultMessage)> ProcessNonLocationTwoItemInteraction(

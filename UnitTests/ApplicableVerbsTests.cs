@@ -26,8 +26,8 @@ public class ApplicableVerbsTests : EngineTestsBase
     {
         var engine = GetTarget();
         Take<Lantern>();
-        engine.Context.GetAvailableActionsForInventory().SelectMany(s => s.Value).Should().Contain("turn on lantern");
-        engine.Context.GetAvailableActionsForInventory().SelectMany(s => s.Value).Should().Contain("turn off lantern");
+        engine.Context.GetAvailableActionsForInventory().SelectMany(s => s.Value).Should().Contain("turn on brass lantern");
+        engine.Context.GetAvailableActionsForInventory().SelectMany(s => s.Value).Should().Contain("turn off brass lantern");
     }
 
     [Test]
@@ -36,7 +36,7 @@ public class ApplicableVerbsTests : EngineTestsBase
         var engine = GetTarget();
         Take<Lantern>();
         Take<Rope>();
-        engine.Context.GetAvailableActionsForInventory().SelectMany(s => s.Value).Should().Contain("turn on lantern");
+        engine.Context.GetAvailableActionsForInventory().SelectMany(s => s.Value).Should().Contain("turn on brass lantern");
         engine.Context.GetAvailableActionsForInventory().SelectMany(s => s.Value).Should().Contain("drop rope");
     }
 

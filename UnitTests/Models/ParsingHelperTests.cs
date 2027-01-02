@@ -331,6 +331,13 @@ public class ParsingHelperTests
     }
 
     [Test]
+    public void GetIntent_WithNoCommandAtAll_ReturnsNullIntent()
+    {
+        // What the parser answers for a reply such as "no": the narrator gets it, with the game's last words.
+        ParsingHelper.GetIntent("no", "<intent>none</intent>", null).Should().BeOfType<NullIntent>();
+    }
+
+    [Test]
     public void GetIntent_WithNullResponse_ReturnsNullIntent()
     {
         // This test verifies that a null response produces a NullIntent

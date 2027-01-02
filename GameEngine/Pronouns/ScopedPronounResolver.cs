@@ -135,10 +135,10 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             }
         }
 
-        var clause = PronounSlots.ClauseOf(query.Command, s);
+        var named = PronounSlots.ThingsNamedInClauseOf(query.Command, s);
         var offered = query.Candidates
             .Where(o => !PronounSlots.Personal.Contains(s.Word) || o.Animate)
-            .Where(o => !PronounSlots.Names(clause, o))
+            .Where(o => !PronounSlots.Names(named, o))
             .ToList();
         return offered.Count == 0
             ? (SlotResolution.Leave("rule: nothing in scope to refer to"), offered)
@@ -168,7 +168,7 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
         if (answer.Kind == ResolutionKind.Ask)
         {
             var clauseNamesObject =
-                query.Candidates.Any(o => PronounSlots.Names(PronounSlots.ClauseOf(query.Command, s), o));
+                query.Candidates.Any(o => PronounSlots.Names(PronounSlots.ThingsNamedInClauseOf(query.Command, s), o));
             if (s.Word != "it" || clauseNamesObject || !leaned)
                 return SlotResolution.Leave($"{answer.Why}; not worth asking");
         }

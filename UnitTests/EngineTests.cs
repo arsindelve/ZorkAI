@@ -516,6 +516,51 @@ public class EngineTests : EngineTestsBase
         result.Should().Contain("bob");
     }
 
+    [TestCase("put leaflet on the floor", "floor", "on")]
+    [TestCase("place leaflet on the ground", "ground", "on")]
+    [TestCase("put leaflet down on the floor", "floor", "onto")]
+    public async Task Should_DropIt_When_TheParserReadsTheFloorAsASecondObject(string command, string floor,
+        string preposition)
+    {
+        // The parser usually calls this a drop. When it calls it putting one thing on another, the floor is no
+        // object here, and the turn used to go to the narrator with the leaflet still in hand.
+        var target = GetTarget(Mock.Of<IIntentParser>());
+        target.Context.CurrentLocation = Repository.GetLocation<WestOfHouse>();
+        var leaflet = Repository.GetItem<Leaflet>();
+        target.Context.ItemPlacedHere(leaflet);
+        Mock.Get(Parser)
+            .Setup(s => s.DetermineComplexIntentType(command, It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(new MultiNounIntent
+            {
+                NounOne = "leaflet", NounTwo = floor, Preposition = preposition, Verb = command.Split(' ')[0],
+                OriginalInput = command
+            });
+
+        var result = await target.GetResponse(command);
+
+        result.Should().Contain("Dropped");
+        target.Context.Items.Should().NotContain(leaflet);
+        ((ICanContainItems)target.Context.CurrentLocation).Items.Should().Contain(leaflet);
+    }
+
+    [Test]
+    public async Task Should_SayThePlayerDoesNotHaveIt_When_PuttingSomethingNotHeldOnTheFloor()
+    {
+        var target = GetTarget(Mock.Of<IIntentParser>());
+        target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
+        Mock.Get(Parser)
+            .Setup(s => s.DetermineComplexIntentType("put sword on the floor", It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(new MultiNounIntent
+            {
+                NounOne = "sword", NounTwo = "floor", Preposition = "on", Verb = "put",
+                OriginalInput = "put sword on the floor"
+            });
+
+        var result = await target.GetResponse("put sword on the floor");
+
+        result.Should().Contain("You don't have that!");
+    }
+
     [Test]
     public async Task SendInputToAIParser()
     {

@@ -277,7 +277,7 @@ public class PronounResolutionTests : EngineTestsBase
             target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
 
             await target.GetResponse("take lantern");
-            target.Context.LastNoun.Should().Be("lantern");
+            target.Context.LastNoun.Should().Be("brass lantern");
         }
 
         [Test]
@@ -299,11 +299,11 @@ public class PronounResolutionTests : EngineTestsBase
             target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
 
             await target.GetResponse("take lantern");
-            target.Context.LastNoun.Should().Be("lantern");
+            target.Context.LastNoun.Should().Be("brass lantern");
 
             // Move east (to Kitchen) - this is a valid move
             await target.GetResponse("east");
-            target.Context.LastNoun.Should().Be("lantern",
+            target.Context.LastNoun.Should().Be("brass lantern",
                 because: "Movement keeps the antecedent for items the player is still carrying");
         }
 
