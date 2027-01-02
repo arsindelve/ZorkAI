@@ -109,7 +109,8 @@ internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemP
     /// nothing in the list fits it, or another way of naming an object. It stands for an object only when every
     /// word of it is one of that object's own: something in the list, or something here that the list leaves out (a
     /// bedistor fused to its socket can't be taken, and has its own answer for trying). Otherwise the thing is
-    /// missing. It is never matched loosely: "lower card", with only the ID card about, used to find the ID card by
+    /// missing. A lone name that is a noun of several of the listed objects is a question for the player. It is never
+    /// matched loosely: "lower card", with only the ID card about, used to find the ID card by
     /// its "card" (issues #502 and #536).
     /// </summary>
     private static TakeDropChoice Chosen(string[] names, IReadOnlyDictionary<string, IItem> listed,
@@ -129,6 +130,15 @@ internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemP
             if (!listed.TryGetValue(name, out var item))
             {
                 var namedBy = listed.Values.Distinct().Where(candidate => NounMatch.IsInItsOwnWords(candidate, name)).ToList();
+
+                // The one name it gave is the player's word, and is a noun of several of the objects ("lantern",
+                // holding the brass one and the burned-out one): which of them is for the player to say. A noun of
+                // just one of them is that one: "gold" is the pot of gold, though it is a word of the gold coffin's.
+                var itsNoun = namedBy.Where(candidate =>
+                    candidate.NounsForMatching.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
+                if (itsNoun.Count > 1 && names.Length == 1)
+                    return new TakeDropChoice(itsNoun, [], OneObject: true, SomethingUnknown: false);
+
                 item = namedBy.Count == 1 ? namedBy[0] : resolveNoun(name);
                 if (item is not null && !NounMatch.IsInItsOwnWords(item, name))
                     item = null;

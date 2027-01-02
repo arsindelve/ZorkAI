@@ -732,6 +732,29 @@ public class TakeProcessorTests : EngineTestsBase
     }
 
     [Test]
+    public async Task Drop_TheParsersNameFitsTwoHeldObjects_AsksWhichOne()
+    {
+        // The list parser is shown "brass lantern" and "burned-out lantern" and answers "lantern", the player's
+        // own word, which is either. The first one in hand used to be dropped without a question.
+        var target = GetTarget();
+        target.Context.CurrentLocation = Repository.GetLocation<NorthOfHouse>();
+        target.Context.Take(Repository.GetItem<Lantern>());
+        target.Context.Take(Repository.GetItem<BurnedOutLantern>());
+
+        TakeAndDropParser.Setup(s => s.GetListOfItemsToDrop(It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(["lantern"]);
+
+        IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
+        var result = await processor.Process(
+            new SimpleIntent { Verb = "drop", Noun = "lantern", OriginalInput = "drop the lantern" },
+            target.Context, Repository.GetItem<Lantern>(), Client.Object);
+
+        result.Should().BeOfType<DisambiguationInteractionResult>();
+        target.Context.HasItem<Lantern>().Should().BeTrue();
+        target.Context.HasItem<BurnedOutLantern>().Should().BeTrue();
+    }
+
+    [Test]
     public async Task Drop_MultiCandidate_QuantifiedRequest_StillDropsEverythingNamed()
     {
         // Issue #537 guard rail (drop side): "drop X and Y" must keep dropping both.

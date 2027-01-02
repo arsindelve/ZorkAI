@@ -142,7 +142,8 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   answer. No answer falls back to the GPT `OpenAITakeAndDropListParser` (`TakeDropListFallback`), which is shown the
   same objects, one to a line, never the room's prose, and answers with their names. Its answer becomes the same
   `TakeDropChoice` and is acted on by the same code: a name from the list is that object, and any other name is the
-  player's word for something missing unless every word of it is an object's own (`NounMatch.IsInItsOwnWords`).
+  player's word for something missing unless every word of it is an object's own (`NounMatch.IsInItsOwnWords`). A lone name that is a
+  noun of several of them ("lantern", holding two) asks which one.
   Rerun `IntegrationTests/TakeDropSelectorTests` (both models on the same game state) and `TakeDropPlayThroughTests`
   (the whole engine, live command parser included) before changing either or its model.
 - **Verbs are not names**: the pronoun resolver drops objects the pronoun's own clause names ("put the coin in it" is
