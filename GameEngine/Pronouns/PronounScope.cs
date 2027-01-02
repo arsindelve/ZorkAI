@@ -69,7 +69,25 @@ public static partial class PronounScope
             candidates.Add(new PronounCandidate(lastActedOn, lastNoun, [lastNoun], lastNoun, false));
         }
 
-        return new PronounQuery(command, context.LastInput, context.LastResponse, candidates, lastActedOn);
+        return new PronounQuery(command, context.LastInput, context.LastResponse, candidates, lastActedOn,
+            ShownInside(candidates, lastActedOn, context.LastResponse));
+    }
+
+    /// <summary>
+    ///     What is inside the thing the last command acted on, and named in the game's reply to it: the lunch and
+    ///     the garlic, after "Opening the brown sack reveals a lunch, and a clove of garlic."
+    /// </summary>
+    private static List<string> ShownInside(List<PronounCandidate> candidates, string? lastActedOn, string? response)
+    {
+        var container = candidates.FirstOrDefault(c => c.Id == lastActedOn)?.Item;
+        if (container is null || string.IsNullOrWhiteSpace(response))
+            return [];
+
+        var said = $" {Regex.Replace(response.ToLowerInvariant(), "[^a-z0-9']+", " ")} ";
+        return candidates
+            .Where(c => ReferenceEquals(c.Item?.CurrentLocation, container) && c.Nouns.Any(n => said.Contains($" {n} ")))
+            .Select(c => c.Id)
+            .ToList();
     }
 
     /// <summary>"mailbox", or "brass lantern (also called lamp, lantern)".</summary>

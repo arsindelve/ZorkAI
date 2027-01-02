@@ -30,6 +30,59 @@ public class ScopedPronounResolverTests
         got!.Single().Value.Should().Be("leaflet");
     }
 
+    private static readonly PronounCandidate Sack = new("sack", "brown sack", ["brown sack", "sack"], "brown sack", false);
+    private static readonly PronounCandidate Lunch = new("lunch", "lunch", ["lunch"], "lunch, in the brown sack", false);
+    private static readonly PronounCandidate Garlic = new("garlic", "clove of garlic", ["garlic"], "garlic, in the brown sack", false);
+
+    /// <summary>What Jev is asked about the word, with its answers made up.</summary>
+    private static async Task<string> ChoiceQuestion(PronounQuery query)
+    {
+        var asked = "";
+        var jev = new FakeJev((_, q) =>
+        {
+            var options = (IReadOnlyDictionary<string, string>)q.Criteria;
+            if (options.ContainsKey("game_thing"))
+                return new JevAnswer("choice", null, "game_thing", 0.99, null, "{}");
+
+            asked = q.Instructions;
+            return new JevAnswer("choice", null, "unclear", 0.5, null, "{}");
+        });
+        await new ScopedPronounResolver(jev).ResolveAsync(query);
+        return asked;
+    }
+
+    private static PronounQuery AfterOpeningTheSack(string command, params string[] shown) =>
+        new(command, "open sack", "Opening the brown sack reveals a lunch, and a clove of garlic.",
+            [Sack, Lunch, Garlic], "sack", shown);
+
+    [Test]
+    public async Task TellsJevThatItIsNotOneOfSeveralThingsShown_When_TheReplyShowedSeveral()
+    {
+        // "open sack", "take it": Jev could not tell the sack from the two things the reply showed in it, and the
+        // game asked. "it" is the thing the command acted on unless the new command only fits what was shown.
+        var asked = await ChoiceQuestion(AfterOpeningTheSack("take it", "lunch", "garlic"));
+
+        asked.Should().Contain("has just shown 2 things in the brown sack: the lunch and the clove of garlic")
+            .And.Contain("'it' is the brown sack");
+    }
+
+    [Test]
+    public async Task SaysNothingOfThingsShown_When_TheReplyShowedOne()
+    {
+        // "open mailbox", "take it" is the leaflet: one thing shown is what "it" most often means.
+        var asked = await ChoiceQuestion(AfterOpeningTheSack("take it", "lunch"));
+
+        asked.Should().NotContain("has just shown");
+    }
+
+    [Test]
+    public async Task SaysNothingOfThingsShown_When_TheWordIsNotIt()
+    {
+        var asked = await ChoiceQuestion(AfterOpeningTheSack("take that", "lunch", "garlic"));
+
+        asked.Should().NotContain("has just shown");
+    }
+
     [Test]
     public async Task LeavesTheWord_When_TheGateSaysItIsNotAThing()
     {

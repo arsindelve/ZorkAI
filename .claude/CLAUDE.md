@@ -149,6 +149,10 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
 - **Not a command**: the GPT parser answers `<intent>none</intent>` for a bare reply to the game ("no", "yes", "ok"),
   which becomes a `NullIntent` and goes to the narrator with the game's last words. Without that rule "no" was read as
   a move north in some rooms (`OpenAIParserTests.Should_NotReadAReplyAsACommand`, live).
+- **Several things shown**: after "open sack" shows a lunch and a clove of garlic, Jev is told that "it" is the sack
+  unless the command only fits what was shown (`PronounQuery.ShownInside`): "take it" is the sack, "eat it" still
+  leans to the lunch. One thing shown is left alone: "open mailbox", "take it" is the leaflet. The corpus cannot see
+  this (its cases carry no containment); `play-other-verbs-022/023` do.
 - **"them"**: not understood, on purpose: the game answers "You'll have to specify what you mean by "them"." So
   are "these" and "those", when Jev says they stand for things. The sessions that use them wait, skipped, in the unit tests and in `IntegrationTests/Pronouns`.
 - **Replies to "which one do you mean?"**: `GameEngine/IntentEngine/WhichOneReply` asks which one the reply names and

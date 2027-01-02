@@ -32,6 +32,36 @@ public class PronounScopeTests : EngineTestsBase
     }
 
     [Test]
+    public void SaysWhichThingsTheLastReplyShowedInsideWhatWasActedOn()
+    {
+        // "open sack", "take it": the reply named two things in the sack, and the resolver has to know that.
+        var target = GetTarget();
+        target.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
+        ((IOpenAndClose)Repository.GetItem<BrownSack>()).IsOpen = true;
+        target.Context.LastInput = "open sack";
+        target.Context.LastNoun = "sack";
+        target.Context.LastResponse = "Opening the brown sack reveals a lunch, and a clove of garlic. ";
+
+        var query = PronounScope.Build("take it", target.Context);
+
+        query.ShownInside.Should().BeEquivalentTo("lunch", "garlic");
+    }
+
+    [Test]
+    public void SaysNothingWasShown_When_TheReplyNamesNothingInsideWhatWasActedOn()
+    {
+        // The sack is open and full, but "examine sack" was answered without naming what is in it.
+        var target = GetTarget();
+        target.Context.CurrentLocation = Repository.GetLocation<Kitchen>();
+        ((IOpenAndClose)Repository.GetItem<BrownSack>()).IsOpen = true;
+        target.Context.LastInput = "smell sack";
+        target.Context.LastNoun = "sack";
+        target.Context.LastResponse = "It smells of hot peppers. ";
+
+        PronounScope.Build("take it", target.Context).ShownInside.Should().BeEmpty();
+    }
+
+    [Test]
     public void SaysWhatThePlayerIsCarrying()
     {
         var target = GetTarget();
