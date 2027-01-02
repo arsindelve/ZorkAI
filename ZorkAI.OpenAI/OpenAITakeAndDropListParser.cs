@@ -19,14 +19,14 @@ public class OpenAITakeAndDropListParser : OpenAIClientBase, IAITakeAndAndDropPa
 
     protected override string ModelName => AiModels.TakeAndDropParser;
 
-    public async Task<string[]> GetListOfItemsToTake(string input, string locationDescription)
+    public async Task<string[]> GetListOfItemsToTake(string input, string objectsInReach)
     {
-        return await Go(locationDescription, input, ParserPrompts.TakeUserPrompt);
+        return await Go(objectsInReach, input, ParserPrompts.TakeUserPrompt);
     }
 
-    public async Task<string[]> GetListOfItemsToDrop(string input, string inventoryDescription)
+    public async Task<string[]> GetListOfItemsToDrop(string input, string objectsHeld)
     {
-        return await Go(inventoryDescription, input, ParserPrompts.DropUserPrompt);
+        return await Go(objectsHeld, input, ParserPrompts.DropUserPrompt);
     }
 
     private async Task<string[]> Go(string formatStringOne, string formatStringTwo, string promptName)

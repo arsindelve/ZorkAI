@@ -27,15 +27,18 @@ internal static class LiveGame
     ///     What reads a take or drop when Jev gives no answer. Without one, such a call fails the test: the case
     ///     proved nothing about Jev.
     /// </param>
+    /// <param name="jevAs">Stands between the game and Jev, to play a game in which Jev leaves something unanswered.</param>
     public static GameEngine<TGame, TContext> Start<TGame, TContext>(
-        Func<IJevClient, IParseConversation>? parseConversation = null, IAITakeAndAndDropParser? listParser = null)
+        Func<IJevClient, IParseConversation>? parseConversation = null, IAITakeAndAndDropParser? listParser = null,
+        Func<IJevClient, IJevClient>? jevAs = null)
         where TGame : class, IInfocomGame, new()
         where TContext : Context<TGame>, new()
     {
         var key = Environment.GetEnvironmentVariable(JevApiKey.EnvironmentVariable);
         if (string.IsNullOrWhiteSpace(key))
             Assert.Ignore($"{JevApiKey.EnvironmentVariable} is not set");
-        var jev = new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, () => Task.FromResult<string?>(key));
+        IJevClient jev = new JevClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, () => Task.FromResult<string?>(key));
+        jev = jevAs?.Invoke(jev) ?? jev;
 
         var narrator = new Mock<IGenerationClient>();
         narrator.Setup(c => c.GenerateNarration(It.IsAny<Request>(), It.IsAny<string>()))

@@ -68,6 +68,26 @@ public sealed partial class TakeDropSelector(IJevClient jev, string model = Take
     public Task<TakeDropChoice?> SelectToDrop(string command, IContext context, PronounMeanings? pronouns = null) =>
         Select("drop", pronouns?.Command ?? command, context, pronouns, (held, _) => held.Items);
 
+    /// <summary>
+    ///     The objects a take (or a drop) could mean, each on a line as Jev is told of it, pronouns included, and what
+    ///     else the command names that is not one of them. For the GPT list parser, which answers in names: it used to
+    ///     be shown the room's prose and named the rug.
+    /// </summary>
+    internal static (IReadOnlyList<(IItem Item, string Name, string Line)> Objects, string Also) Listing(bool take,
+        string command, IContext context, PronounMeanings? pronouns)
+    {
+        var names = NamesIn(command, context);
+        var items = (take ? WhatCouldBeTaken(context, names).Distinct() : context.Items).ToList();
+        var missing = names.Except(items.SelectMany(NamesOf)).ToList();
+        return (items.Select(item => (item, NameOf(item), Line(item))).ToList(), WhatElseThereIs(missing).Trim());
+
+        string Line(IItem item)
+        {
+            var facts = WhatPronounsMean(item, pronouns);
+            return facts.Length == 0 ? Describe(item) : $"{Describe(item)}.{facts}";
+        }
+    }
+
     private async Task<TakeDropChoice?> Select(string verb, string command, IContext context, PronounMeanings? pronouns,
         Func<IContext, IReadOnlySet<string>, IEnumerable<IItem>> whatCouldBeMeant)
     {

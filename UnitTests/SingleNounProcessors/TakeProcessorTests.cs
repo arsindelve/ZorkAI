@@ -332,13 +332,16 @@ public class TakeProcessorTests : EngineTestsBase
         // that thing" and answered a bare "Taken.", silently pocketing an object the player never
         // named. The stub below is what production really does here; only a guard on the player's own
         // noun can tell the two apart.
+        // The list parser now picks from a list of the objects in reach, and gives the player's own word back when
+        // none of them is it (live: TakeDropSelectorTests.Gpt_NamingSomethingAbsentChoosesNothing). The promise
+        // below is the same; what is mocked is that answer, where it used to be the wrong objects read out of prose.
         var target = GetTarget();
         var location = Repository.GetLocation<NorthOfHouse>();
         target.Context.CurrentLocation = location;
         location.ItemPlacedHere(Repository.GetItem<Lantern>());
 
         TakeAndDropParser.Setup(s => s.GetListOfItemsToTake(It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(["lantern"]);
+            .ReturnsAsync(["xyzzy"]);
 
         IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
         var result = await processor.Process(
@@ -357,6 +360,9 @@ public class TakeProcessorTests : EngineTestsBase
         // medicine inside a held bottle) it still answers with the room's lone item. The player's noun
         // resolves perfectly well - it just isn't the thing the parser returned - so the take must
         // follow the noun, not the parser.
+        // The list parser now picks from a list of the objects in reach, and gives the player's own word back when
+        // none of them is it (live: TakeDropSelectorTests.Gpt_NamingSomethingAbsentChoosesNothing). The promise
+        // below is the same; what is mocked is that answer, where it used to be the wrong objects read out of prose.
         var target = GetTarget();
         var location = Repository.GetLocation<NorthOfHouse>();
         target.Context.CurrentLocation = location;
@@ -367,7 +373,7 @@ public class TakeProcessorTests : EngineTestsBase
         sack.IsOpen = true;
 
         TakeAndDropParser.Setup(s => s.GetListOfItemsToTake(It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(["lantern"]);
+            .ReturnsAsync(["lunch"]);
 
         IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
         var result = await processor.Process(
@@ -519,19 +525,22 @@ public class TakeProcessorTests : EngineTestsBase
     {
         // Issue #502: GetItemsToDrop has the same shape as GetItemsToTake - with a single item in
         // inventory the list-parser returns it for any noun, and the engine dropped it unchecked.
+        // The list parser now picks from a list of the objects in reach, and gives the player's own word back when
+        // none of them is it (live: TakeDropSelectorTests.Gpt_NamingSomethingAbsentChoosesNothing). The promise
+        // below is the same; what is mocked is that answer, where it used to be the wrong objects read out of prose.
         var target = GetTarget();
         target.Context.CurrentLocation = Repository.GetLocation<NorthOfHouse>();
         target.Context.Take(Repository.GetItem<Lantern>());
 
         TakeAndDropParser.Setup(s => s.GetListOfItemsToDrop(It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(["lantern"]);
+            .ReturnsAsync(["xyzzy"]);
 
         IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
         var result = await processor.Process(
             new SimpleIntent { Verb = "drop", Noun = "xyzzy", OriginalInput = "drop xyzzy" },
             target.Context, Repository.GetItem<Lantern>(), Client.Object);
 
-        result.Should().BeOfType<NoNounMatchInteractionResult>();
+        result!.InteractionMessage.Should().Be("You don't have that!");
         target.Context.HasItem<Lantern>().Should().BeTrue("the player never named the lantern");
     }
 
@@ -639,6 +648,9 @@ public class TakeProcessorTests : EngineTestsBase
         // a held, open bottle) it returns the room's whole contents. The engine treated that multi-
         // element list as "the player asked for all of these" and swept every portable item in the room
         // - without picking up the thing actually named. A single-object command must follow the noun.
+        // The list parser now picks from a list of the objects in reach, and gives the player's own word back when
+        // none of them is it (live: TakeDropSelectorTests.Gpt_NamingSomethingAbsentChoosesNothing). The promise
+        // below is the same; what is mocked is that answer, where it used to be the wrong objects read out of prose.
         var target = GetTarget();
         var location = Repository.GetLocation<NorthOfHouse>();
         target.Context.CurrentLocation = location;
@@ -652,7 +664,7 @@ public class TakeProcessorTests : EngineTestsBase
         sack.ItemPlacedHere(Repository.GetItem<Lunch>());
 
         TakeAndDropParser.Setup(s => s.GetListOfItemsToTake(It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(["sword", "lantern", "rope"]);
+            .ReturnsAsync(["lunch"]);
 
         IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
         var result = await processor.Process(
@@ -696,6 +708,9 @@ public class TakeProcessorTests : EngineTestsBase
         // Issue #537 (drop side): GetItemsToDrop has the identical shape - the drop list-parser sees the
         // inventory listing and can return several held items when the player named just one. A single-
         // object command must drop only what the noun resolves to, not the whole inventory.
+        // The list parser now picks from a list of the objects in reach, and gives the player's own word back when
+        // none of them is it (live: TakeDropSelectorTests.Gpt_NamingSomethingAbsentChoosesNothing). The promise
+        // below is the same; what is mocked is that answer, where it used to be the wrong objects read out of prose.
         var target = GetTarget();
         target.Context.CurrentLocation = Repository.GetLocation<NorthOfHouse>();
         target.Context.Take(Repository.GetItem<Sword>());
@@ -703,7 +718,7 @@ public class TakeProcessorTests : EngineTestsBase
         target.Context.Take(Repository.GetItem<Rope>());
 
         TakeAndDropParser.Setup(s => s.GetListOfItemsToDrop(It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(["sword", "lantern", "rope"]);
+            .ReturnsAsync(["sword"]);
 
         IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
         var result = await processor.Process(
@@ -746,6 +761,9 @@ public class TakeProcessorTests : EngineTestsBase
         // the multi-candidate branch runs; following the player's noun through the loose GetItemInScope
         // then drags the pocketed ID card up by its bare noun "card". Resolving the noun must require a
         // *precise* name, exactly as the zero-candidate branch already does.
+        // The list parser now picks from a list of the objects in reach, and gives the player's own word back when
+        // none of them is it (live: TakeDropSelectorTests.Gpt_NamingSomethingAbsentChoosesNothing). The promise
+        // below is the same; what is mocked is that answer, where it used to be the wrong objects read out of prose.
         var target = GetTarget();
         var location = Repository.GetLocation<NorthOfHouse>();
         target.Context.CurrentLocation = location;
@@ -759,7 +777,7 @@ public class TakeProcessorTests : EngineTestsBase
         sack.ItemPlacedHere(idCard);
 
         TakeAndDropParser.Setup(s => s.GetListOfItemsToTake(It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(["sword", "lantern"]);
+            .ReturnsAsync(["lower card"]);
 
         IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
         var result = await processor.Process(
@@ -779,6 +797,9 @@ public class TakeProcessorTests : EngineTestsBase
         // top-level-held item whose bare noun ("card" on the ID card) is a trailing word of the typed
         // phrase. DropIt's flat guard only protects nested items, so a top-level ID card would be dropped
         // on "drop lower card" - the same substitution. The resolved item must precisely match the noun.
+        // The list parser now picks from a list of the objects in reach, and gives the player's own word back when
+        // none of them is it (live: TakeDropSelectorTests.Gpt_NamingSomethingAbsentChoosesNothing). The promise
+        // below is the same; what is mocked is that answer, where it used to be the wrong objects read out of prose.
         var target = GetTarget();
         target.Context.CurrentLocation = Repository.GetLocation<NorthOfHouse>();
         var idCard = Repository.GetItem<IdCard>();
@@ -787,14 +808,14 @@ public class TakeProcessorTests : EngineTestsBase
         target.Context.Take(Repository.GetItem<Lantern>());
 
         TakeAndDropParser.Setup(s => s.GetListOfItemsToDrop(It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(["sword", "lantern"]);
+            .ReturnsAsync(["lower card"]);
 
         IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
         var result = await processor.Process(
             new SimpleIntent { Verb = "drop", Noun = "lower card", OriginalInput = "drop lower card" },
             target.Context, Repository.GetItem<Sword>(), Client.Object);
 
-        result.Should().BeOfType<NoNounMatchInteractionResult>();
+        result!.InteractionMessage.Should().Be("You don't have that!");
         target.Context.HasItem<IdCard>().Should().BeTrue("the player never named the ID card");
     }
 
@@ -807,6 +828,9 @@ public class TakeProcessorTests : EngineTestsBase
         // loose GetItemInScope, so "take lower card" pulled the pocketed ID card up by its bare noun
         // "card" - the same substitution the zero- and multi-candidate branches were already guarded
         // against. The re-resolution must require a precise name too.
+        // The list parser now picks from a list of the objects in reach, and gives the player's own word back when
+        // none of them is it (live: TakeDropSelectorTests.Gpt_NamingSomethingAbsentChoosesNothing). The promise
+        // below is the same; what is mocked is that answer, where it used to be the wrong objects read out of prose.
         var target = GetTarget();
         var location = Repository.GetLocation<NorthOfHouse>();
         target.Context.CurrentLocation = location;
@@ -819,7 +843,7 @@ public class TakeProcessorTests : EngineTestsBase
         sack.ItemPlacedHere(idCard);
 
         TakeAndDropParser.Setup(s => s.GetListOfItemsToTake(It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(["sword"]);
+            .ReturnsAsync(["lower card"]);
 
         IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
         var result = await processor.Process(
@@ -865,6 +889,9 @@ public class TakeProcessorTests : EngineTestsBase
         // re-resolves the player's noun when it doesn't match that candidate. That re-resolution routes
         // through the same StrictlyNamedItem seam as take, so "drop lower card" must not drop a top-level
         // ID card by its bare noun "card".
+        // The list parser now picks from a list of the objects in reach, and gives the player's own word back when
+        // none of them is it (live: TakeDropSelectorTests.Gpt_NamingSomethingAbsentChoosesNothing). The promise
+        // below is the same; what is mocked is that answer, where it used to be the wrong objects read out of prose.
         var target = GetTarget();
         target.Context.CurrentLocation = Repository.GetLocation<NorthOfHouse>();
         var idCard = Repository.GetItem<IdCard>();
@@ -872,14 +899,14 @@ public class TakeProcessorTests : EngineTestsBase
         target.Context.Take(Repository.GetItem<Sword>());
 
         TakeAndDropParser.Setup(s => s.GetListOfItemsToDrop(It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(["sword"]);
+            .ReturnsAsync(["lower card"]);
 
         IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
         var result = await processor.Process(
             new SimpleIntent { Verb = "drop", Noun = "lower card", OriginalInput = "drop lower card" },
             target.Context, Repository.GetItem<Sword>(), Client.Object);
 
-        result.Should().BeOfType<NoNounMatchInteractionResult>();
+        result!.InteractionMessage.Should().Be("You don't have that!");
         target.Context.HasItem<IdCard>().Should().BeTrue("the player never named the ID card");
         target.Context.HasItem<Sword>().Should().BeTrue("the sword was never named either");
     }
@@ -891,6 +918,9 @@ public class TakeProcessorTests : EngineTestsBase
         // held container. DropIt is deliberately flat (only top-level held items drop), so the player must
         // take a nested item out first - the command must produce "You don't have that!" for the nested
         // item WITHOUT dropping the other held items the over-returning parser listed.
+        // The list parser now picks from a list of the objects in reach, and gives the player's own word back when
+        // none of them is it (live: TakeDropSelectorTests.Gpt_NamingSomethingAbsentChoosesNothing). The promise
+        // below is the same; what is mocked is that answer, where it used to be the wrong objects read out of prose.
         var target = GetTarget();
         target.Context.CurrentLocation = Repository.GetLocation<NorthOfHouse>();
 
@@ -903,7 +933,7 @@ public class TakeProcessorTests : EngineTestsBase
         target.Context.Take(Repository.GetItem<Lantern>());
 
         TakeAndDropParser.Setup(s => s.GetListOfItemsToDrop(It.IsAny<string>(), It.IsAny<string>()))
-            .ReturnsAsync(["sword", "lantern"]);
+            .ReturnsAsync(["lunch"]);
 
         IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
         var result = await processor.Process(

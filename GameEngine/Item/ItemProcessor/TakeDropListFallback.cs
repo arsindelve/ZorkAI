@@ -2,24 +2,24 @@ using GameEngine.IntentEngine;
 using GameEngine.StaticCommand.Implementation;
 using Model.AIGeneration;
 using Model.AIParsing;
+using Model.Intent;
 using Model.Interface;
 using Model.Item;
 
 namespace GameEngine.Item.ItemProcessor;
 
 /// <summary>
-///     Take and drop by way of the GPT list parser: it reads the room description (take) or the inventory
-///     listing (drop) and names what the player wants. Used when <see cref="TakeDropSelector" /> is absent or
-///     gives no answer. Most of what is here guards against the list parser naming something the player did not.
+///     Take and drop by way of the GPT list parser: it reads a list of the objects in reach (take) or in hand
+///     (drop) and names what the player wants. Used when <see cref="TakeDropSelector" /> is absent or
+///     gives no answer. Its answer is acted on as the selector's is; only an empty one is second-guessed.
 /// </summary>
 internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemParser)
 {
     public async Task<InteractionResult?> Drop(IContext context, SimpleIntent action, IGenerationClient client)
     {
-        var items = WithoutArticles(await itemParser.GetListOfItemsToDrop(action.OriginalInput,
-            context.ItemListDescription(string.Empty + Environment.NewLine, null)));
+        var (items, listed) = await Ask(take: false, context, action);
 
-        // The parser did not see anything in the inventory that seemed like what we asked for
+        // The parser named nothing
         if (!items.Any())
         {
             // There is still a chance there is something for us to drop. This can happen when the parser is not
@@ -44,51 +44,15 @@ internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemP
             return specificItem is not null ? TakeOrDropInteractionProcessor.DropIt(context, specificItem) : new NoNounMatchInteractionResult();
         }
 
-        if (items.Length == 1)
-        {
-            // The AI may return a compound phrase (e.g. "brass lantern") that doesn't resolve;
-            // fall back to the noun the IntentParser already extracted from the player's input.
-            var item = Repository.GetItemInInventory(items[0], context)
-                       ?? Repository.GetItemInInventory(action.Noun, context)
-                       ?? Repository.GetItem(items[0])
-                       ?? Repository.GetItem(action.Noun);
-
-            item = ItemThePlayerActuallyNamed(item, action,
-                noun => Repository.GetItemInInventory(noun, context) ?? Repository.GetItem(noun));
-
-            return TakeOrDropInteractionProcessor.DropIt(context, item);
-        }
-
-        // Issue #537 (drop side): identical shape to the take branch - the drop list-parser sees the inventory
-        // listing and returns everything held when the player names one item the listing doesn't surface
-        // directly (e.g. a single item nested in an open held container). A multi-element result for a command
-        // that names exactly one object is a non-answer, so resolve the player's own noun and drop that. Only a
-        // genuinely quantified command should drop the batch.
-        //
-        // Issue #536, one branch over: GetItemInInventory also matches by loose containment, and DropIt's flat
-        // guard only protects nested items - a top-level-held item ("drop lower card" -> the ID card) would be
-        // dropped by its bare noun. StrictlyNamedItem requires a precise name before dropping the resolved object.
-        if (NounMatch.NamesASingleObject(action.Noun, action.OriginalInput))
-            return TakeOrDropInteractionProcessor.DropIt(context, StrictlyNamedItem(action,
-                noun => Repository.GetItemInInventory(noun, context) ?? Repository.GetItem(noun)));
-
-        // When dropping multiple items, we need to provide feedback for items that don't exist.
-        // Issue #362: same scoped-first fallback as the single-item branch above - an unscoped
-        // Repository.GetItem(noun) here could resolve "board" to a same-named instance the player
-        // isn't holding, even in a compound "drop board and X" command.
-        var itemsWithFeedback = items
-            .Select(itemNoun => (itemNoun, Repository.GetItemInInventory(itemNoun, context) ?? Repository.GetItem(itemNoun)))
-            .ToList();
-
-        return new PositiveInteractionResult(await DropEverythingProcessor.DropAll(context, itemsWithFeedback, client));
+        return await TakeOrDropInteractionProcessor.DropChosen(context,
+            Chosen(items, listed, action.Pronouns, noun => Repository.GetItemInInventory(noun, context) ?? Repository.GetItem(noun)), client);
     }
 
     public async Task<InteractionResult?> Take(IContext context, SimpleIntent action, IGenerationClient client)
     {
-        var items = WithoutArticles(await itemParser.GetListOfItemsToTake(action.OriginalInput,
-            context.CurrentLocation!.GetDescriptionForGeneration(context)));
+        var (items, listed) = await Ask(take: true, context, action);
 
-        // The parser did not see anything in the room description that seemed like what we asked for
+        // The parser named nothing
         if (!items.Any())
         {
             // There is still a chance there is something for us to pick up. This can happen when the parser is not
@@ -111,40 +75,72 @@ internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemP
             return specificItem is not null ? TakeOrDropInteractionProcessor.TakeIt(context, specificItem) : new NoNounMatchInteractionResult();
         }
 
-        if (items.Length == 1)
+        return await TakeOrDropInteractionProcessor.TakeChosen(context,
+            Chosen(items, listed, action.Pronouns, noun => Repository.GetItemInScope(noun, context)), client);
+    }
+
+    /// <summary>
+    /// Asks the list parser which of the objects in reach the command means. It is shown the objects themselves, one
+    /// to a line, each by a name of its own, and not the room description or the inventory as the player reads them:
+    /// from prose it named fixed scenery ("take everything but the sword" took in the rug and the trophy case), and
+    /// it could not know what a pronoun stood for. A name it gives back from the list is that object; any other name
+    /// is looked up as the player's own word for something.
+    /// </summary>
+    private async Task<(string[] Names, IReadOnlyDictionary<string, IItem> Listed)> Ask(bool take, IContext context,
+        SimpleIntent action)
+    {
+        var command = action.Pronouns?.Command ?? action.OriginalInput;
+        var (listing, also) = TakeDropSelector.Listing(take, command, context, action.Pronouns);
+        var lines = string.Join(Environment.NewLine, listing.Select(line => line.Line).Append(also)).TrimEnd();
+
+        var names = WithoutArticles(take
+            ? await itemParser.GetListOfItemsToTake(command, lines)
+            : await itemParser.GetListOfItemsToDrop(command, lines));
+
+        var listed = new Dictionary<string, IItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (item, name, _) in listing)
+            listed.TryAdd(name, item);
+        return (names, listed);
+    }
+
+    /// <summary>
+    /// The parser's answer as a choice of objects, which is then taken or dropped exactly as the selector's is. A
+    /// name from the list it was shown is that object. Any other name is the player's own word, given back because
+    /// nothing in the list fits it, or another way of naming an object. It stands for an object only when every
+    /// word of it is one of that object's own: something in the list, or something here that the list leaves out (a
+    /// bedistor fused to its socket can't be taken, and has its own answer for trying). Otherwise the thing is
+    /// missing. It is never matched loosely: "lower card", with only the ID card about, used to find the ID card by
+    /// its "card" (issues #502 and #536).
+    /// </summary>
+    private static TakeDropChoice Chosen(string[] names, IReadOnlyDictionary<string, IItem> listed,
+        PronounMeanings? pronouns, Func<string, IItem?> resolveNoun)
+    {
+        var items = new List<IItem>();
+        var missing = new List<string>();
+        foreach (var name in names)
         {
-            // The AI may return a compound phrase (e.g. "brass lantern") that doesn't resolve;
-            // fall back to the noun the IntentParser already extracted from the player's input.
-            var item = Repository.GetItemInScope(items[0], context)
-                       ?? Repository.GetItemInScope(action.Noun, context);
+            // The pronoun itself for an answer: what it means is already settled.
+            if (pronouns?.Objects.TryGetValue(name.ToLowerInvariant(), out var meant) == true && meant.Count > 0)
+            {
+                items.AddRange(meant.Except(items));
+                continue;
+            }
 
-            item = ItemThePlayerActuallyNamed(item, action,
-                noun => Repository.GetItemInScope(noun, context));
+            if (!listed.TryGetValue(name, out var item))
+            {
+                var namedBy = listed.Values.Distinct().Where(candidate => NounMatch.IsInItsOwnWords(candidate, name)).ToList();
+                item = namedBy.Count == 1 ? namedBy[0] : resolveNoun(name);
+                if (item is not null && !NounMatch.IsInItsOwnWords(item, name))
+                    item = null;
+            }
 
-            return TakeOrDropInteractionProcessor.TakeIt(context, item);
+            if (item is null)
+                missing.Add(name);
+            else if (!items.Contains(item))
+                items.Add(item);
         }
 
-        // Issue #537: the take list-parser only ever sees the room description and, asked which of *those*
-        // things the player wants, returns the whole room when the player names something that isn't in it
-        // (the reported case was "take medicine" with the medicine inside a held, open bottle). A multi-element
-        // result for a command that names exactly one object is the parser failing to find the noun, not the
-        // player asking for all of them - so resolve the player's own noun and take that one thing. Only a
-        // genuinely quantified command ("take all", "take X and Y") should sweep the room, and
-        // NamesASingleObject is precisely what tells the two apart (issue #502).
-        //
-        // Issue #536, one branch over: GetItemInScope matches by loose containment and reaches into worn/held
-        // containers, so following the noun unguarded would still drag a pocketed item up by a bare noun -
-        // "take lower card" in a populated room pulling the ID card out by its "card". StrictlyNamedItem requires
-        // the resolved object to be *precisely* named; a suffix-word coincidence falls through to the refusal.
-        if (NounMatch.NamesASingleObject(action.Noun, action.OriginalInput))
-            return TakeOrDropInteractionProcessor.TakeIt(context, StrictlyNamedItem(action, noun => Repository.GetItemInScope(noun, context)));
-
-        // When taking multiple items, we need to provide feedback for items that don't exist
-        var itemsWithFeedback = items
-            .Select(itemNoun => (itemNoun, Repository.GetItemInScope(itemNoun, context)))
-            .ToList();
-
-        return new PositiveInteractionResult(await TakeEverythingProcessor.TakeAll(context, itemsWithFeedback, client));
+        return new TakeDropChoice(items, missing, OneObject: false, SomethingUnknown: false);
     }
 
     /// <summary>
@@ -160,50 +156,16 @@ internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemP
     private static partial System.Text.RegularExpressions.Regex ArticleRegex();
 
     /// <summary>
-    /// Issue #502: the AI take/drop list-parser only ever sees the room description (take) or the
-    /// inventory listing (drop), and is asked which of *those* things the player wants. When exactly
-    /// one candidate is present it returns that candidate for essentially any noun - a typo, a word
-    /// the port doesn't implement, or the name of something the player is carrying - because there is
-    /// nothing else it could name. Treating "the parser returned one thing" as "the player asked for
-    /// that thing" silently pocketed (or dropped) an unnamed object and answered a bare "Taken."
-    ///
-    /// <para>This is the take/drop policy: the parser's candidate wins unless the noun the player
-    /// actually typed contradicts it, in which case their own noun wins - resolved through
-    /// <see cref="StrictlyNamedItem"/> so a loose suffix-word coincidence cannot substitute a different
-    /// object (issue #536), and when it resolves to nothing the caller's null handling produces a
-    /// <see cref="NoNounMatchInteractionResult"/> instead of a wrong-item success. The predicates it
-    /// leans on are general noun logic and live in <see cref="NounMatch"/>; see
-    /// <see cref="NounMatch.NamesASingleObject"/> in particular for why a quantified or multi-object
-    /// command must be left alone entirely.</para>
-    /// </summary>
-    private static IItem? ItemThePlayerActuallyNamed(IItem? candidate, SimpleIntent action,
-        Func<string, IItem?> resolveNoun)
-    {
-        // No noun to check against (e.g. a bare "take"/"drop" the parser expanded for us), or nothing
-        // resolved at all - leave the caller's existing behavior exactly as it was.
-        if (candidate is null || string.IsNullOrWhiteSpace(action.Noun))
-            return candidate;
-
-        if (!NounMatch.NamesASingleObject(action.Noun, action.OriginalInput))
-            return candidate;
-
-        return NounMatch.CouldName(candidate, action.Noun) ? candidate : StrictlyNamedItem(action, resolveNoun);
-    }
-
-    /// <summary>
-    /// The single seam through which every take/drop branch resolves the noun the player *actually
-    /// typed* as the authoritative pick (the zero-, single- re-resolution, and multi-candidate paths).
-    /// It resolves through the given lookup but accepts the result only when the noun *precisely* names
-    /// it (<see cref="NounMatch.PreciselyNames"/>).
+    /// For an empty answer to a command that names one object: the object the player's noun names, accepted only
+    /// when the noun *precisely* names it (<see cref="NounMatch.PreciselyNames"/>).
     ///
     /// <para>The resolvers used here (<see cref="Repository.GetItemInScope"/>,
     /// <see cref="Repository.GetItemInInventory"/>) match by loose word-boundary containment and reach
     /// into worn/held containers, so resolving the player's noun unguarded lets a bare candidate noun be
     /// dragged out by any phrase that merely ends in it - "lower card" pulling the ID card up by its
-    /// "card" (issue #536). Funnelling all three branches through here means the precise-name guard
-    /// cannot be added to one branch and forgotten in another. Returns null - which the TakeIt/DropIt
-    /// callers turn into a <see cref="NoNounMatchInteractionResult"/> - when the noun is empty, resolves
-    /// to nothing, or resolves only by a loose suffix-word coincidence.</para>
+    /// "card" (issue #536). Returns null - which the TakeIt/DropIt callers turn into a
+    /// <see cref="NoNounMatchInteractionResult"/> - when the noun is empty, resolves to nothing, or resolves
+    /// only by a loose suffix-word coincidence.</para>
     /// </summary>
     private static IItem? StrictlyNamedItem(SimpleIntent action, Func<string, IItem?> resolveNoun)
     {

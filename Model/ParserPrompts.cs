@@ -3,25 +3,22 @@ namespace Model;
 /// <summary>The prompts given to the GPT command parser and to the GPT take/drop list parser.</summary>
 public static class ParserPrompts
 {
-    public static readonly string TakeUserPrompt = """
-                                                         The player is in this location:
-                                                         -------------------------
-                                                         {0}
-                                                         -------------------------
-                                                         They wrote: "{1}"
+    /// <summary>{0}: the objects the player could take, one to a line. {1}: the command.</summary>
+    public static readonly string TakeUserPrompt = ListPrompt("These are the objects the player could take", "take");
 
-                                                         Reply with a JSON object containing an "items" array with the item name(s) they wish to take. Keep compound nouns together as single items (e.g., "id card", "brass lantern", "scrub brush"). Only return multiple array elements if the player wants multiple different items. Example: {{"items": ["id card"]}} or {{"items": ["sword", "shield"]}}
-                                                         """;
+    /// <summary>{0}: the objects the player is holding, one to a line. {1}: the command.</summary>
+    public static readonly string DropUserPrompt = ListPrompt("These are the objects the player is holding", "drop");
 
-    public static readonly string DropUserPrompt = """
-                                                   The player has the following items in their inventory:
-                                                   -------------------------
-                                                   {0}
-                                                   -------------------------
-                                                   They wrote: "{1}"
+    private static string ListPrompt(string theseAre, string verb) =>
+        $$$"""
+          {{{theseAre}}}, one to a line. A line starts with the object's name; other names for it, where it is and what a pronoun means in this command may follow:
+          -------------------------
+          {0}
+          -------------------------
+          They wrote: "{1}"
 
-                                                   Reply with a JSON object containing an "items" array with the item name(s) they wish to drop. Keep compound nouns together as single items (e.g., "id card", "brass lantern", "scrub brush"). Only return multiple array elements if the player wants multiple different items. Example: {{"items": ["id card"]}} or {{"items": ["sword", "shield"]}}
-                                                   """;
+          Reply with a JSON object containing an "items" array with the object(s) they wish to {{{verb}}}. Name an object from the list by the name its line starts with, exactly as written, without the part in parentheses or anything after it. "all" and "everything" mean every object in the list, except the ones they exclude. If they ask for something that is not in the list, give it the name they used. Only return multiple array elements if the player wants multiple different objects. Example: {{"items": ["id card"]}} or {{"items": ["sword", "shield"]}}
+          """;
 
     public static readonly string SystemPrompt =
         """

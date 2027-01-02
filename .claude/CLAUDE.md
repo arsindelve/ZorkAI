@@ -84,7 +84,8 @@ Rules:
   `IntegrationTests/Pronouns/` holds the pronoun corpus (issue #612, see its README); its integrity tests need
   nothing and run in CI, and its Jev run (`--filter "TestCategory=PronounCorpus"`) is [Explicit].
   `LiveWalkthroughTests` (`--filter "TestCategory=LiveWalkthrough"`, about 2 minutes a game) wins Zork I and Planetfall
-  with live parsing, replaying the unit tests' `WalkthroughTestOne` scripts. Run it after changing the parser, its model
+  with live parsing, replaying the unit tests' `WalkthroughTestOne` scripts, each twice: once as played, and once with
+  Jev silent on take and drop so that every one goes through the GPT list parser. Run it after changing the parser, its model
   or its prompt; it needs `TYPESAFE_API_KEY` and `OPEN_AI_KEY`, no AWS.
 
 The Lambda APIs have **no test projects of their own** — the controllers, entry points and Startup
@@ -137,9 +138,12 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   (so the game can ask which), and one for "something the game has never heard of?" (so the narrator can answer for
   the spaceship in "the bottle and the spaceship"), pinned to `jev-1.16.0`. Pronouns reach it as the objects the pronoun resolver
   chose (`IntentBase.Pronouns`), never as nouns. When Jev picks wrong, give it the missing fact; don't override its
-  answer. No answer falls back to the GPT `OpenAITakeAndDropListParser`. Rerun `IntegrationTests/TakeDropSelectorTests`
-  (both models on the same game state) and `TakeDropPlayThroughTests` (the whole engine, live command parser included)
-  before changing it or its model.
+  answer. No answer falls back to the GPT `OpenAITakeAndDropListParser` (`TakeDropListFallback`), which is shown the
+  same objects, one to a line, never the room's prose, and answers with their names. Its answer becomes the same
+  `TakeDropChoice` and is acted on by the same code: a name from the list is that object, and any other name is the
+  player's word for something missing unless every word of it is an object's own (`NounMatch.IsInItsOwnWords`).
+  Rerun `IntegrationTests/TakeDropSelectorTests` (both models on the same game state) and `TakeDropPlayThroughTests`
+  (the whole engine, live command parser included) before changing either or its model.
 - **Verbs are not names**: the pronoun resolver drops objects the pronoun's own clause names ("put the coin in it" is
   not the coin), but not for the clause's verbs: "light it" must still offer the lantern, which answers to "light".
 - **Not a command**: the GPT parser answers `<intent>none</intent>` for a bare reply to the game ("no", "yes", "ok"),

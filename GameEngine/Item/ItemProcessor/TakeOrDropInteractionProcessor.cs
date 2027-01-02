@@ -133,7 +133,7 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
     /// Takes exactly what the selector chose. These are the objects themselves, each judged on its own against the
     /// whole command, so none of the second-guessing the list parser's names need applies.
     /// </summary>
-    private static async Task<InteractionResult> TakeChosen(IContext context, TakeDropChoice choice,
+    internal static async Task<InteractionResult> TakeChosen(IContext context, TakeDropChoice choice,
         IGenerationClient client) => choice switch
     {
         { OneObject: true, Items.Count: > 1 } => NounDisambiguator.Between(choice.Items, "take {0}"),
@@ -144,7 +144,7 @@ public class TakeOrDropInteractionProcessor : IVerbProcessor
     };
 
     /// <summary>Drops exactly what the selector chose; see <see cref="TakeChosen"/>.</summary>
-    private static async Task<InteractionResult> DropChosen(IContext context, TakeDropChoice choice,
+    internal static async Task<InteractionResult> DropChosen(IContext context, TakeDropChoice choice,
         IGenerationClient client) => choice switch
     {
         { OneObject: true, Items.Count: > 1 } => NounDisambiguator.Between(choice.Items, "drop {0}"),

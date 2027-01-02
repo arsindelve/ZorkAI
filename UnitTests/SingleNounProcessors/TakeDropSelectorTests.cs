@@ -429,6 +429,121 @@ public class TakeDropSelectorTests
         _gpt.Verify(p => p.GetListOfItemsToTake("take the sack", It.IsAny<string>()), Times.Once);
     }
 
+    /// <summary>What the GPT parser was shown for the command, when Jev has no answer.</summary>
+    private async Task<string> ShownToGpt(IContext context, IntentBase intent)
+    {
+        var shown = "";
+        _gpt.Setup(p => p.GetListOfItemsToTake(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string _, string listing) => shown = listing).ReturnsAsync([]);
+        _gpt.Setup(p => p.GetListOfItemsToDrop(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback((string _, string listing) => shown = listing).ReturnsAsync([]);
+        var processor = new TakeOrDropInteractionProcessor(_gpt.Object, new TakeDropSelector(NoAnswer()));
+
+        if (intent is TakeIntent take)
+            await processor.Process(take, context, Mock.Of<IGenerationClient>());
+        else
+            await processor.Process((DropIntent)intent, context, Mock.Of<IGenerationClient>());
+        return shown;
+    }
+
+    [Test]
+    public async Task Should_ShowGptTheObjectsThePlayerCouldTake_NotTheRoomsProse()
+    {
+        // Shown the room description, GPT took "everything but the sword" to include the rug and the trophy case,
+        // which the prose mentions and nobody can pick up.
+        var context = new ZorkIContext { CurrentLocation = Repository.GetLocation<LivingRoom>() };
+
+        var shown = await ShownToGpt(context,
+            new TakeIntent { OriginalInput = "take everything but the sword", Noun = "everything" });
+
+        shown.Split('\n').Select(line => line.Trim()).Should().BeEquivalentTo(
+            "brass lantern (also called lantern, lamp, light)",
+            "sword (also called glamdring, orcrist, elvish)");
+    }
+
+    [Test]
+    public async Task Should_ShowGptWhatThePlayerHolds_AndWhatItMeans_When_Dropping()
+    {
+        var context = InKitchen();
+        var bottle = Repository.GetItem<Bottle>();
+        var sack = Repository.GetItem<BrownSack>();
+        context.ItemPlacedHere(sack);
+        context.ItemPlacedHere(bottle);
+        var pronouns = new PronounMeanings("drop it",
+            new Dictionary<string, IReadOnlyList<IItem>> { ["it"] = [bottle] });
+
+        var shown = await ShownToGpt(context,
+            new DropIntent { OriginalInput = "drop bottle", Noun = "bottle", Pronouns = pronouns });
+
+        shown.Split('\n').Select(line => line.Trim()).Should().BeEquivalentTo(
+            "brown sack (also called sack, bag, elongated brown sack). In this command, \"it\" does not mean this object.",
+            "bottle (also called glass bottle). In this command, \"it\" means this object.");
+        _gpt.Verify(p => p.GetListOfItemsToDrop("drop it", It.IsAny<string>()), Times.Once);
+    }
+
+    [Test]
+    public async Task Should_TellGptWhatTheCommandNamesThatIsNotInTheList()
+    {
+        // "manual" is the owner's manual, which is not in hand. Shown only the leaflet, GPT takes it for that.
+        var context = InKitchen();
+        context.ItemPlacedHere(Repository.GetItem<Leaflet>());
+        Repository.GetItem<Manual>();
+
+        var shown = await ShownToGpt(context, new DropIntent { OriginalInput = "drop the manual", Noun = "manual" });
+
+        shown.Split('\n').Select(line => line.Trim()).Should().BeEquivalentTo(
+            "leaflet (also called mail, booklet, pamphlet, advertisement)",
+            "The game also has a \"manual\", which is not one of these.");
+    }
+
+    [Test]
+    public async Task Should_NotMatchAnEchoedNameLoosely_When_GptGivesThePlayersWordBack()
+    {
+        // Issue #536, as GPT answers it now: "lower card" back, because nothing in the list is one. Looked up the old
+        // way, that found the ID card by its "card".
+        var context = InKitchen();
+        var idCard = Repository.GetItem<Planetfall.Item.Feinstein.IdCard>();
+        context.ItemPlacedHere(idCard);
+        _gpt.Setup(p => p.GetListOfItemsToDrop(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(["lower card"]);
+        var processor = new TakeOrDropInteractionProcessor(_gpt.Object, new TakeDropSelector(NoAnswer()));
+
+        var (_, reply) = await processor.Process(new DropIntent { OriginalInput = "drop lower card", Noun = "lower card" },
+            context, Mock.Of<IGenerationClient>());
+
+        context.Items.Should().Contain(idCard);
+        reply.Should().Be("You don't have that!");
+    }
+
+    [Test]
+    public async Task Should_KnowAnObjectByItsOwnWords_When_GptDoesNotUseTheListsName()
+    {
+        var context = new ZorkIContext { CurrentLocation = Repository.GetLocation<LivingRoom>() };
+        _gpt.Setup(p => p.GetListOfItemsToTake(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(["elvish sword"]);
+        var processor = new TakeOrDropInteractionProcessor(_gpt.Object, new TakeDropSelector(NoAnswer()));
+
+        await processor.Process(new TakeIntent { OriginalInput = "take the sword", Noun = "sword" }, context,
+            Mock.Of<IGenerationClient>());
+
+        context.Items.Should().Equal(Repository.GetItem<Sword>());
+    }
+
+    [Test]
+    public async Task Should_TakeTheObjectGptNamesFromTheList()
+    {
+        // Both lanterns answer to "lantern"; the list names each by a name of its own.
+        var context = new ZorkIContext { CurrentLocation = Repository.GetLocation<LivingRoom>() };
+        var burnedOut = Repository.GetItem<BurnedOutLantern>();
+        ((ICanContainItems)context.CurrentLocation).ItemPlacedHere(burnedOut);
+        _gpt.Setup(p => p.GetListOfItemsToTake("take the dead lantern", It.IsAny<string>()))
+            .ReturnsAsync(["burned-out lantern"]);
+        var processor = new TakeOrDropInteractionProcessor(_gpt.Object, new TakeDropSelector(NoAnswer()));
+
+        await processor.Process(new TakeIntent { OriginalInput = "take the dead lantern", Noun = "lantern" }, context,
+            Mock.Of<IGenerationClient>());
+
+        context.Items.Should().Equal(burnedOut);
+    }
+
     [Test]
     public async Task Should_NotAskGpt_When_JevChoosesWhatToDrop()
     {

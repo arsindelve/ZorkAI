@@ -20,15 +20,17 @@ namespace IntegrationTests;
 ///     pronouns and for what to take or drop, and the conversation classifier. The script, its expected replies and
 ///     its fixed dice are those of the unit-test walkthrough, which runs on a canned parser.
 /// </summary>
-[TestFixture]
+[TestFixture(LiveWalkthrough.JevTakesAndDrops)]
+[TestFixture(LiveWalkthrough.GptTakesAndDrops)]
 [Explicit("Calls Jev and the live OpenAI parsers")]
 [Category(LiveWalkthrough.Category)]
 [NonParallelizable] // the Repository is static
-public class LiveZorkWalkthroughTests : ZorkWalkthrough.WalkthroughTestBase
+public class LiveZorkWalkthroughTests(string takesAndDrops) : ZorkWalkthrough.WalkthroughTestBase
 {
     protected override GameEngine<ZorkI, ZorkIContext> StartGame()
     {
-        var engine = LiveGame.Start<ZorkI, ZorkIContext>(LiveWalkthrough.ParseConversation, LiveWalkthrough.ListParser);
+        var engine = LiveGame.Start<ZorkI, ZorkIContext>(LiveWalkthrough.ParseConversation, LiveWalkthrough.ListParser,
+            LiveWalkthrough.JevFor(takesAndDrops));
         engine.Context.Verbosity = Verbosity.Verbose;
         Repository.GetLocation<WestOfHouse>().Init();
         return engine;
@@ -52,11 +54,12 @@ public class LiveZorkWalkthroughTests : ZorkWalkthrough.WalkthroughTestBase
 ///     Planetfall from Deck Nine to the cure, with all the parsing live, as in <see cref="LiveZorkWalkthroughTests" />.
 ///     What Floyd answers stays canned: his replies come from the Floyd Lambda, which does no parsing.
 /// </summary>
-[TestFixture]
+[TestFixture(LiveWalkthrough.JevTakesAndDrops)]
+[TestFixture(LiveWalkthrough.GptTakesAndDrops)]
 [Explicit("Calls Jev and the live OpenAI parsers")]
 [Category(LiveWalkthrough.Category)]
 [NonParallelizable] // the Repository is static
-public class LivePlanetfallWalkthroughTests : PlanetfallWalkthrough.WalkthroughTestBase
+public class LivePlanetfallWalkthroughTests(string takesAndDrops) : PlanetfallWalkthrough.WalkthroughTestBase
 {
     protected override GameEngine<PlanetfallGame, PlanetfallContext> StartGame()
     {
@@ -64,7 +67,7 @@ public class LivePlanetfallWalkthroughTests : PlanetfallWalkthrough.WalkthroughT
         GetTarget();
 
         var engine = LiveGame.Start<PlanetfallGame, PlanetfallContext>(LiveWalkthrough.ParseConversation,
-            LiveWalkthrough.ListParser);
+            LiveWalkthrough.ListParser, LiveWalkthrough.JevFor(takesAndDrops));
         engine.Context.Verbosity = Verbosity.Verbose;
         Repository.GetLocation<DeckNine>().Init();
 
@@ -94,6 +97,28 @@ internal static class LiveWalkthrough
     ///     then): the GPT list parser. A walkthrough is about winning with live parsing, not about which model read it.
     /// </summary>
     public static IAITakeAndAndDropParser ListParser => new OpenAITakeAndDropListParser(null);
+
+    /// <summary>The game as it is played: Jev picks what a take or drop means.</summary>
+    public const string JevTakesAndDrops = "Jev takes and drops";
+
+    /// <summary>
+    ///     The game as it is played while Jev has no answer for a take or drop: every one of them goes to the GPT list
+    ///     parser. Jev still settles the pronouns.
+    /// </summary>
+    public const string GptTakesAndDrops = "GPT takes and drops";
+
+    public static Func<IJevClient, IJevClient>? JevFor(string takesAndDrops) =>
+        takesAndDrops == GptTakesAndDrops ? jev => new SilentOnTakeAndDrop(jev) : null;
+
+    private sealed class SilentOnTakeAndDrop(IJevClient jev) : IJevClient
+    {
+        public Task<IReadOnlyDictionary<string, JevAnswer>?> AskAsync(string feature, object state,
+            IReadOnlyDictionary<string, JevQuestion> questions, string? model = null,
+            CancellationToken cancellationToken = default) =>
+            feature == GameEngine.Item.ItemProcessor.TakeDropSelector.Feature
+                ? Task.FromResult<IReadOnlyDictionary<string, JevAnswer>?>(null)
+                : jev.AskAsync(feature, state, questions, model, cancellationToken);
+    }
 
     /// <summary>The self-hosted classifier behind the Jev gate: live, and it needs no AWS account.</summary>
     public static IParseConversation ParseConversation(IJevClient jev)
