@@ -164,6 +164,28 @@ internal static class PlayerWordRecovery
         return remainder.Count == 0 ? null : (string.Join(' ', remainder), preposition);
     }
 
+    /// <summary>
+    ///     The parser's own noun without its article, when <see cref="KeepPlayersWords" /> took more than that off
+    ///     it; null when the two are the same noun.
+    /// </summary>
+    internal static string? NounAsParsed(string parsed, string kept)
+    {
+        var full = string.Join(' ', DropLeadingDeterminers(WordsKeepingApostrophes(parsed)));
+        return full.Length == 0 || full.Equals(kept, StringComparison.OrdinalIgnoreCase) ? null : full;
+    }
+
+    private static readonly char[] SeparatorsButTheApostrophe = WordSeparators.Where(c => c != '\'').ToArray();
+
+    /// <summary>The words of a phrase, each with the apostrophe inside it; quotation marks around a word come off.</summary>
+    private static List<string> WordsKeepingApostrophes(string? phrase)
+    {
+        return (phrase ?? "")
+            .Split(SeparatorsButTheApostrophe, StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => word.Trim('\''))
+            .Where(word => word.Length > 0)
+            .ToList();
+    }
+
     internal static List<string> DropLeadingDeterminers(List<string> words)
     {
         return words.SkipWhile(Determiners.Contains).ToList();
@@ -180,14 +202,14 @@ internal static class PlayerWordRecovery
     /// </remarks>
     internal static string KeepPlayersWords(string noun, string? originalInput)
     {
-        var words = noun.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries).ToList();
+        // An apostrophe is part of its word: "pilot's seat" is two words, and cut at the apostrophe it came back
+        // as "pilot s seat", which names nothing.
+        var words = WordsKeepingApostrophes(noun);
         var bare = DropLeadingDeterminers(words);
         if (bare.Count == 0)
             return noun;
 
-        var typed = (originalInput ?? "")
-            .Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var typed = WordsKeepingApostrophes(originalInput).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (typed.Contains(bare[^1]))
             bare = bare.SkipWhile(word => !typed.Contains(word)).ToList();
 

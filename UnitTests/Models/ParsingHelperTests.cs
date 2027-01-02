@@ -314,6 +314,9 @@ public class ParsingHelperTests
     [TestCase("act", "press a", "a", "a")]
     [TestCase("take", "take the rug", "oriental rug", "rug")]
     [TestCase("drop", "drop the rug", "the rug", "rug")]
+    // An apostrophe is part of the word it is in.
+    [TestCase("act", "examine the pilot's seat", "the pilot's seat", "pilot's seat")]
+    [TestCase("act", "examine the bird's nest", "small bird's nest", "bird's nest")]
     public void GetIntent_KeepsThePlayersWordsForTheNoun(string intent, string input, string tagged, string expected)
     {
         var response = $"<intent>{intent}</intent><verb>use</verb><noun>{tagged}</noun>";

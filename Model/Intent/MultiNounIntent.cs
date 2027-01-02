@@ -14,6 +14,12 @@ public record MultiNounIntent : IntentBase
 
     public required string NounTwo { get; init; }
 
+    /// <summary>As <see cref="SimpleIntent.NounAsParsed" />, for the first noun.</summary>
+    public string? NounOneAsParsed { get; init; }
+
+    /// <summary>As <see cref="SimpleIntent.NounAsParsed" />, for the second noun.</summary>
+    public string? NounTwoAsParsed { get; init; }
+
     public required string Preposition { get; set; }
 
     public required string OriginalInput { get; set; }

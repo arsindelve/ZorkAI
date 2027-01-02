@@ -140,6 +140,8 @@ public static class ParsingHelper
         var prepositionTag = ExtractElementsByTag(response, "preposition").SingleOrDefault();
 
         var nouns = ExtractNouns(response, originalInput);
+        var asParsed = ExtractElementsByTag(response, "noun")
+            .Select((parsed, i) => PlayerWordRecovery.NounAsParsed(parsed, nouns[i])).ToList();
         if (!nouns.Any())
         {
             // Issue #538: the model tagged the intent and the verb but no object at all, and the whole
@@ -155,6 +157,7 @@ public static class ParsingHelper
             }
 
             nouns = [recovered.Value.Noun];
+            asParsed = [null];
             if (string.IsNullOrEmpty(prepositionTag))
                 prepositionTag = recovered.Value.Preposition;
         }
@@ -166,6 +169,7 @@ public static class ParsingHelper
             {
                 Verb = verbTag,
                 Noun = nouns.Single(),
+                NounAsParsed = asParsed.Single(),
                 Adverb = prepositionTag,
                 Adjective = adjectives,
                 OriginalInput = originalInput,
@@ -197,6 +201,8 @@ public static class ParsingHelper
             {
                 NounOne = nouns[0],
                 NounTwo = nouns[1],
+                NounOneAsParsed = asParsed[0],
+                NounTwoAsParsed = asParsed[1],
                 Verb = verbTag,
                 Preposition = prepositionTag,
                 OriginalInput = originalInput,

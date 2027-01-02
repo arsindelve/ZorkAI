@@ -7,6 +7,11 @@ namespace GameEngine.Turn;
 ///     The live parser completes a noun from the room description, and can complete it into another object: with the gold
 ///     coffin in the trophy case, "put gold in case" comes back as putting the "gold coffin" there, although the player is
 ///     holding the pot of gold. When what they typed is the exact name of one object here, that is the one they meant.
+///     <para>
+///         The other way round: the words the parser added are taken off a noun before it gets here ("small slot" is
+///         the "slot"), and an object can be known only by the longer name. "seat" names nothing in the spacetruck;
+///         the parser's "pilot seat" does, so that is put back.
+///     </para>
 /// </summary>
 internal static class PlayersNoun
 {
@@ -14,18 +19,28 @@ internal static class PlayersNoun
     {
         return intent switch
         {
-            SimpleIntent { Noun: { } noun } simple => simple with { Noun = Restore(noun, command, context) },
+            SimpleIntent { Noun: { } noun } simple => simple with
+            {
+                Noun = Restore(noun, simple.NounAsParsed, command, context)
+            },
             MultiNounIntent multi => multi with
             {
-                NounOne = Restore(multi.NounOne, command, context),
-                NounTwo = Restore(multi.NounTwo, command, context)
+                NounOne = Restore(multi.NounOne, multi.NounOneAsParsed, command, context),
+                NounTwo = Restore(multi.NounTwo, multi.NounTwoAsParsed, command, context)
             },
             _ => intent
         };
     }
 
-    private static string Restore(string noun, string? command, IContext context)
+    private static string Restore(string noun, string? asParsed, string? command, IContext context)
     {
+        if (asParsed is not null)
+        {
+            var here = ItemsHere(context).ToList();
+            if (!here.Any(item => IsNamed(item, noun)) && here.Any(item => IsNamed(item, asParsed)))
+                return asParsed;
+        }
+
         var commandWords = Words(command).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var words = Words(noun);
         var typed = words.TakeWhile(commandWords.Contains).ToList();
