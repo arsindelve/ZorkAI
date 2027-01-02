@@ -113,7 +113,8 @@ public sealed partial class TakeDropSelector(IJevClient jev, string model = Take
         };
         for (var i = 0; i < items.Count; i++)
             questions[$"o{i}"] = JevQuestion.Noul($"Does the player's command ask to {verb} the {Describe(items[i])}?" +
-                                                  WhatPronounsMean(items[i], pronouns) + others, Yes, No);
+                                                  WhatPronounsMean(items[i], pronouns) +
+                                                  WhoseNameItIs(items[i], names, items) + others, Yes, No);
         for (var i = 0; i < missing.Count; i++)
             questions[$"m{i}"] = JevQuestion.Noul($"Does the player's command ask to {verb} the {missing[i]}?",
                 $"Yes: the words of the command ask to {verb} it, whether or not it is here.", NoToMissing);
@@ -207,6 +208,23 @@ public sealed partial class TakeDropSelector(IJevClient jev, string model = Take
             .Select(p => $" In this command, \"{p.Key}\" " + (p.Value.Contains(item)
                 ? "means this object."
                 : "does not mean this object.")));
+
+    /// <summary>
+    ///     "take gold", with the pot of gold beside the solid-gold coffin: "gold" is the pot's name, and the coffin has
+    ///     it only inside "gold coffin". Jev, not told which, put the coffin just under a yes and now and then over it,
+    ///     and the game asked which one. Said only of a word that is another listed object's whole name and no more
+    ///     than part of this one's; two lanterns that both answer to "lantern" are still both meant.
+    /// </summary>
+    private static string WhoseNameItIs(IItem item, IReadOnlySet<string> names, IReadOnlyList<IItem> items)
+    {
+        var own = NamesOf(item).ToHashSet();
+        return string.Concat(names
+            .Where(name => !own.Contains(name) && own.Any(mine => mine.Split(' ', '-').Contains(name)))
+            .Select(name => (name, others: items.Where(other => other != item && NamesOf(other).Contains(name)).ToList()))
+            .Where(word => word.others.Count > 0)
+            .Select(word => $" \"{word.name}\" is a name of the {string.Join(" and the ", word.others.Select(NameOf))} " +
+                            "here, and only part of a name of this object."));
+    }
 
     /// <summary>
     ///     Issues #502 and #536: told only of the ID card, Jev takes "drop lower card" for it: it cannot know that name

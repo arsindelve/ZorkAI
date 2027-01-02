@@ -230,6 +230,37 @@ public class TakeDropSelectorTests
         new(command, new Dictionary<string, IReadOnlyList<IItem>> { [word] = items });
 
     [Test]
+    public async Task Should_TellJevWhoseNameAWordIs_When_AnotherObjectOnlyHasItInALongerName()
+    {
+        // "take gold", with the pot of gold beside the solid-gold coffin. "gold" is the pot's name; the coffin has it
+        // only inside "gold coffin". Not told so, Jev put the coffin at 0.37 to 0.46 against a yes at 0.5, and now
+        // and then the game asked "Do you mean the solid-gold coffin or the pot of gold?".
+        var context = InKitchen();
+        var kitchen = (ICanContainItems)context.CurrentLocation;
+        kitchen.ItemPlacedHere(Repository.GetItem<Coffin>());
+        kitchen.ItemPlacedHere(Repository.GetItem<PotOfGold>());
+
+        var questions = await QuestionsFor("take gold", context, drop: false);
+
+        const string told = "\"gold\" is a name of the pot here, and only part of a name of this object.";
+        questions.Should().ContainSingle(q => q.Contains(told)).Which.Should().Contain("the coffin");
+    }
+
+    [Test]
+    public async Task Should_NotSayWhoseNameAWordIs_When_ItIsNoPartOfThisObjectsNames()
+    {
+        // "take gold" says nothing new about the bottle, and "take lantern" nothing about either lantern.
+        var context = InKitchen();
+        var kitchen = (ICanContainItems)context.CurrentLocation;
+        kitchen.ItemPlacedHere(Repository.GetItem<PotOfGold>());
+        kitchen.ItemPlacedHere(Repository.GetItem<Lantern>());
+        kitchen.ItemPlacedHere(Repository.GetItem<BurnedOutLantern>());
+
+        (await QuestionsFor("take gold", context, drop: false)).Should().NotContain(q => q.Contains("is a name of"));
+        (await QuestionsFor("take lantern", context, drop: false)).Should().NotContain(q => q.Contains("is a name of"));
+    }
+
+    [Test]
     public async Task Should_TellJevWhichOfTwoCardsItMeans_When_TheyShareANoun()
     {
         var context = InKitchen();
