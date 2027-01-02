@@ -1,4 +1,5 @@
-﻿using GameEngine.Location;
+using Model;
+using GameEngine.Location;
 using Model.AIGeneration;
 using Model.Intent;
 using Model.Interface;
@@ -62,7 +63,7 @@ public class Dam : LocationBase
     public override async Task<InteractionResult> RespondToSimpleInteraction(SimpleIntent action, IContext context,
         IGenerationClient client, IItemProcessorFactory itemProcessorFactory)
     {
-        if (action.Verb.ToLowerInvariant() == "turn" && action.Noun?.ToLowerInvariant() == "bolt")
+        if (Vocabulary.VerbAsRead(action.Verb) == "turn" && action.Noun?.ToLowerInvariant() == "bolt")
             return new PositiveInteractionResult("Your bare hands don't appear to be enough.");
 
         return await base.RespondToSimpleInteraction(action, context, client, itemProcessorFactory);
@@ -82,10 +83,10 @@ public class Dam : LocationBase
             !action.NounTwo.ToLowerInvariant().Trim().Contains("wrench"))
             return await base.RespondToMultiNounInteraction(action, context);
 
-        if (!verbs.Contains(action.Verb.ToLowerInvariant().Trim()))
+        if (!action.MatchVerb(verbs))
             return await base.RespondToMultiNounInteraction(action, context);
 
-        if (!prepositions.Contains(action.Preposition.ToLowerInvariant().Trim()))
+        if (!action.MatchPreposition(prepositions))
             return await base.RespondToMultiNounInteraction(action, context);
 
         if (!context.HasItem<Wrench>() && HasItem<Wrench>())

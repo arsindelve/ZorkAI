@@ -500,4 +500,31 @@ public class LiveParserShapeTests : EngineTestsBase
 
         target.Context.CurrentLocation.Should().BeOfType<Planetfall.Location.Kalamontee.Dorm.DormA>(response);
     }
+
+    // One bunk object was put into all four dorms, and belonged to whichever was built last: in the others it
+    // was out of reach, so "board the bed" found nothing to board (CLAUDE.md, shared-instance scope corruption).
+    // Each dorm has its own bunk now, and they share the one fact of whether the player is in bed.
+    [TestCase(typeof(Planetfall.Location.Kalamontee.Dorm.DormA))]
+    [TestCase(typeof(Planetfall.Location.Kalamontee.Dorm.DormB))]
+    [TestCase(typeof(Planetfall.Location.Kalamontee.Dorm.DormC))]
+    [TestCase(typeof(Planetfall.Location.Kalamontee.Dorm.DormD))]
+    public async Task TheBunk_IsWithinReach_InEveryDorm_WhenAllOfThemAreBuilt(Type dorm)
+    {
+        var target = GetTarget(ParserReturning("<intent>board</intent><verb>board</verb><noun>bed</noun>"));
+        GetLocation<Planetfall.Location.Kalamontee.Dorm.DormA>();
+        GetLocation<Planetfall.Location.Kalamontee.Dorm.DormB>();
+        GetLocation<Planetfall.Location.Kalamontee.Dorm.DormC>();
+        GetLocation<Planetfall.Location.Kalamontee.Dorm.DormD>();
+        target.Context.CurrentLocation = (ILocation)typeof(Repository).GetMethod(nameof(Repository.GetLocation), Type.EmptyTypes)!
+            .MakeGenericMethod(dorm).Invoke(null, null)!;
+
+        var response = await target.GetResponse("board the bed");
+
+        target.Context.CurrentLocation.Should().BeOfType<BedLocation>(response);
+        GetItem<Bed>().PlayerInBed.Should().BeTrue();
+
+        (await target.GetResponse("examine the bed")).Should().NotBeNullOrWhiteSpace();
+        response = await target.GetResponse("board the bed");
+        response.Should().Contain("already");
+    }
 }

@@ -1,4 +1,5 @@
-﻿using GameEngine.Item;
+using Model;
+using GameEngine.Item;
 using Model.AIGeneration;
 using Model.Intent;
 using Model.Interface;
@@ -54,7 +55,7 @@ public class Machine : OpenAndCloseContainerBase, ICanBeExamined, ICanBeTakenAnd
             return new PositiveInteractionResult(NowClosed(context.CurrentLocation));
         }
 
-        if (action.Verb.ToLowerInvariant() == "turn" && action.Noun?.ToLowerInvariant() == "switch")
+        if (Vocabulary.VerbAsRead(action.Verb) == "turn" && action.Noun?.ToLowerInvariant() == "switch")
             return new PositiveInteractionResult("Your bare hands don't appear to be enough.");
 
         return await base.RespondToSimpleInteraction(action, context, client, itemProcessorFactory);

@@ -45,12 +45,12 @@ public record MultiNounIntent : IntentBase
 
     public bool MatchVerb(string[] verbs)
     {
-        return verbs.Any(s => s.Equals(Verb, StringComparison.InvariantCultureIgnoreCase));
+        return verbs.Any(verb => Vocabulary.SameVerb(verb, Verb));
     }
 
     public bool MatchPreposition(string[] prepositions)
     {
-        return prepositions.Any(s => s.Equals(Preposition, StringComparison.InvariantCultureIgnoreCase));
+        return prepositions.Any(preposition => Vocabulary.SamePreposition(preposition, Preposition));
     }
 
     public bool Match(string[] verbs, string[] nounsOneForMatching, string[] nounsTwoForMatching,

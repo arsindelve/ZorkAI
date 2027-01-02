@@ -1,3 +1,4 @@
+using Model;
 using Model.AIGeneration;
 using Model.Interface;
 using Model.Item;
@@ -12,7 +13,7 @@ public class SmellInteractionProcessor : IVerbProcessor
     Task<InteractionResult?> IVerbProcessor.Process(SimpleIntent action, IContext context, IInteractionTarget item,
         IGenerationClient client)
     {
-        switch (action.Verb.ToLowerInvariant().Trim())
+        switch (Vocabulary.VerbAsRead(action.Verb))
         {
             case "smell":
             case "sniff":

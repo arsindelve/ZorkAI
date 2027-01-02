@@ -153,10 +153,10 @@ public class PileOfPlastic : ContainerBase, ICanBeTakenAndDropped, ISubLocation,
         if (!action.MatchNounTwo<AirPump>())
             return await base.RespondToMultiNounInteraction(action, context);
 
-        if (!verbs.Contains(action.Verb.ToLowerInvariant().Trim()))
+        if (!action.MatchVerb(verbs))
             return await base.RespondToMultiNounInteraction(action, context);
 
-        if (!prepositions.Contains(action.Preposition.ToLowerInvariant().Trim()))
+        if (!action.MatchPreposition(prepositions))
             return await base.RespondToMultiNounInteraction(action, context);
 
         if (!context.HasItem<AirPump>())

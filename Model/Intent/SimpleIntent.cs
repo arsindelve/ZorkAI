@@ -38,7 +38,7 @@ public record SimpleIntent : IntentBase
 
     public bool MatchVerb(string[] verbs)
     {
-        return verbs.Any(s => s.Equals(Verb, StringComparison.InvariantCultureIgnoreCase));
+        return verbs.Any(verb => Vocabulary.SameVerb(verb, Verb));
     }
 
     public override string ToString()

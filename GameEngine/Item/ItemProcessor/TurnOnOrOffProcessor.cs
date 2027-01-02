@@ -1,3 +1,4 @@
+using Model;
 using GameEngine.StaticCommand.Implementation;
 using Model.AIGeneration;
 using Model.Interface;
@@ -24,7 +25,7 @@ public class TurnOnOrOffProcessor : IVerbProcessor
         if (string.IsNullOrEmpty(action.Verb))
             return Task.FromResult<InteractionResult?>(null);
 
-        switch (action.Verb.ToLowerInvariant().Trim())
+        switch (Vocabulary.VerbAsRead(action.Verb))
         {
             case "light":
             case "strike":

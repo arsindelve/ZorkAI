@@ -1,4 +1,5 @@
-﻿using GameEngine.Item;
+using Model;
+using GameEngine.Item;
 using Model.AIGeneration;
 using Model.Intent;
 using Model.Interface;
@@ -133,8 +134,8 @@ public class Matchbook
     public override Task<InteractionResult?> RespondToMultiNounInteraction(MultiNounIntent action, IContext context)
     {
         if (action.MatchNounOne(NounsForMatching) && 
-            action.Verb.ToLowerInvariant() == "light" && 
-            action.Preposition.ToLowerInvariant() == "with")
+            Vocabulary.VerbAsRead(action.Verb) == "light" && 
+            Vocabulary.PrepositionAsRead(action.Preposition) == "with")
         {
             if (action.NounTwo.ToLowerInvariant() == "torch")
             {

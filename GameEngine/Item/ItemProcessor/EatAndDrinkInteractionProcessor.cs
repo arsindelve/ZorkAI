@@ -1,3 +1,4 @@
+using Model;
 using GameEngine.Location;
 using Model.AIGeneration;
 using Model.Interface;
@@ -21,7 +22,7 @@ public class EatAndDrinkInteractionProcessor : IVerbProcessor
         if (string.IsNullOrEmpty(action.Verb))
             return Task.FromResult<InteractionResult?>(null);
 
-        switch (action.Verb.ToLowerInvariant().Trim())
+        switch (Vocabulary.VerbAsRead(action.Verb))
         {
             case "swallow":
             case "sip":

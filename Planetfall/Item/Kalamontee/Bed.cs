@@ -5,12 +5,21 @@ using Utilities;
 namespace Planetfall.Item.Kalamontee;
 
 /// <summary>
-/// Global bed object available in all dormitory rooms.
-/// Represents the multi-tiered bunk beds where the player can sleep safely.
+///     The bunk the player is lying in: it is in <see cref="BedLocation" />, the place being in bed is, and holds the
+///     one fact of whether the player is in bed. The bunks a player sees standing in a dormitory are
+///     <see cref="DormBunk" />s, one to a dorm, which get the player in and out through this.
+///     <para>
+///         One bed object used to be put into all four dorms. An object is in one place, so it belonged to whichever
+///         dorm was built last, and in the other three "board the bed" found nothing to board; lying in it, it was
+///         out of reach too.
+///     </para>
 /// </summary>
 internal class Bed : ItemBase, ISubLocation
 {
-    public override string[] NounsForMatching => ["bed", "bunk", "bunks"];
+    /// <summary>What a bunk is called, here and standing in a dorm.</summary>
+    internal static readonly string[] Nouns = ["bed", "bunk", "bunks"];
+
+    public override string[] NounsForMatching => Nouns;
 
     public override string Name => "Bed";
 
@@ -26,6 +35,9 @@ internal class Bed : ItemBase, ISubLocation
 
         // Being in bed is being in the bed's own place. The dorm used to move the player there itself, for the
         // phrases it knew, so any other way of asking said "You are now in bed." and left the player standing.
+        if (context.CurrentLocation is BedLocation && PlayerInBed)
+            return "You're already in the bed. ";
+
         if (context.CurrentLocation is not BedLocation)
         {
             var inBed = Repository.GetLocation<BedLocation>();

@@ -84,4 +84,32 @@ public class DirectionParserTests
     {
         DirectionParser.IsDirection(input, out _).Should().BeFalse();
     }
+
+    // The direction check used to read the first word and ignore the rest, so a reply that begins with a
+    // direction word walked that way: "up to you" went up, "in a minute" went in. Only the whole phrase being a
+    // direction makes it one; anything more is the parser's to read.
+    [TestCase("up to you")]
+    [TestCase("in a minute")]
+    [TestCase("out of ideas")]
+    [TestCase("down with this")]
+    [TestCase("north is where I came from")]
+    [TestCase("go up to you")]
+    public void Should_NotBeADirection_When_MoreFollowsTheDirectionWord(string input)
+    {
+        DirectionParser.IsDirection(input, out var direction).Should().BeFalse();
+        direction.Should().Be(Direction.Unknown);
+    }
+
+    [TestCase("go north", Direction.N)]
+    [TestCase("walk up", Direction.Up)]
+    [TestCase("run east", Direction.E)]
+    [TestCase("go south west", Direction.SW)]
+    [TestCase("north west", Direction.NW)]
+    [TestCase("go in", Direction.In)]
+    [TestCase("North.", Direction.N)]
+    public void Should_BeADirection_When_TheWholePhraseIsOne(string input, Direction expected)
+    {
+        DirectionParser.IsDirection(input, out var direction).Should().BeTrue();
+        direction.Should().Be(expected);
+    }
 }

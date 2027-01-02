@@ -1,3 +1,4 @@
+using Model;
 using GameEngine;
 using GameEngine.Item;
 using Model.AIGeneration;
@@ -69,7 +70,7 @@ public class BrassBell : ItemBase, ICanBeExamined, ICanBeTakenAndDropped, ITurnB
     public override async Task<InteractionResult?> RespondToSimpleInteraction(SimpleIntent action, IContext context,
         IGenerationClient client, IItemProcessorFactory itemProcessorFactory)
     {
-        if (action.Verb.ToLowerInvariant() != "ring")
+        if (Vocabulary.VerbAsRead(action.Verb) != "ring")
             return await base.RespondToSimpleInteraction(action, context, client, itemProcessorFactory);
 
         if (!action.MatchNoun(NounsForMatching))

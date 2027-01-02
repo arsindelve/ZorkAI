@@ -1,3 +1,4 @@
+using Model;
 using Model.AIGeneration;
 using Model.Interface;
 using Model.Item;
@@ -9,7 +10,7 @@ public class ReadInteractionProcessor : IVerbProcessor
     public Task<InteractionResult?> Process(SimpleIntent action, IContext context, IInteractionTarget item,
         IGenerationClient client)
     {
-        switch (action.Verb.ToLowerInvariant())
+        switch (Vocabulary.VerbAsRead(action.Verb))
         {
             case "examine":
             case "look":

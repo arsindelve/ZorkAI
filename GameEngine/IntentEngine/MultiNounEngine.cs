@@ -93,7 +93,7 @@ public class MultiNounEngine : IIntentEngine
     {
         if (!interaction.MatchVerb(PutDownVerbs) ||
             !TheFloor.Contains(interaction.NounTwo.ToLowerInvariant().Trim()) ||
-            !OnPrepositions.Contains(interaction.Preposition.ToLowerInvariant().Trim()) ||
+            !interaction.MatchPreposition(OnPrepositions) ||
             IsItemHere(context, interaction.NounTwo).item is not null)
             return null;
 

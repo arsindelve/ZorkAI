@@ -1,3 +1,4 @@
+using Model;
 using GameEngine.Item;
 using Model.AIGeneration;
 using Model.Intent;
@@ -31,7 +32,7 @@ public class ControlPanel : ItemBase, ICanBeTakenAndDropped
     {
         string[] matchingNouns = ["bolt", "bubble", "green bubble", "small bubble", "small green bubble"];
 
-        var verb = action.Verb.ToLowerInvariant().Trim();
+        var verb = Vocabulary.VerbAsRead(action.Verb);
         var noun = action.Noun?.ToLowerInvariant().ToLowerInvariant().Trim();
 
         if (!matchingNouns.Contains(noun))

@@ -1,3 +1,4 @@
+using Model;
 using GameEngine;
 using GameEngine.Location;
 using Model.AIGeneration;
@@ -109,7 +110,7 @@ public class MaintenanceRoom : DarkLocation, ITurnBasedActor
     public override async Task<InteractionResult> RespondToSimpleInteraction(SimpleIntent action, IContext context,
         IGenerationClient client, IItemProcessorFactory itemProcessorFactory)
     {
-        var verb = action.Verb.ToLowerInvariant().Trim();
+        var verb = Vocabulary.VerbAsRead(action.Verb);
         var noun = action.Noun?.ToLowerInvariant().ToLowerInvariant().Trim();
 
         if (!Verbs.PushVerbs.Contains(verb))

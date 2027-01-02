@@ -38,7 +38,9 @@ public static class DirectionParser
         if (words.Length > 1 && words[0] == "climb")
             return ClimbDirection(words, out direction);
 
-        direction = ParseDirection(words.FirstOrDefault());
+        // The whole of what is left has to be a direction. Reading only the first word made a direction of any
+        // sentence that began with one: "up to you" went up, "in a minute" and "go in the boat" went in.
+        direction = ParseDirection(string.Join(' ', words));
         return direction != Direction.Unknown;
     }
 

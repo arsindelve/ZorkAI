@@ -1,3 +1,7 @@
+using ZorkOne.GlobalCommand;
+using Moq;
+using Model.AIParsing;
+using Model;
 using FluentAssertions;
 using GameEngine;
 using Model.Interface;
@@ -189,5 +193,32 @@ public class HighPlacesTests : EngineTestsBase
         // Assert
         response.Should().Contain("died");
         target.Context.DeathCounter.Should().Be(1);
+    }
+
+    private GameEngine<ZorkI, ZorkIContext> ParsedAs(string aiResponse)
+    {
+        var ai = new Mock<IAIParser>();
+        ai.Setup(p => p.AskTheAIParser(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync((string input, string _, string _) => ParsingHelper.GetIntent(input, aiResponse, null));
+        return GetTarget(new IntentParser(ai.Object, new ZorkOneGlobalCommandFactory()));
+    }
+
+    // The original declares its synonyms once for the whole game (SYNONYM TIE FASTEN SECURE ATTACH,
+    // zork1/gsyntax.zil:500). The Dome Room listed "tie" and "attach", so a player who fastened the rope was
+    // answered by the narrator. The words are one word everywhere now (Model/Vocabulary).
+    [TestCase("tie")]
+    [TestCase("fasten")]
+    [TestCase("secure")]
+    [TestCase("attach")]
+    public async Task TheRope_IsTiedToTheRailing_ByAnyWordTheGameTreatsAsTie(string verb)
+    {
+        var target = ParsedAs(
+            $"<intent>act</intent><verb>{verb}</verb><noun>rope</noun><noun>railing</noun><preposition>to</preposition>");
+        target.Context.CurrentLocation = Repository.GetLocation<DomeRoom>();
+        target.Context.Take(Repository.GetItem<Rope>());
+
+        var response = await target.GetResponse($"{verb} the rope to the railing");
+
+        Repository.GetItem<Rope>().TiedToRailing.Should().BeTrue(response);
     }
 }

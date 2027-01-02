@@ -17,7 +17,7 @@ public class CannotBeTakenProcessor : IVerbProcessor
         // drifted from Verbs.TakeVerbs (it was missing "get"/"grab"), so those phrasings skipped the
         // item's authored CannotBeTakenDescription and fell through to the improvised "verb has no
         // effect" narration (issue #406).
-        var verb = action.Verb.ToLowerInvariant().Trim();
+        var verb = Vocabulary.VerbAsRead(action.Verb);
         if (Verbs.TakeVerbs.Contains(verb) && !string.IsNullOrEmpty(castItem.CannotBeTakenDescription))
         {
             // Mirror TakeOrDropInteractionProcessor.TakeIt's refusal branch: fire the same

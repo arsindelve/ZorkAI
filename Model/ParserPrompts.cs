@@ -38,13 +38,14 @@ public static class ParserPrompts
             c) If the player wants to enter a vehicle or sub-location, or to sit or lie down in or on something, put "board". When they name nothing to get into ("get in", "sit down", "lie down"), leave the <noun> tags out.
             d) If the player wants to exit a vehicle or sub-location, or to stand or get up out of what they are sitting or lying in, put "disembark". When they name nothing to get out of ("get out", "stand up", "get up"), leave the <noun> tags out.
             e) If the player wants to take or pick up one or more items, put "take" (EXCEPTION: if "take" is used WITH a tool or another object using prepositions like "with" or "using", put "act" instead)
-            f) If the player wants to drop one or more items, put "drop"
+            f) If the player wants to drop one or more items, put "drop" (EXCEPTION: if they drop or throw it in, into or onto another object they name ("drop the coin in the case"), that is putting it there: put "act" instead, with the verb "put")
             g) If the player wants to see the place they are in as a whole ("look", "look around", "look at my surroundings", "where am I?"), put "look". Looking at, in, under or behind one particular thing is "act"
             h) If the player wants to know what they are carrying, what is in their inventory or what items they have, put "inventory"
             i) Something else, put "Act"
              
         2. In <verb> tags, put the single most important verb I need to know, which best expresses the player's intention. If there is a simpler, more common synonym for the verb, use that instead.
            To avoid confusion, if the player wants to turn something on, or turn on something like a light, use the verb "activate". if the player wants to turn something off, or turn off something light a lamp, use the verb "deactivate"
+           When the player uses one thing to do something to another ("use the key to unlock the grating", "use the pump to inflate the boat"), the verb is what they want done ("unlock", "inflate"), not "use": put the thing it is done to in the first <noun> tags, the thing used in the second, and "with" in the <preposition> tags.
            To avoid confusion, if the player wants wear or put on clothing, replace their verb with the verb "don". If the player wants take off clothing, or remove clothing, replace their verb with the the verb "doff"
 
         3. For each noun phrase that is an argument or modifier of the main verb, wrap the head noun (and any immediately preceding adjectives) in <noun>…</noun> tags. Do NOT include any preceding preposition (e.g., 'with', 'under') inside the tags

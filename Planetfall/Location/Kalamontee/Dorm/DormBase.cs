@@ -9,16 +9,19 @@ namespace Planetfall.Location.Kalamontee.Dorm;
 /// Base class for all dormitory rooms. Provides shared functionality including
 /// bed initialization, room description, and bed-related command handling.
 /// </summary>
-internal abstract class DormBase : LocationWithNoStartingItems
+internal abstract class DormBase : LocationBase
 {
     // Shared destination-navigation synonyms for the dormitories (issue #268 review: de-duplicated
     // from three byte-identical arrays on Dorm B/C/D). Dorm A overrides with its own list — it has a
     // "bunkroom" alias and lacks "bedroom"/"quarters".
     public override string[] NounsForMatching => ["dormitory", "bedroom", "barracks", "quarters"];
 
+    /// <summary>This dorm's own bunks (see <see cref="DormBunk" />).</summary>
+    protected abstract DormBunk Bunk { get; }
+
     public override void Init()
     {
-        StartWithItem<Bed>();
+        ItemPlacedHere(Bunk);
     }
 
     protected override string GetContextBasedDescription(IContext context)
@@ -41,7 +44,7 @@ internal abstract class DormBase : LocationWithNoStartingItems
     {
         if (BedCommands.IsBedEntryCommand(input))
         {
-            var message = Repository.GetItem<Bed>().GetIn(context);
+            var message = Bunk.GetIn(context);
             return Task.FromResult<InteractionResult>(new PositiveInteractionResult(message));
         }
 

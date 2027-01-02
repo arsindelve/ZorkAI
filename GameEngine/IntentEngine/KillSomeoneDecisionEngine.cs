@@ -56,7 +56,7 @@ public class KillSomeoneDecisionEngine<TFoe>(ICombatEngine combatEngine) where T
         if (!action.MatchVerb(Verbs.KillVerbs))
             return null;
 
-        return !prepositions.Contains(action.Preposition.ToLowerInvariant().Trim())
+        return !action.MatchPreposition(prepositions)
             ? null
             : combatEngine.Attack(context, nounTwo as IWeapon);
     }

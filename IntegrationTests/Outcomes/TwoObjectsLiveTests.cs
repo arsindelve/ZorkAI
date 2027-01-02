@@ -148,12 +148,27 @@ public class TwoObjectsLiveTests(bool jevSilent)
             _ => Get<KitchenDoor>().IsOpen,
             [
                 "slide the kitchen access card through the slot", "swipe the kitchen card through the slot",
-                "put the kitchen card in the slot", "insert the kitchen access card into the slot",
                 "use the kitchen card on the slot", "run the kitchen card through the slot",
-                "pass the card through the slot", "slide card through slot", "stick the kitchen card in the slot",
-                "use the kitchen access card in the slot"
+                "pass the card through the slot", "slide card through slot", "use the kitchen access card in the slot"
             ])
     ];
+
+    // A card is slid through the slot, never put in it: the original refuses (SLOT-F, planetfall/globals.zil:1366).
+    [TestCase("put the kitchen card in the slot")]
+    [TestCase("insert the kitchen access card into the slot")]
+    [TestCase("stick the kitchen card in the slot")]
+    [TestCase("place the kitchen card inside the slot")]
+    public async Task PuttingTheCardInTheSlot_IsRefused(string command)
+    {
+        var (engine, context) = LiveWorld.Start(Game.Planetfall, jevSilent);
+        At<MessHall>(context, Game.Planetfall);
+        LiveWorld.Hold(context, Get<KitchenAccessCard>());
+
+        var reply = await LiveGame.Play(engine, command);
+
+        Get<KitchenDoor>().IsOpen.Should().BeFalse(reply);
+        reply.Should().Contain("shallow");
+    }
 
     public static IEnumerable<TestCaseData> Cases() =>
         Scenes.SelectMany(scene => scene.Commands.Select(command =>

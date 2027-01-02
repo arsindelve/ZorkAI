@@ -1,3 +1,8 @@
+using ZorkOne.Item;
+using ZorkOne.GlobalCommand;
+using Moq;
+using Model.AIParsing;
+using Model;
 using FluentAssertions;
 using GameEngine;
 using ZorkOne.Location;
@@ -48,5 +53,32 @@ public class MailboxTests : EngineTestsBase
         response.Should().Contain("open");
         response.Should().Contain("empty");
         response.Should().NotContain("leaflet");
+    }
+
+    private GameEngine<ZorkI, ZorkIContext> ParsedAs(string aiResponse)
+    {
+        var ai = new Mock<IAIParser>();
+        ai.Setup(p => p.AskTheAIParser(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync((string input, string _, string _) => ParsingHelper.GetIntent(input, aiResponse, null));
+        return GetTarget(new IntentParser(ai.Object, new ZorkOneGlobalCommandFactory()));
+    }
+
+    // PUT, STUFF, INSERT and PLACE are one verb, and IN, INSIDE and INTO one preposition (zork1/gsyntax.zil:392,
+    // 21). Putting something in a container knew "put" and "place", and not "insert" or "stuff".
+    [TestCase("put", "in")]
+    [TestCase("insert", "into")]
+    [TestCase("stuff", "inside")]
+    [TestCase("place", "into")]
+    public async Task TheLeaflet_GoesInTheMailbox_ByAnyWordTheGameTreatsAsPut(string verb, string preposition)
+    {
+        var target = ParsedAs(
+            $"<intent>act</intent><verb>{verb}</verb><noun>leaflet</noun><noun>mailbox</noun><preposition>{preposition}</preposition>");
+        var mailbox = Repository.GetItem<Mailbox>();
+        mailbox.IsOpen = true;
+        target.Context.Take(Repository.GetItem<Leaflet>());
+
+        var response = await target.GetResponse($"{verb} the leaflet {preposition} the mailbox");
+
+        mailbox.Items.Should().Contain(Repository.GetItem<Leaflet>(), response);
     }
 }
