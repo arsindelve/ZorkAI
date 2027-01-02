@@ -17,7 +17,8 @@ namespace IntegrationTests;
 
 /// <summary>
 ///     A whole game with live Jev deciding the pronouns and what to take or drop, and the live OpenAI command parser
-///     reading everything else. Only the narrator is a stand-in: it answers with the name of the request it was given.
+///     reading everything else. The narrator is a stand-in that answers with the name of the request it was given,
+///     unless the caller asks for the game as it is deployed (<c>asInProduction</c>).
 /// </summary>
 internal static class LiveGame
 {
@@ -28,9 +29,13 @@ internal static class LiveGame
     ///     proved nothing about Jev.
     /// </param>
     /// <param name="jevAs">Stands between the game and Jev, to play a game in which Jev leaves something unanswered.</param>
+    /// <param name="asInProduction">
+    ///     Nothing stands in: the narrator is the live one, with its system prompt read from Secrets Manager. Needs
+    ///     credentials for the AWS account the game is deployed in.
+    /// </param>
     public static GameEngine<TGame, TContext> Start<TGame, TContext>(
         Func<IJevClient, IParseConversation>? parseConversation = null, IAITakeAndAndDropParser? listParser = null,
-        Func<IJevClient, IJevClient>? jevAs = null)
+        Func<IJevClient, IJevClient>? jevAs = null, bool asInProduction = false)
         where TGame : class, IInfocomGame, new()
         where TContext : Context<TGame>, new()
     {
@@ -54,8 +59,8 @@ internal static class LiveGame
         listParser ??= Mock.Of<IAITakeAndAndDropParser>(MockBehavior.Strict);
         return new GameEngine<TGame, TContext>(
             new IntentParser(new OpenAIParser(null), new TGame().GetGlobalCommandFactory()),
-            narrator.Object, listParser, conversation.Object,
-            Mock.Of<ISecretsManager>(), jev, turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
+            asInProduction ? new ChatGPTClient(null) : narrator.Object, listParser, conversation.Object,
+            asInProduction ? new SecretsManager.AmazonSecretsManager() : Mock.Of<ISecretsManager>(), jev, turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
             startingWorld: StartingWorld.Bare);
     }
 

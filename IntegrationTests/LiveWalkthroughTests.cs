@@ -17,12 +17,14 @@ namespace IntegrationTests;
 
 /// <summary>
 ///     Zork I from the mailbox to the barrow, with all the parsing live: the OpenAI command parser, Jev for the
-///     pronouns and for what to take or drop, and the conversation classifier. The script, its expected replies and
+///     pronouns and for what to take or drop, the conversation classifier and the narrator, as the game is deployed:
+///     nothing is a stand-in, so it needs credentials for the game's AWS account (Secrets Manager, the Floyd Lambda).
+///     The script, its expected replies and
 ///     its fixed dice are those of the unit-test walkthrough, which runs on a canned parser.
 /// </summary>
 [TestFixture(LiveWalkthrough.JevTakesAndDrops)]
 [TestFixture(LiveWalkthrough.GptTakesAndDrops)]
-[Explicit("Calls Jev and the live OpenAI parsers")]
+[Explicit("Calls Jev, OpenAI and the AWS account the game is deployed in")]
 [Category(LiveWalkthrough.Category)]
 [NonParallelizable] // the Repository is static
 public class LiveZorkWalkthroughTests(string takesAndDrops) : ZorkWalkthrough.WalkthroughTestBase
@@ -30,7 +32,7 @@ public class LiveZorkWalkthroughTests(string takesAndDrops) : ZorkWalkthrough.Wa
     protected override GameEngine<ZorkI, ZorkIContext> StartGame()
     {
         var engine = LiveGame.Start<ZorkI, ZorkIContext>(LiveWalkthrough.ParseConversation, LiveWalkthrough.ListParser,
-            LiveWalkthrough.JevFor(takesAndDrops));
+            LiveWalkthrough.JevFor(takesAndDrops), asInProduction: true);
         engine.Context.Verbosity = Verbosity.Verbose;
         Repository.GetLocation<WestOfHouse>().Init();
         return engine;
@@ -52,22 +54,24 @@ public class LiveZorkWalkthroughTests(string takesAndDrops) : ZorkWalkthrough.Wa
 
 /// <summary>
 ///     Planetfall from Deck Nine to the cure, with all the parsing live, as in <see cref="LiveZorkWalkthroughTests" />.
-///     What Floyd answers stays canned: his replies come from the Floyd Lambda, which does no parsing.
+///     Floyd is the real one: what he is told goes to the Floyd Lambda, and he acts on its answer.
 /// </summary>
 [TestFixture(LiveWalkthrough.JevTakesAndDrops)]
 [TestFixture(LiveWalkthrough.GptTakesAndDrops)]
-[Explicit("Calls Jev and the live OpenAI parsers")]
+[Explicit("Calls Jev, OpenAI and the AWS account the game is deployed in")]
 [Category(LiveWalkthrough.Category)]
 [NonParallelizable] // the Repository is static
 public class LivePlanetfallWalkthroughTests(string takesAndDrops) : PlanetfallWalkthrough.WalkthroughTestBase
 {
+    protected override bool FloydIsCanned => false;
+
     protected override GameEngine<PlanetfallGame, PlanetfallContext> StartGame()
     {
         // The base class arranges its conversation mock after this; the live engine never asks it.
         GetTarget();
 
         var engine = LiveGame.Start<PlanetfallGame, PlanetfallContext>(LiveWalkthrough.ParseConversation,
-            LiveWalkthrough.ListParser, LiveWalkthrough.JevFor(takesAndDrops));
+            LiveWalkthrough.ListParser, LiveWalkthrough.JevFor(takesAndDrops), asInProduction: true);
         engine.Context.Verbosity = Verbosity.Verbose;
         Repository.GetLocation<DeckNine>().Init();
 
@@ -120,10 +124,11 @@ internal static class LiveWalkthrough
                 : jev.AskAsync(feature, state, questions, model, cancellationToken);
     }
 
-    /// <summary>The self-hosted classifier behind the Jev gate: live, and it needs no AWS account.</summary>
+    /// <summary>What is said to a character, read as in production: the Floyd Lambda behind the Jev gate.</summary>
     public static IParseConversation ParseConversation(IJevClient jev)
     {
-        return new JevGatedParseConversation(new LocalParseConversation(), jev);
+        return new JevGatedParseConversation(
+            new ParseConversation(null, Microsoft.Extensions.Logging.Abstractions.NullLogger<ParseConversation>.Instance), jev);
     }
 
     /// <summary>

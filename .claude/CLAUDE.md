@@ -86,7 +86,8 @@ Rules:
   `LiveWalkthroughTests` (`--filter "TestCategory=LiveWalkthrough"`, about 2 minutes a game) wins Zork I and Planetfall
   with live parsing, replaying the unit tests' `WalkthroughTestOne` scripts, each twice: once as played, and once with
   Jev silent on take and drop so that every one goes through the GPT list parser. Run it after changing the parser, its model
-  or its prompt; it needs `TYPESAFE_API_KEY` and `OPEN_AI_KEY`, no AWS.
+  or its prompt; nothing in it is a stand-in (the narrator, Secrets Manager, the conversation
+  Lambda and Floyd are the deployed ones), so it needs `TYPESAFE_API_KEY`, `OPEN_AI_KEY` and credentials for the Delve AWS account.
 
 The Lambda APIs have **no test projects of their own** — the controllers, entry points and Startup
 wiring for both are tested from `UnitTests/Lambda/` and `UnitTests/PlanetfallLambda/`. (The old
