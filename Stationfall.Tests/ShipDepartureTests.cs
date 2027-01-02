@@ -1,5 +1,6 @@
 using FluentAssertions;
 using GameEngine;
+using Moq;
 using Stationfall.Item.Duffy;
 using Stationfall.Location.Duffy;
 
@@ -159,6 +160,27 @@ public class ShipDepartureTests : EngineTestsBase
 
         response.Should().Contain("both the pilot and copilot seats");
         Repository.GetLocation<Spacetruck>().IsActivated.Should().BeFalse();
+    }
+
+    [Test]
+    public async Task ExamineTheSeat_WhenTheParserCompletesItsName_FindsThePilotSeat()
+    {
+        // The live parser reads "pilot seat" in the room description and gives that for the player's "seat". Its
+        // added word is taken off again, as for "small slot", but nothing here is called just "seat".
+        var completion = new Mock<ZorkAI.OpenAI.IChatCompletionClient>();
+        completion
+            .Setup(c => c.CompleteChatAsync(It.IsAny<IReadOnlyList<OpenAI.Chat.ChatMessage>>(),
+                It.IsAny<OpenAI.Chat.ChatCompletionOptions>()))
+            .ReturnsAsync("<intent>act</intent>\n<verb>examine</verb>\n<noun>pilot seat</noun>");
+        var engine = GetTarget(new IntentParser(new ZorkAI.OpenAI.OpenAIParser(null, completion.Object),
+            new Stationfall.GlobalCommand.StationfallGlobalCommandFactory()));
+        var truck = Repository.GetLocation<Spacetruck>();
+        truck.Init();
+        Context.CurrentLocation = truck;
+
+        var response = await engine.GetResponse("examine the seat");
+
+        response.Should().Contain("A padded pilot seat");
     }
 
     [Test]

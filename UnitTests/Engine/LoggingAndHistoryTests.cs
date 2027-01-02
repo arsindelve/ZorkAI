@@ -47,15 +47,17 @@ public class LoggingAndHistoryTests
         var secrets = Mock.Of<ISecretsManager>();
 
         var engine = new GameEngine<ZorkI, ZorkIContext>(
-            itemProcessorFactory,
             parser,
             client.Object,
+            takeAndDropParser.Object,
+            Mock.Of<IParseConversation>(),
             secrets,
-            turnLogger.Object,
-            Mock.Of<IParseConversation>());
+            turnLogger: turnLogger.Object,
+            itemProcessorFactory: itemProcessorFactory,
+            startingWorld: StartingWorld.Bare);
 
         // Ensure starting location is initialized consistently. NOTE: no Repository.Reset() here —
-        // the test constructor above already reset it before building Context, so resetting again
+        // StartingWorld.Bare above already reset it before building Context, so resetting again
         // would hand Init() a SECOND WestOfHouse instance while Context.CurrentLocation still points
         // at the first, leaving the player standing in a room with no mailbox in it.
         Repository.GetLocation<WestOfHouse>().Init();

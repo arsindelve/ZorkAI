@@ -54,12 +54,14 @@ public class InitializeEngineResiliencyTests
             .ReturnsAsync("Generated");
 
         var engine = new GameEngine<ZorkI, ZorkIContext>(
-            itemProcessorFactory,
             parser,
             client.Object,
+            takeAndDropParser.Object,
+            Mock.Of<IParseConversation>(),
             secrets.Object,
-            Mock.Of<CloudWatch.ICloudWatchLogger<CloudWatch.Model.TurnLog>>(),
-            Mock.Of<IParseConversation>());
+            turnLogger: Mock.Of<CloudWatch.ICloudWatchLogger<CloudWatch.Model.TurnLog>>(),
+            itemProcessorFactory: itemProcessorFactory,
+            startingWorld: StartingWorld.Bare);
 
         // Required, not incidental. InitializeEngine otherwise calls CloudWatchLoggerFactory.Get,
         // which constructs a real AmazonCloudWatchLogsClient and issues CreateLogGroup/CreateLogStream

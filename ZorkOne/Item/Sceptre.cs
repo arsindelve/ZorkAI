@@ -1,3 +1,4 @@
+using Model;
 using GameEngine.Item;
 using Model.AIGeneration;
 using Model.Intent;
@@ -36,7 +37,7 @@ public class Sceptre : ItemBase, ICanBeTakenAndDropped, IGivePointsWhenPlacedInT
     public override async Task<InteractionResult?> RespondToSimpleInteraction(SimpleIntent action, IContext context,
         IGenerationClient client, IItemProcessorFactory itemProcessorFactory)
     {
-        if (action.Verb.ToLowerInvariant() != "wave")
+        if (Vocabulary.VerbAsRead(action.Verb) != "wave")
             return await base.RespondToSimpleInteraction(action, context, client, itemProcessorFactory);
 
         if (!action.MatchNoun(NounsForMatching))

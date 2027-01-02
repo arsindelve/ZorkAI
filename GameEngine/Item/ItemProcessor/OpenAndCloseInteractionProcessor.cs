@@ -12,10 +12,10 @@ public class OpenAndCloseInteractionProcessor : IVerbProcessor
         if (item is not IOpenAndClose castItem)
             throw new Exception("Cast Error");
 
-        if (Verbs.OpenVerbs.Contains(action.Verb.ToLowerInvariant().Trim()))
+        if (action.MatchVerb(Verbs.OpenVerbs))
             return Task.FromResult<InteractionResult?>(OpenMe(castItem, context));
 
-        if (Verbs.CloseVerbs.Contains(action.Verb.ToLowerInvariant().Trim()))
+        if (action.MatchVerb(Verbs.CloseVerbs))
             return Task.FromResult<InteractionResult?>(CloseMe(castItem, context));
 
         return Task.FromResult<InteractionResult?>(null);

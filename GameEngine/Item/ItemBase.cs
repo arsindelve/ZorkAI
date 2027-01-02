@@ -48,7 +48,11 @@ public abstract class ItemBase : IItem
     /// </summary>
     public virtual string[] NounsForPreciseMatching => NounsForMatching;
 
-    public virtual string Name => NounsForMatching.First();
+    /// <summary>
+    ///     What the game calls the item: its first noun, unless another kind of item answers to that too. See
+    ///     <see cref="OwnName" />.
+    /// </summary>
+    public virtual string Name => OwnName.Of(this);
 
     /// <summary>
     ///     Gets or sets the current location of the item. Is it in inventory? In the mailbox?

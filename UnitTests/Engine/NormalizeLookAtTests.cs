@@ -5,7 +5,7 @@ using ZorkOne;
 namespace UnitTests.Engine;
 
 /// <summary>
-///     Pins the contract of <see cref="GameEngine{TInfocomGame,TContext}.NormalizeLookAt" />
+///     Pins the contract of <see cref="GameEngine.Turn.LookRewriteStep.Normalize" />
 ///     (issues #312 / #283 for "look at"; issue #396 for "look in"/"look inside"). The behavioral
 ///     <c>ExamineVerbsTests</c> in each game cover the positive "look at X routes to examine" path
 ///     end-to-end; these unit tests lock the boundary cases the integration tests leave implicit —
@@ -17,9 +17,8 @@ namespace UnitTests.Engine;
 /// </summary>
 public class NormalizeLookAtTests
 {
-    // The static helper is generic-class-scoped; any closed generic exposes the same implementation.
     private static string? Normalize(string? input) =>
-        GameEngine<ZorkI, ZorkIContext>.NormalizeLookAt(input);
+        GameEngine.Turn.LookRewriteStep.Normalize(input);
 
     [TestCase("look at mailbox", "examine mailbox")]
     [TestCase("look at door", "examine door")]

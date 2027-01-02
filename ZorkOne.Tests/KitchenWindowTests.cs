@@ -61,6 +61,8 @@ public class KitchenWindowTests : EngineTestsBase
         // The house AND the window, in either order, with and without a direction.
         new object[] { "enter the house through the window", "<intent>goto</intent><verb>enter</verb><noun>house</noun><noun>window</noun><preposition>through</preposition><direction>enter</direction>" },
         new object[] { "enter the house through the window", "<intent>goto</intent><verb>enter</verb><noun>house</noun><noun>window</noun><preposition>through</preposition>" },
+        // The same as an action on two things, which is how the live parser came to answer it.
+        new object[] { "enter the house through the window", "<intent>act</intent><verb>enter</verb><noun>house</noun><noun>window</noun><preposition>through</preposition>" },
         new object[] { "use the window to go into the house", "<intent>goto</intent><verb>go</verb><noun>window</noun><noun>house</noun>" },
         new object[] { "use the window to go into the house", "<intent>goto</intent><verb>go</verb><noun>house</noun><direction>in</direction>" },
         new object[] { "use the window to go into the house", "<intent>move</intent><verb>go</verb><noun>window</noun><preposition>into</preposition><noun>house</noun><direction>in</direction>" },
@@ -135,6 +137,19 @@ public class KitchenWindowTests : EngineTestsBase
             await target.GetResponse(input);
 
             target.Context.CurrentLocation.Should().BeOfType<Kitchen>();
+        }
+
+        // The house and the window together are a way in only for a verb of going, and only as the same way in.
+        [TestCase("look at the house through the window", "<intent>act</intent><verb>look</verb><noun>house</noun><noun>window</noun><preposition>through</preposition>")]
+        [TestCase("enter the forest through the window", "<intent>act</intent><verb>enter</verb><noun>forest</noun><noun>window</noun><preposition>through</preposition>")]
+        public async Task Should_StayOutside_When_TheHouseAndTheWindowAreNotAWayIn(string input, string aiResponse)
+        {
+            var target = GetTargetParsedAs(aiResponse);
+            Repository.GetItem<KitchenWindow>().IsOpen = true;
+
+            await target.GetResponse(input);
+
+            target.Context.CurrentLocation.Should().BeOfType<BehindHouse>();
         }
 
         // Approaching the window, or walking around it, is not passing through it: the original's WALK TO

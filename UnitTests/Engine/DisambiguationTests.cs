@@ -4,6 +4,7 @@ using GameEngine.StaticCommand.Implementation;
 using Model.AIGeneration;
 using Model.Interaction;
 using Model.Interface;
+using Moq;
 using ZorkOne;
 
 namespace UnitTests.Engine;
@@ -71,6 +72,33 @@ public class DisambiguationTests : EngineTestsBase
         var result = new DisambiguationInteractionResult("Which one do you mean?", choices, "press the {0}");
         return new DisambiguationProcessor(result)
             .Process(reply, Mock.Of<IContext>(), Mock.Of<IGenerationClient>(), Runtime.Console);
+    }
+
+    // With no answer from Jev the words decide, and a player may answer by the order the question named them in,
+    // or ask for all of them.
+    [TestCase("the first one", "take the nasty knife")]
+    [TestCase("the former", "take the nasty knife")]
+    [TestCase("the second", "take the rusty knife")]
+    [TestCase("the latter", "take the rusty knife")]
+    [TestCase("the last one", "take the rusty knife")]
+    [TestCase("both", "take the nasty knife and the rusty knife")]
+    [TestCase("both of them", "take the nasty knife and the rusty knife")]
+    [TestCase("all of them", "take the nasty knife and the rusty knife")]
+    [TestCase("the third one", "the third one")]
+    public async Task Should_AnswerByPlaceInTheQuestion_OrForAllOfThem(string reply, string command)
+    {
+        // Listed against the order of the question on purpose: the question's order is what the player read.
+        var choices = new Dictionary<string, string>
+        {
+            { "rusty", "rusty knife" }, { "rusty knife", "rusty knife" }, { "nasty", "nasty knife" }
+        };
+        var question = new DisambiguationInteractionResult("Do you mean the nasty knife or the rusty knife?",
+            choices, "take the {0}");
+
+        var result = await new DisambiguationProcessor(question)
+            .Process(reply, Mock.Of<IContext>(), Mock.Of<IGenerationClient>(), Runtime.Console);
+
+        result.Should().Be(command);
     }
 
     [Test]
@@ -155,6 +183,34 @@ public class DisambiguationTests : EngineTestsBase
         var choices = new Dictionary<string, string> { { "red", "red button" }, { "lower", "lower button" } };
 
         (await Answer(choices, reply)).Should().Be(command);
+    }
+
+    // Asked "the nasty knife or the rusty knife?", a player who typed "n" was handed the nasty knife: Jev was
+    // never told that "n" is a command of the game's own. It is told what the reply means by itself, and decides.
+    [TestCase("n", "go north")]
+    [TestCase("up", "go up")]
+    [TestCase("nasty", null)]
+    [TestCase("the rusty one", null)]
+    public async Task Should_TellJevWhatTheReplyMeansByItself_When_ItIsADirection(string reply, string? means)
+    {
+        object? told = null;
+        var jev = new Mock<ZorkAI.Jev.IJevClient>();
+        jev.Setup(j => j.AskAsync(It.IsAny<string>(), It.IsAny<object>(),
+                It.IsAny<IReadOnlyDictionary<string, ZorkAI.Jev.JevQuestion>>(), It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .Callback((string _, object input, IReadOnlyDictionary<string, ZorkAI.Jev.JevQuestion> _, string? _,
+                CancellationToken _) => told = input)
+            .ReturnsAsync((IReadOnlyDictionary<string, ZorkAI.Jev.JevAnswer>?)null);
+        var question = new DisambiguationInteractionResult("Do you mean the nasty knife or the rusty knife?",
+            new Dictionary<string, string> { { "nasty", "nasty knife" }, { "rusty", "rusty knife" } }, "take {0}");
+
+        await new GameEngine.IntentEngine.WhichOneReply(jev.Object).Read(reply, question);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(told);
+        if (means is null)
+            json.Should().NotContain("go ");
+        else
+            json.Should().Contain($"\"{means}\"");
     }
 
     [Test]
@@ -337,7 +393,7 @@ public class DisambiguationTests : EngineTestsBase
     [Test]
     public async Task It_Clarification_AnswerResolves_AcrossSaveRestore()
     {
-        // The "it"/"them" clarification path is the same _processorInProgress mechanism the issue calls
+        // The "it"/"them" clarification path is the same pending-question mechanism the issue calls
         // out. "take it" with no antecedent asks "What item are you referring to?"; the noun answer must
         // survive the request boundary too.
         var engine = GetTarget();

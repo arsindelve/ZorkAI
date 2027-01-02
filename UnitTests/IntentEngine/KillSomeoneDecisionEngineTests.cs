@@ -290,6 +290,24 @@ public class KillSomeoneDecisionEngineTests
         }
 
         [Test]
+        public void Should_AttackWithTheKnifeInHand_When_AnotherKnifeLiesHere()
+        {
+            // The weapon was looked up again by its first noun, "knife", which is also the knife on the floor's.
+            var room = Repository.GetLocation<ZorkOne.Location.TrollRoom>();
+            var context = new ZorkOne.ZorkIContext { CurrentLocation = room };
+            var rusty = Repository.GetItem<ZorkOne.Item.RustyKnife>();
+            context.ItemPlacedHere(rusty);
+            room.ItemPlacedHere(Repository.GetItem<ZorkOne.Item.NastyKnife>());
+            _mockCombatEngine.Setup(c => c.Attack(context, rusty)).Returns(new PositiveInteractionResult("Clang! "));
+            var engine = new KillSomeoneDecisionEngine<Troll>(_mockCombatEngine.Object);
+
+            var result = engine.DoYouWantToKillSomeoneButYouDidNotSpecifyAWeapon(
+                new SimpleIntent { Verb = "kill", Noun = "troll", OriginalInput = "kill troll" }, context);
+
+            result!.InteractionMessage.Should().Be("(with the rusty knife)\nClang! ");
+        }
+
+        [Test]
         public void Should_AttackBareHanded_When_NoWeapons()
         {
             // Arrange

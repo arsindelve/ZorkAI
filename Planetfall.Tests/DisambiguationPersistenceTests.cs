@@ -72,7 +72,7 @@ public class DisambiguationPersistenceTests : EngineTestsBase
     }
 
     // The issue's other reported phrasing, exercising the multi-noun engine ("slide X through slot")
-    // rather than the drop path — same _processorInProgress mechanism, so it must round-trip too.
+    // rather than the drop path — same pending-question mechanism, so it must round-trip too.
     [Test]
     [TestCase("kitchen")]
     [TestCase("kitchen access card")]

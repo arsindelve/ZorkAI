@@ -12,7 +12,7 @@ public class SaveGameSerializationTests : EngineTestsBase
         var engine = GetTarget();
         engine.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
         await engine.GetResponse("take lantern");
-        engine.Inventory.Should().Contain("lantern", "the lantern is now held");
+        engine.Inventory.Should().Contain("brass lantern", "the lantern is now held");
 
         var saved = engine.SaveGame();
 
@@ -26,7 +26,7 @@ public class SaveGameSerializationTests : EngineTestsBase
         // without a turn, otherwise a returning player sees empty hands on reconnect/refresh
         // (issue #230). Inventory is now derived live from Context.Items so it cannot drift.
         restoredEngine.Context.HasItem<Lantern>().Should().BeTrue("the saved state holds the lantern");
-        restoredEngine.Inventory.Should().Contain("lantern");
+        restoredEngine.Inventory.Should().Contain("brass lantern");
     }
 
     [Test]

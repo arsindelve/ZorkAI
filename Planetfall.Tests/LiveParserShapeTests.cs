@@ -8,7 +8,9 @@ using Planetfall.Item.Kalamontee;
 using Planetfall.Item.Kalamontee.Admin;
 using Planetfall.Item.Kalamontee.Mech;
 using Planetfall.Item.Lawanda;
+using Planetfall.Item.Feinstein;
 using Planetfall.Location.Computer;
+using Planetfall.Location.Feinstein;
 using Planetfall.Location.Kalamontee;
 using Planetfall.Location.Lawanda;
 using ZorkAI.OpenAI;
@@ -401,5 +403,128 @@ public class LiveParserShapeTests : EngineTestsBase
         response.Should().Contain("The warning lights go out");
         GetItem<LargeMetalCube>().HasItem<GoodBedistor>().Should().BeTrue();
         GetLocation<CourseControl>().Fixed.Should().BeTrue();
+    }
+
+    // Issue: the live door suite (IntegrationTests/Outcomes/DoorsLiveTests). The parser gives a walk through a
+    // named door in several shapes, and only some of them reached the exit the door gates: an action on the door
+    // went to the narrator, and "leave through" it (out, with the door tagged on) found no exit "out". The map
+    // says which way a door leads, so every shape asks the map.
+    private static readonly object[] ThroughTheConferenceRoomDoor =
+    [
+        new object[] { "enter the conference room door", "<intent>act</intent><verb>enter</verb><noun>conference room door</noun>" },
+        new object[] { "step through the door", "<intent>act</intent><verb>step</verb><noun>door</noun>" },
+        new object[] { "walk through the door", "<intent>act</intent><verb>walk</verb><noun>door</noun><preposition>through</preposition>" },
+        new object[] { "leave through the door", "<intent>move</intent><verb>leave</verb><noun>door</noun><direction>out</direction>" },
+        new object[] { "exit through the door", "<intent>move</intent><verb>exit</verb><noun>door</noun><direction>exit</direction>" }
+    ];
+
+    [TestCaseSource(nameof(ThroughTheConferenceRoomDoor))]
+    public async Task ThroughTheDoor_Open_WalksToTheRoomItLeadsTo(string input, string completion)
+    {
+        var target = GetTarget(ParserReturning(completion));
+        StartHere<ConferenceRoom>();
+        GetItem<ConferenceRoomDoor>().IsOpen = true;
+
+        var response = await target.GetResponse(input);
+
+        target.Context.CurrentLocation.Should().BeOfType<RecArea>(response);
+    }
+
+    [TestCaseSource(nameof(ThroughTheConferenceRoomDoor))]
+    public async Task ThroughTheDoor_Shut_SaysItIsClosed(string input, string completion)
+    {
+        var target = GetTarget(ParserReturning(completion));
+        StartHere<ConferenceRoom>();
+        GetItem<ConferenceRoomDoor>().IsOpen = false;
+
+        var response = await target.GetResponse(input);
+
+        response.Should().Contain("The door is closed.");
+        target.Context.CurrentLocation.Should().BeOfType<ConferenceRoom>();
+    }
+
+    // The bulkhead is one object seeded into Deck Nine and the pod, so on Deck Nine it is out of scope
+    // (CLAUDE.md, "shared-instance pitfall"). The map still says it gates the way into the pod.
+    [TestCase("enter the bulkhead", "<intent>act</intent><verb>enter</verb><noun>bulkhead</noun>")]
+    [TestCase("leave through the bulkhead", "<intent>move</intent><verb>leave</verb><noun>bulkhead</noun><direction>out</direction>")]
+    [TestCase("exit through the bulkhead", "<intent>disembark</intent><verb>exit</verb><noun>bulkhead</noun>")]
+    public async Task ThroughTheBulkhead_FromDeckNine_EntersThePod(string input, string completion)
+    {
+        var target = GetTarget(ParserReturning(completion));
+        StartHere<DeckNine>();
+        GetItem<BulkheadDoor>().IsOpen = true;
+
+        var response = await target.GetResponse(input);
+
+        target.Context.CurrentLocation.Should().BeOfType<EscapePod>(response);
+    }
+
+    [Test]
+    public async Task AnActionThatIsNotGoing_LeavesThePlayerWhereTheyAre()
+    {
+        var target = GetTarget(ParserReturning("<intent>act</intent><verb>kick</verb><noun>conference room door</noun>"));
+        StartHere<ConferenceRoom>();
+        GetItem<ConferenceRoomDoor>().IsOpen = true;
+
+        await target.GetResponse("kick the conference room door");
+
+        target.Context.CurrentLocation.Should().BeOfType<ConferenceRoom>();
+    }
+
+    // The bunk used to put the player in bed only for the phrases in BedCommands, which the room matched against
+    // the raw input. Any other wording reached the bed as a boarding: it said the player was in bed and left them
+    // standing in the dorm. Being in bed is the bed's to do, however the player asked.
+    [TestCase("board the bed", "<intent>board</intent><verb>board</verb><noun>bed</noun>")]
+    [TestCase("hop in", "<intent>board</intent><verb>hop in</verb>")]
+    public async Task GettingIntoTheBunk_HoweverItIsSaid_PutsThePlayerInBed(string input, string completion)
+    {
+        var target = GetTarget(ParserReturning(completion));
+        StartHere<Planetfall.Location.Kalamontee.Dorm.DormA>();
+
+        var response = await target.GetResponse(input);
+
+        target.Context.CurrentLocation.Should().BeOfType<BedLocation>(response);
+        GetItem<Bed>().PlayerInBed.Should().BeTrue();
+    }
+
+    [TestCase("get out", "<intent>disembark</intent><verb>get out</verb>")]
+    [TestCase("stand up", "<intent>disembark</intent><verb>stand</verb>")]
+    public async Task GettingOutOfTheBunk_WithNothingNamed_PutsThePlayerBackInTheDorm(string input, string completion)
+    {
+        var target = GetTarget(ParserReturning(completion));
+        StartHere<Planetfall.Location.Kalamontee.Dorm.DormA>();
+        await target.GetResponse("get in bed");
+        target.Context.CurrentLocation.Should().BeOfType<BedLocation>();
+
+        var response = await target.GetResponse(input);
+
+        target.Context.CurrentLocation.Should().BeOfType<Planetfall.Location.Kalamontee.Dorm.DormA>(response);
+    }
+
+    // One bunk object was put into all four dorms, and belonged to whichever was built last: in the others it
+    // was out of reach, so "board the bed" found nothing to board (CLAUDE.md, shared-instance scope corruption).
+    // Each dorm has its own bunk now, and they share the one fact of whether the player is in bed.
+    [TestCase(typeof(Planetfall.Location.Kalamontee.Dorm.DormA))]
+    [TestCase(typeof(Planetfall.Location.Kalamontee.Dorm.DormB))]
+    [TestCase(typeof(Planetfall.Location.Kalamontee.Dorm.DormC))]
+    [TestCase(typeof(Planetfall.Location.Kalamontee.Dorm.DormD))]
+    public async Task TheBunk_IsWithinReach_InEveryDorm_WhenAllOfThemAreBuilt(Type dorm)
+    {
+        var target = GetTarget(ParserReturning("<intent>board</intent><verb>board</verb><noun>bed</noun>"));
+        GetLocation<Planetfall.Location.Kalamontee.Dorm.DormA>();
+        GetLocation<Planetfall.Location.Kalamontee.Dorm.DormB>();
+        GetLocation<Planetfall.Location.Kalamontee.Dorm.DormC>();
+        GetLocation<Planetfall.Location.Kalamontee.Dorm.DormD>();
+        target.Context.CurrentLocation = (ILocation)typeof(Repository).GetMethod(nameof(Repository.GetLocation), Type.EmptyTypes)!
+            .MakeGenericMethod(dorm).Invoke(null, null)!;
+
+        var response = await target.GetResponse("board the bed");
+
+        target.Context.CurrentLocation.Should().BeOfType<BedLocation>(response);
+        GetItem<Bed>().PlayerInBed.Should().BeTrue();
+
+        (await target.GetResponse("examine the bed")).Should().NotBeNullOrWhiteSpace();
+        response = await target.GetResponse("board the bed");
+        response.Should().Contain("already");
     }
 }

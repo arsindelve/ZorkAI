@@ -288,6 +288,58 @@ public class ParsingHelperTests
         result.Should().BeOfType<MultiNounIntent>();
     }
 
+    // The model borrows adjectives from the room description it is shown, and the handlers don't know them: the slot
+    // answers to "slot", not "small slot". These are live answers.
+    [TestCase("slide card through slot", "card|small slot", "card|slot")]
+    [TestCase("put the coal in the machine", "the coal|large old machine", "coal|machine")]
+    [TestCase("light candles with a match", "candles|a match", "candles|match")]
+    // The player's own adjectives stay, and so does a name they didn't use at all.
+    [TestCase("slide the small card through the lower slot", "small card|lower slot", "small card|lower slot")]
+    [TestCase("put it in the box", "red bedistor|small box", "red bedistor|box")]
+    // A noun the model added after their word can be the object they meant: "press blue" is the blue button.
+    [TestCase("press blue with stick", "blue button|stick", "blue button|stick")]
+    public void GetIntent_KeepsThePlayersWordsForTheNouns(string input, string tagged, string expected)
+    {
+        var nouns = tagged.Split('|');
+        var response = $"<intent>act</intent><verb>use</verb><noun>{nouns[0]}</noun><noun>{nouns[1]}</noun><preposition>with</preposition>";
+
+        var result = ParsingHelper.GetIntent(input, response, _loggerMock?.Object);
+
+        var intent = result.Should().BeOfType<MultiNounIntent>().Subject;
+        $"{intent.NounOne}|{intent.NounTwo}".Should().Be(expected);
+    }
+
+    [TestCase("act", "light a match", "a match", "match")]
+    [TestCase("act", "cross the rainbow", "solid rainbow", "rainbow")]
+    [TestCase("act", "press a", "a", "a")]
+    [TestCase("take", "take the rug", "oriental rug", "rug")]
+    [TestCase("drop", "drop the rug", "the rug", "rug")]
+    // An apostrophe is part of the word it is in.
+    [TestCase("act", "examine the pilot's seat", "the pilot's seat", "pilot's seat")]
+    [TestCase("act", "examine the bird's nest", "small bird's nest", "bird's nest")]
+    public void GetIntent_KeepsThePlayersWordsForTheNoun(string intent, string input, string tagged, string expected)
+    {
+        var response = $"<intent>{intent}</intent><verb>use</verb><noun>{tagged}</noun>";
+
+        var result = ParsingHelper.GetIntent(input, response, _loggerMock?.Object);
+
+        var noun = result switch
+        {
+            SimpleIntent simple => simple.Noun,
+            TakeIntent take => take.Noun,
+            DropIntent drop => drop.Noun,
+            _ => null
+        };
+        noun.Should().Be(expected);
+    }
+
+    [Test]
+    public void GetIntent_WithNoCommandAtAll_ReturnsNullIntent()
+    {
+        // What the parser answers for a reply such as "no": the narrator gets it, with the game's last words.
+        ParsingHelper.GetIntent("no", "<intent>none</intent>", null).Should().BeOfType<NullIntent>();
+    }
+
     [Test]
     public void GetIntent_WithNullResponse_ReturnsNullIntent()
     {
@@ -742,7 +794,7 @@ public class ParsingHelperTests
     }
 
     [Test]
-    public void GetIntent_WithNoNouns_ReturnsNull_ForBoardIntent()
+    public void GetIntent_WithNoNouns_IsStillABoardIntent()
     {
         // Arrange
         var input = "board";
@@ -753,11 +805,12 @@ public class ParsingHelperTests
         var result = ParsingHelper.GetIntent(input, response, _loggerMock?.Object);
 
         // Assert
-        result.Should().BeOfType<NullIntent>();
+        // "get in" names nothing and is still a command: the engine boards the one thing here that can be.
+        result.Should().BeOfType<EnterSubLocationIntent>().Which.Noun.Should().BeEmpty();
     }
 
     [Test]
-    public void GetIntent_WithNoNouns_ReturnsNull_ForDisembarkIntent()
+    public void GetIntent_WithNoNouns_IsStillADisembarkIntent()
     {
         // Arrange
         var input = "exit";
@@ -768,7 +821,8 @@ public class ParsingHelperTests
         var result = ParsingHelper.GetIntent(input, response, _loggerMock?.Object);
 
         // Assert
-        result.Should().BeOfType<NullIntent>();
+        // "get out" names nothing and is still a command: the engine leaves whatever the player is in.
+        result.Should().BeOfType<ExitSubLocationIntent>().Which.NounOne.Should().BeEmpty();
     }
 
     [Test]

@@ -18,7 +18,7 @@ internal class MedicineBottle : OpenAndCloseContainerBase, ICanBeTakenAndDropped
     public override bool IsTransparent => true;
 
     // Issue #514: do NOT re-implement ICanBeExamined here. The engine normalizes "look in <noun>" /
-    // "look inside <noun>" to "examine <noun>" (GameEngine.NormalizeLookAt, issue #396), so the examine
+    // "look inside <noun>" to "examine <noun>" (LookRewriteStep, issue #396), so the examine
     // text IS this container's contents listing. Aliasing ExaminationDescription to ReadDescription made
     // both verbs print the label - byte-identical whether the bottle was full or empty, the one container
     // in the game that would not say what was inside it. Inheriting OpenAndCloseContainerBase's explicit

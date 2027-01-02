@@ -1,5 +1,3 @@
-using System.Reflection;
-using System.Text.RegularExpressions;
 using ChatLambda;
 using CloudWatch;
 using CloudWatch.Model;
@@ -7,20 +5,16 @@ using GameEngine.IntentEngine;
 using GameEngine.Item;
 using GameEngine.Item.ItemProcessor;
 using GameEngine.Pronouns;
-using GameEngine.StaticCommand;
 using GameEngine.StaticCommand.Implementation;
-using Microsoft.Extensions.DependencyInjection;
+using GameEngine.Turn;
 using Microsoft.Extensions.Logging;
 using Model.AIGeneration;
+using Model.AIParsing;
 using Model.AIGeneration.Requests;
 using Model.Interface;
-using Model.Location;
 using Model.Movement;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Serialization;
 using Utilities;
 using ZorkAI.Jev;
-using ZorkAI.OpenAI;
 
 namespace GameEngine;
 
@@ -36,14 +30,11 @@ namespace GameEngine;
 ///     (and their corresponding state). The <see cref="Repository" /> is static, self-contained and not owned by
 ///     anyone.
 /// </remarks>
-public class GameEngine<TInfocomGame, TContext> : IGameEngine
+public class GameEngine<TInfocomGame, TContext> : IGameEngine, ITurnHost
     where TInfocomGame : IInfocomGame, new()
     where TContext : class, IContext, new()
 {
     private readonly IItemProcessorFactory _itemProcessorFactory;
-    private readonly AgainProcessor _againProcessor = new();
-    private readonly ItProcessor _itProcessor = new();
-    private const int MaxRecentTurns = 5;
     private readonly ILogger<GameEngine<TInfocomGame, TContext>>? _logger;
     private readonly IIntentParser _parser;
     private readonly ISecretsManager _secretsManager;
@@ -52,26 +43,32 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     // then (as when Jev gives no answer) the GPT resolver and ItProcessor work as they always have.
     private readonly ScopedPronounResolver? _scopedPronouns;
 
-    // This sentence's pronoun decision, read at the ItProcessor step; null when Jev did not decide.
-    private PronounOutcome? _pronounOutcome;
     private readonly Guid _turnCorrelationId = Guid.NewGuid();
-    private readonly OpenAITakeAndDropListParser _openAITakeAndDropListParser;
+    private readonly IAITakeAndAndDropParser _takeAndDropListParser;
     private readonly TakeDropSelector? _takeDropSelector;
 
     /// <summary>Reads replies to "which one?" with Jev; null leaves it to matching words.</summary>
     private readonly WhichOneReply? _whichOneReply;
     private readonly ConversationHandler _conversationHandler;
-    private string? _currentInput;
-    private TInfocomGame _gameInstance;
-    private bool _lastResponseWasGenerated;
-    private IStatefulProcessor? _processorInProgress;
-    private ICloudWatchLogger<TurnLog>? _turnLogger;
 
-    // Turn-log diagnostics (issue #578), reset at the top of every sentence and read by
-    // PostProcessing. The intent shape stays null on the paths that never reach the parser; the
-    // terminal path starts at Handled and is narrowed by whichever branch actually ends the turn.
-    private string? _parsedIntent;
-    private TurnTerminalPath _terminalPath = TurnTerminalPath.Handled;
+    /// <summary>The sentence being processed. Replaced for every sentence; never null.</summary>
+    private TurnState _turn = new(null);
+
+    /// <summary>The steps of a turn, in order. See <see cref="BuildTurnSteps" />.</summary>
+    private readonly ITurnStep[] _turnSteps;
+
+    /// <summary>The question the game is waiting on, if any (save name, "which one?").</summary>
+    private readonly PendingQuestion _pendingQuestion;
+    private TInfocomGame _gameInstance;
+
+    /// <summary>Writes the turn log and the narrator's short history.</summary>
+    private readonly TurnRecorder _turnRecorder;
+
+    /// <summary>Finishes a turn once a step has answered: actors, end of turn, death.</summary>
+    private readonly TurnEnding _turnEnding;
+
+    /// <summary>The safety net for a turn that throws (issue #271).</summary>
+    private readonly EngineErrorHandler _errorHandler;
 
     public TContext Context { get; private set; }
 
@@ -81,8 +78,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     ///     cannot be reached (generation disabled, or it threw while producing the "oops" narration), so
     ///     that turn processing still returns a graceful, in-character 200 body instead of a hard failure.
     /// </summary>
-    public const string EngineErrorFallbackMessage =
-        "Something goes wrong, and for a moment the world seems to flicker. Perhaps try that a different way.";
+    public const string EngineErrorFallbackMessage = EngineErrorHandler.FallbackMessage;
 
     /// <summary>
     ///     The flat list of held item names, used by the web clients to render the player's hands.
@@ -97,91 +93,91 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     ///     Explicit interface implementation to satisfy IGameEngine.Context requirement.
     /// </summary>
     IContext IGameEngine.Context => Context;
+
+    IContext ITurnHost.Context => Context;
+
+    IIntentParser ITurnHost.Parser => _parser;
+
+    ILogger? ITurnHost.Logger => _logger;
+
+    void ITurnHost.RestartAfterDeath(int deathCount) => RestartAfterDeath(deathCount);
     
-    /// <param name="logger">Where the engine logs.</param>
-    /// <param name="secretsManager">Reads the game's prompts and keys.</param>
+    /// <summary>
+    ///     The one way to make an engine. Everything it talks to comes in from outside; the engine builds no
+    ///     AI client of its own. The web backends and the console get theirs from
+    ///     <see cref="GameEngineBuilder" />.
+    /// </summary>
+    /// <param name="parser">Turns a command into an intent.</param>
+    /// <param name="generationClient">The narrator.</param>
+    /// <param name="takeAndDropListParser">The GPT take/drop list parser, used when Jev has no answer.</param>
     /// <param name="parseConversation">Finds who the player is talking to.</param>
+    /// <param name="secretsManager">Reads the game's prompts and keys.</param>
     /// <param name="jevClient">
     ///     Jev, for pronoun resolution and for choosing what take/drop commands mean; null leaves both to GPT.
     /// </param>
-    [ActivatorUtilitiesConstructor]
+    /// <param name="logger">Where the engine logs.</param>
+    /// <param name="turnLogger">The turn log, when it is known up front; otherwise <see cref="InitializeEngine" /> makes one.</param>
+    /// <param name="itemProcessorFactory">Which verbs an item answers to; the standard set when null.</param>
+    /// <param name="startingWorld">A new game, or the bare world tests build on.</param>
     public GameEngine(
-        ILogger<GameEngine<TInfocomGame, TContext>> logger,
-        ISecretsManager secretsManager,
+        IIntentParser parser,
+        IGenerationClient generationClient,
+        IAITakeAndAndDropParser takeAndDropListParser,
         IParseConversation parseConversation,
-        IJevClient? jevClient = null)
+        ISecretsManager secretsManager,
+        IJevClient? jevClient = null,
+        ILogger<GameEngine<TInfocomGame, TContext>>? logger = null,
+        ICloudWatchLogger<TurnLog>? turnLogger = null,
+        IItemProcessorFactory? itemProcessorFactory = null,
+        StartingWorld startingWorld = StartingWorld.NewGame)
     {
         _logger = logger;
         _secretsManager = secretsManager;
-        _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
-        _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
-        _whichOneReply = jevClient is null ? null : new WhichOneReply(jevClient);
-        parseConversation.Logger = logger;
-        _gameInstance = new TInfocomGame();
-        Context = new TContext
-        {
-            Engine = this,
-            Game = _gameInstance,
-            Verbosity = Verbosity.Brief
-        };
-
-        Context.CurrentLocation.Init();
-        Context.Init();
-        _gameInstance.Init(Context);
-
-        Runtime = Runtime.Web;
-        IntroText = $"""
-                     {_gameInstance.StartText}
-                     {Context.CurrentLocation.GetDescription(Context)}
-                     """;
-
-        GenerationClient = new ChatGPTClient(_logger);
-        GenerationClient.OnGenerate += () => _lastResponseWasGenerated = true;
-
-        _openAITakeAndDropListParser = new OpenAITakeAndDropListParser(logger);
-        _itemProcessorFactory = new ItemProcessorFactory(_openAITakeAndDropListParser, _takeDropSelector);
-        _parser = new IntentParser(_gameInstance.GetGlobalCommandFactory(), _logger);
-        _conversationHandler = new ConversationHandler(_logger, parseConversation, GenerationClient,
-            _gameInstance.TalkableCharacterTypes);
-    }
-
-    /// <summary>
-    ///     Constructor for unit test dependency injection.
-    /// </summary>
-    /// <param name="itemProcessorFactory"></param>
-    /// <param name="parser"></param>
-    /// <param name="generationClient"></param>
-    /// <param name="secretsManager"></param>
-    /// <param name="turnLogger"></param>
-    /// <param name="parseConversation"></param>
-    /// <param name="jevClient">Jev, for pronouns and for what a take or drop means; null leaves both to GPT.</param>
-    public GameEngine(
-        IItemProcessorFactory itemProcessorFactory,
-        IIntentParser parser,
-        IGenerationClient generationClient,
-        ISecretsManager secretsManager,
-        ICloudWatchLogger<TurnLog> turnLogger,
-        IParseConversation parseConversation,
-        IJevClient? jevClient = null)
-    {
-        Repository.Reset();
-        _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
-        _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
-        _whichOneReply = jevClient is null ? null : new WhichOneReply(jevClient);
-
-        Context = new TContext { Engine = this };
-        IntroText = string.Empty;
         _parser = parser;
         GenerationClient = generationClient;
-        _secretsManager = secretsManager;
-        var parseConversation1 = parseConversation;
-        _gameInstance = (TInfocomGame)Context.Game;
-        _gameInstance.Init(Context);
-        _itemProcessorFactory = itemProcessorFactory;
-        _turnLogger = turnLogger;
-        _openAITakeAndDropListParser = null!;
-        _conversationHandler = new ConversationHandler(null, parseConversation1, GenerationClient,
+        _takeAndDropListParser = takeAndDropListParser;
+        _scopedPronouns = jevClient is null ? null : new ScopedPronounResolver(jevClient);
+        _takeDropSelector = jevClient is null ? null : new TakeDropSelector(jevClient);
+        _whichOneReply = jevClient is null ? null : new WhichOneReply(jevClient);
+        _itemProcessorFactory = itemProcessorFactory
+                                ?? new ItemProcessorFactory(takeAndDropListParser, _takeDropSelector);
+
+        if (startingWorld == StartingWorld.Bare)
+        {
+            Repository.Reset();
+            Context = new TContext { Engine = this };
+            _gameInstance = (TInfocomGame)Context.Game;
+            _gameInstance.Init(Context);
+            IntroText = string.Empty;
+        }
+        else
+        {
+            _gameInstance = new TInfocomGame();
+            Context = new TContext
+            {
+                Engine = this,
+                Game = _gameInstance,
+                Verbosity = Verbosity.Brief
+            };
+
+            Context.CurrentLocation.Init();
+            Context.Init();
+            _gameInstance.Init(Context);
+
+            IntroText = $"""
+                         {_gameInstance.StartText}
+                         {Context.CurrentLocation.GetDescription(Context)}
+                         """;
+        }
+
+        _conversationHandler = new ConversationHandler(_logger, parseConversation, GenerationClient,
             _gameInstance.TalkableCharacterTypes);
+        _pendingQuestion = new PendingQuestion(this, _whichOneReply);
+        _turnRecorder = new TurnRecorder(this) { TurnLogger = turnLogger };
+        GenerationClient.OnGenerate += _turnRecorder.NoteGeneratedResponse;
+        _turnEnding = new TurnEnding(this, _pendingQuestion, _turnRecorder);
+        _errorHandler = new EngineErrorHandler(this, _pendingQuestion, _turnRecorder, _turnCorrelationId);
+        _turnSteps = BuildTurnSteps();
     }
 
     public int Score => Context.Score;
@@ -266,7 +262,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
             // narrator answered e.g. a "no" with no idea what question it was answering.
             GenerationClient.LastFiveInputOutputs = Context.RecentTurns.ToList();
 
-            _currentInput = playerInput;
+            _turn = new TurnState(playerInput);
 
             // Check for multi-sentence input
             var sentences = SentenceSplitter.Split(playerInput);
@@ -293,96 +289,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
             // failures that must degrade gracefully. GetResponse has no CancellationToken to tell a
             // real client-cancel apart from a timeout, so filtering cancellation out here would let
             // timeouts regress straight back into the HTTP 500s this net exists to prevent.
-            return await HandleUnexpectedEngineError(ex);
-        }
-    }
-
-    /// <summary>
-    ///     Converts an unhandled turn-processing exception into a graceful, in-character narrator
-    ///     "oops" response (issue #271). The exception is logged loudly — via the engine logger and,
-    ///     best-effort, to CloudWatch with the turn correlation id — so the underlying bug is still
-    ///     discoverable; the safety net must never <em>hide</em> a bug. The player gets a normal-shaped
-    ///     200 turn response and can keep playing.
-    /// </summary>
-    private async Task<string> HandleUnexpectedEngineError(Exception ex)
-    {
-        // Abandon any half-finished stateful interaction (disambiguation, save/quit confirmation,
-        // "it" clarification). A crash can occur *after* _processorInProgress was assigned but before
-        // the turn completed; if we leave it set, the NEXT turn's input is fed into that orphaned
-        // processor instead of being parsed normally — soft-locking the player in a long-lived engine
-        // (e.g. console runtime). Clearing it — and its persisted descriptors (issue #472), so the
-        // orphaned prompt cannot be rehydrated on a later request either — keeps the "player can keep
-        // playing" guarantee (issue #271).
-        ClearProcessorInProgress();
-
-        // Set before either log is written so both this turn's explicit error entry AND the ordinary
-        // entry SafePostProcess writes below agree on how the turn ended (issue #578). Whatever
-        // branch was mid-flight when the exception was thrown never got to finish, so its own
-        // classification would be a lie.
-        _terminalPath = TurnTerminalPath.EngineError;
-
-        _logger?.LogError(ex,
-            "Unhandled exception during turn processing for input '{Input}'. TurnCorrelationId: {TurnCorrelationId}",
-            _currentInput, _turnCorrelationId);
-
-        // Best-effort structured log with the turn correlation id so the swallowed exception stays
-        // discoverable. Logging must never be allowed to defeat the safety net it supports.
-        try
-        {
-            _turnLogger?.WriteLogEvents(new TurnLog
-            {
-                SessionId = Context.TurnLogSessionId,
-                Location = Context.CurrentLocation.Name,
-                Score = Context.Score,
-                Moves = Context.Moves,
-                Input = _currentInput ?? string.Empty,
-                Response = $"ENGINE ERROR ({_turnCorrelationId}): {ex}",
-                ParsedIntent = _parsedIntent,
-                TerminalPath = _terminalPath
-            });
-        }
-        catch (Exception loggingEx)
-        {
-            _logger?.LogError(loggingEx, "Failed to write engine-error turn log.");
-        }
-
-        // Prefer an AI-generated, in-character acknowledgement (consistent with the engine's other
-        // deflection narration). Only fall back to the canned sentence when the narrator itself is
-        // unavailable — i.e. generation is disabled, or the AI client is the very thing that failed.
-        if (!NoGeneratedResponses)
-        {
-            try
-            {
-                var narration = await GenerationClient.GenerateNarration(
-                    new EngineErrorRequest(), Context.SystemPromptAddendum);
-
-                if (!string.IsNullOrWhiteSpace(narration))
-                    return SafePostProcess(narration);
-            }
-            catch (Exception generationEx)
-            {
-                _logger?.LogError(generationEx,
-                    "Engine-error narration generation itself failed; using static fallback.");
-            }
-        }
-
-        return SafePostProcess(EngineErrorFallbackMessage);
-    }
-
-    /// <summary>
-    ///     Runs the normal <see cref="PostProcessing" /> pipeline but, as the safety net's last line of
-    ///     defense, guarantees a non-empty 200 body even if post-processing itself throws.
-    /// </summary>
-    private string SafePostProcess(string message)
-    {
-        try
-        {
-            return PostProcessing(message);
-        }
-        catch (Exception postEx)
-        {
-            _logger?.LogError(postEx, "Post-processing failed inside the engine-error safety net.");
-            return message + Environment.NewLine;
+            return await _errorHandler.Handle(ex, _turn, NoGeneratedResponses);
         }
     }
 
@@ -405,10 +312,10 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
             }
 
             // Check if a processor needs user input (like save, quit, disambiguation)
-            if (_processorInProgress == null) 
+            if (!_pendingQuestion.IsWaiting)
                 continue;
-            
-            _logger?.LogDebug($"Processor in progress ({_processorInProgress.GetType().Name}) - stopping multi-sentence processing");
+
+            _logger?.LogDebug($"Processor in progress ({_pendingQuestion.Name}) - stopping multi-sentence processing");
             break;
         }
 
@@ -416,474 +323,61 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     }
 
     /// <summary>
-    ///     Rewrites a leading "look at &lt;noun&gt;" — and the container-inspection phrasings
-    ///     "look in &lt;noun&gt;" / "look inside &lt;noun&gt;" (issue #396) — into the canonical
-    ///     "examine &lt;noun&gt;" so they route through the examine-with-noun path (which lists an open
-    ///     container's contents) instead of collapsing to the bare-room LOOK command or being handed to
-    ///     the AI parser, which mis-tags the "in" as a movement ("You cannot go that way."). This mirrors
-    ///     the original ZIL, where LOOK IN &lt;object&gt; maps to V-LOOK-INSIDE (issues #312 / #283 for
-    ///     "look at"; issue #396 for "look in"/"look inside"). Left untouched: bare "look"/"look around",
-    ///     genuinely different prepositions ("look under the rug", "look behind the painting", "look
-    ///     through the crack", and "look into ..." — not an original syntax, and it reads as
-    ///     "investigate"), and the "look in inventory" / "look in my inventory" phrasing owned by
-    ///     GlobalCommandFactory's InventoryProcessor (which runs on the literal text after this —
-    ///     rewriting it to "examine inventory" would break the inventory listing).
-    /// </summary>
-    internal static string? NormalizeLookAt(string? input)
-    {
-        if (string.IsNullOrWhiteSpace(input))
-            return input;
-
-        var trimmed = input.TrimStart();
-
-        // "look at <noun>" -> "examine <noun>" (issues #312 / #283).
-        const string lookAtPrefix = "look at ";
-        if (trimmed.StartsWith(lookAtPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            var atNoun = trimmed[lookAtPrefix.Length..].Trim();
-            return string.IsNullOrEmpty(atNoun) ? input : "examine " + atNoun;
-        }
-
-        // "look in <noun>" / "look inside <noun>" -> "examine <noun>" (issue #396). The trailing space in
-        // "look in " keeps the two prefixes mutually exclusive ("look inside X" never matches "look in "),
-        // so the match order is not load-bearing; longest-first is just a defensive habit.
-        string[] lookInPrefixes = ["look inside ", "look in "];
-        foreach (var lookInPrefix in lookInPrefixes)
-        {
-            if (!trimmed.StartsWith(lookInPrefix, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            var noun = trimmed[lookInPrefix.Length..].Trim();
-            if (string.IsNullOrEmpty(noun))
-                return input;
-
-            // Preserve the "look in inventory" / "look in my inventory" special-case owned by
-            // GlobalCommandFactory (InventoryProcessor); rewriting it to "examine inventory" breaks it.
-            if (noun.Equals("inventory", StringComparison.OrdinalIgnoreCase)
-                || noun.Equals("my inventory", StringComparison.OrdinalIgnoreCase))
-                return input;
-
-            return "examine " + noun;
-        }
-
-        return input;
-    }
-
-    /// <summary>
-    ///     Processes a single sentence/command through the game engine.
+    ///     Processes a single sentence/command: the turn's steps run in order until one of them ends the turn.
     /// </summary>
     private async Task<string?> ProcessSingleSentence(string? playerInput)
     {
-        _currentInput = playerInput;
+        // Each sentence of a multi-sentence input gets its own state, so it writes its own TurnLog
+        // (issue #578) and carries nothing over from the sentence before.
+        var turn = _turn = new TurnState(playerInput);
 
-        // Each sentence of a multi-sentence input writes its own TurnLog, so the diagnostics reset
-        // per sentence, not per top-level call (issue #578).
-        _parsedIntent = null;
-        _terminalPath = TurnTerminalPath.Handled;
-        _pronounOutcome = null;
-
-        // 1. ------- Processor in Progress -
-        // See if we have something already running like a save, quit, etc.
-        // and see if it has any output.  Does not count as a turn. No actor or turn processing.
-        var (returnProcessorInProgressOutput, processorInProgressOutput) =
-            await RunProcessorInProgress(playerInput);
-
-        if (returnProcessorInProgressOutput)
-            return PostProcessing(processorInProgressOutput!);
-
-        // After disambiguation resolution, _currentInput may have been updated to the clarified command
-        // Use it for all subsequent processing
-        playerInput = _currentInput;
-
-        // 2. -------  Empty command. Does not count as a turn. No actor or turn processing.
-        if (string.IsNullOrEmpty(playerInput))
-            return PostProcessing(await GetGeneratedNoCommandResponse());
-
-        // 2b. ------- "look at <noun>" — and the "look in/inside <noun>" container-inspection phrasings
-        // (issue #396) — are examine synonyms, not the bare-room LOOK command. The AI parser collapses
-        // "look at X" to a noun-less look intent (issues #312 / #283) and mis-tags "look in X" as an "in"
-        // movement ("You cannot go that way."). Rewrite them to the canonical "examine <noun>" here so
-        // they route through the examine-with-noun path (which lists an open container's contents), while
-        // leaving the bare forms ("look", "look around") and genuinely different prepositions ("look
-        // under the rug", "look behind the painting") untouched. Note: because this runs before pronoun
-        // resolution and the LastInput capture below, a subsequent "again"/"g" replays "look at X" as
-        // "examine X" — harmless, since both produce the same examination output.
-        playerInput = NormalizeLookAt(playerInput);
-        _currentInput = playerInput;
-
-        Context.PreviousLocationName = LocationName;
-
-        // 3. ------- System, or "meta" commands - like save, restore, quit, verbose etc. Does not count as a turn. No actor or turn processing.
-        var systemCommand = _parser.DetermineSystemIntentType(playerInput);
-        if (systemCommand is GlobalCommandIntent global)
+        foreach (var step in _turnSteps)
         {
-            _parsedIntent = IntentShapeDescriber.Describe(global);
-            var globalResult = await ProcessGlobalCommandIntent(global);
-            return PostProcessing(globalResult);
+            var result = await step.Run(turn);
+            if (result is null)
+                continue;
+
+            return await _turnEnding.Finish(turn, result);
         }
 
-        // 3b. ------- Context-level command override. Lets a game-specific context fully handle the
-        // raw command before normal parsing — used by Zork's spirit/DEAD state, which overrides most
-        // verbs with canned ghost responses while letting movement and resurrection fall through by
-        // returning null (issue #17). Does not count as a turn; no actor or end-of-turn processing.
-        var contextOverride = Context.InterceptPlayerCommand(playerInput);
-        if (contextOverride is not null)
-            return PostProcessing(contextOverride);
-
-        // Determine up front whether this input resolves to a "free" global command - a
-        // meta/informational verb (look, inventory, score, current time) that must never advance
-        // Context.Moves or a time-based game's survival clock (issue #354). This has to be known
-        // BEFORE Context.ProcessBeginningOfTurn() runs (which does exactly that), so it's computed
-        // here rather than at its usual step-5 spot below - the result is reused there instead of
-        // being recomputed. Actor processing (chase scenes, countdown timers, Floyd, ...) still runs
-        // for free commands further down - the world keeps moving even while the player just glances
-        // at their status; only the player's own turn/survival-clock bookkeeping is skipped.
-        //
-        // "again"/"g" replays the previous command - AgainProcessor.Process (below, at its usual
-        // spot) resolves that later, but we need to know what it WILL resolve to now, so a replayed
-        // free command (e.g. "look" then "g") classifies correctly too. Peeking is side-effect-free;
-        // Process() still runs normally afterward for its real side effects.
-        var replayTarget = _againProcessor.PeekReplayTarget(playerInput!, Context);
-        var earlyGlobalIntent = _parser.DetermineGlobalIntentType(replayTarget ?? playerInput);
-        var isFreeCommand = earlyGlobalIntent is GlobalCommandIntent { Command: IFreeGlobalCommand };
-
-        // One-shot actor-suppression flags (e.g. Planetfall's FloydShouldNotActThisTurn) must reset
-        // every turn regardless of isFreeCommand: actor processing below always runs, even for free
-        // commands, so a flag it consumes must always get its one-shot reset too - otherwise it leaks
-        // across consecutive free commands and suppresses an actor for longer than intended.
-        Context.ResetPerTurnActorFlags();
-
-        // Everything below here counts as a turn, unless it's a free command. Pre-process the turn.
-        // See if the context needs to notify us of anything. Are we sleepy? Hungry?
-        var contextPrepend = isFreeCommand ? null : Context.ProcessBeginningOfTurn();
-
-        // Check if player died during beginning-of-turn processing (e.g., hunger death)
-        if (Context.PendingDeath is not null)
-        {
-            var deathResult = Context.PendingDeath;
-            var deathMessage = deathResult.InteractionMessage;
-            RestartAfterDeath(deathResult.DeathCount);
-            return PostProcessing(deathMessage + Context.CurrentLocation.GetDescription(Context));
-        }
-
-        // Issue #355: a scheduled event (e.g. Planetfall's forced sleep) consumed this turn during
-        // ProcessBeginningOfTurn, mutating state (dropping carried items, changing location) against
-        // wherever the player was BEFORE their own command ran. Executing that command now - most
-        // dangerously a movement command - would change CurrentLocation again, leaving the narration
-        // and any side effects of the event stranded against a location the response never mentions
-        // again. Short-circuit here, mirroring the PendingDeath check above: report wherever the
-        // player actually is instead of running their command, which is deferred to next turn. Still
-        // routed through ProcessActorsAndContextEndOfTurn so the clock ticks and actors act, exactly
-        // as they would for any other turn.
-        if (Context.TurnConsumedByForcedEvent)
-        {
-            Context.TurnConsumedByForcedEvent = false;
-            return await ProcessActorsAndContextEndOfTurn(
-                contextPrepend, Context.CurrentLocation.GetDescription(Context));
-        }
-
-        // See if the user typed "again" or some variation.
-        // if so, we'll replace the input with their previous input.
-        (_currentInput, var returnResponseFromAgainProcessor) = _againProcessor.Process(
-            _currentInput!,
-            Context
-        );
-        if (returnResponseFromAgainProcessor)
-            return PostProcessing(_currentInput);
-
-        // Resolve pronouns from recent player input and game response (BEFORE ItProcessor), UNLESS a
-        // just-completed move left the deterministic engine holding a still-carried antecedent for
-        // this pronoun. After a move, LastInput is the movement command ("north") and LastResponse is
-        // the destination room's description, so the AI resolver would re-bind "it" to a noun
-        // in the NEW room and lose the carried-item antecedent that MoveEngine deliberately preserved
-        // across the move (issues #248 / #275). In that case we defer to the deterministic ItProcessor
-        // below, which resolves the pronoun from the preserved LastNoun.
-        // A move that did not go through MoveEngine (a room's own script, e.g. praying at the altar) has
-        // not forgotten what was left behind, so do it here for every move (issue #248).
-        if (LastCommandChangedRoom(Context))
-            ForgetAntecedentsLeftBehind(Context);
-
-        // The game does not work out what "them" means; it says so below, once it is clear the player is not talking
-        // to someone.
-        var saysThem = PronounSlots.Find(_currentInput!).Any(pronoun => pronoun.Word == "them");
-
-        if (!saysThem && !MoveJustClobberedPronounContext(_currentInput!, Context))
-        {
-            // Jev first (issue #612). Its decision stands even when it leaves a word as typed: "I knew it" must not
-            // become "I knew leaflet" further down.
-            _pronounOutcome = await ResolvePronounsInScope(_currentInput!);
-            if (_pronounOutcome is not null)
-            {
-                _currentInput = _pronounOutcome.Command;
-            }
-            // No Jev client, or Jev gave no answer: the GPT resolver, as before.
-            else if (!string.IsNullOrEmpty(Context.LastInput) || !string.IsNullOrEmpty(Context.LastResponse))
-            {
-                var resolved =
-                    await _parser.ResolvePronounsAsync(_currentInput!, Context.LastInput, Context.LastResponse);
-                if (resolved != null && !resolved.Equals(_currentInput, StringComparison.OrdinalIgnoreCase)
-                    && !ResolverConflatedSingularItWithASet(_currentInput!, resolved))
-                {
-                    _currentInput = resolved;
-                }
-            }
-        }
-
-        // Track player input for pronoun resolution (AFTER resolution, so next command can use this as context)
-        // Store the RESOLVED input so subsequent pronoun resolution has the actual noun, not the pronoun
-        // Record where this command started, so later turns can tell whether the player has moved since
-        // (see MoveJustClobberedPronounContext). System commands return before this, and free commands
-        // (look, inventory, score) skip it, so neither makes the engine forget a move: after "look" the
-        // resolver's context is just as clobbered as right after the move itself.
-        if (!string.IsNullOrWhiteSpace(_currentInput))
-        {
-            Context.LastInput = _currentInput;
-            if (!isFreeCommand)
-                Context.LastInputLocationKey = LocationKey(Context.CurrentLocation);
-        }
-
-        // 4. ------- Location specific raw commands
-        // Check if the location has an interaction with the raw, unparsed input.
-        // Some locations have a special interaction to raw input that does not fit
-        // the traditional sentence parsing. Sometimes that is a single verb with no
-        // noun like "jump" or "pray" or "echo", or some other specific phrase
-        // that does not lend itself well to parsing.
-        var singleVerbResult = await Context.CurrentLocation.RespondToSpecificLocationInteraction(
-            playerInput,
-            Context,
-            GenerationClient
-        );
-        // isFreeCommand was classified from raw input TEXT before we knew whether a location would
-        // intercept it here - a location's raw interaction is never actually the free processor, so
-        // an interaction that fires here is always a real turn, regardless of what the input text
-        // happened to look like (e.g. LoudRoom's echo catch-all firing for the literal word "score").
-        // If we skipped Context.ProcessBeginningOfTurn() based on that wrong early guess, run it now
-        // - late beats never - before treating this as the real turn it actually is.
-        //
-        // Known ordering trade-off: RespondToSpecificLocationInteraction above has ALREADY run (and
-        // any state it mutates has already happened) by the time this catches up, whereas on every
-        // other path in this method ProcessBeginningOfTurn() runs first. In practice this is inert -
-        // the only unconditional-catch-all locations today (LoudRoom, InsideTheBarrow,
-        // CryoAnteroomLocation) have no stateful side effects beyond their message - but a future
-        // catch-all location with one would apply it before this turn's hazard check instead of
-        // after. The visible outcome, a death here, is still handled correctly either way (see
-        // FreeMetaCommandTests.PendingDeath_FromLateBeginningOfTurn_StillOverridesACatchAllLocationInteraction) -
-        // the interaction's TEXT is discarded in favor of the death message - only a stateful side
-        // effect could land "early".
-        if (singleVerbResult.InteractionHappened)
-        {
-            if (isFreeCommand)
-            {
-                contextPrepend = Context.ProcessBeginningOfTurn();
-
-                if (Context.PendingDeath is not null)
-                {
-                    var deathResult = Context.PendingDeath;
-                    var deathMessage = deathResult.InteractionMessage;
-                    RestartAfterDeath(deathResult.DeathCount);
-                    return PostProcessing(deathMessage + Context.CurrentLocation.GetDescription(Context));
-                }
-            }
-
-            return await ProcessActorsAndContextEndOfTurn(contextPrepend, singleVerbResult.InteractionMessage);
-        }
-
-        // 5. ------- Global commands - these work always, everywhere: like look, inventory, wait and cardinal directions. These DO count as a turn
-        // (except free commands - see isFreeCommand above). We must process actors afterwards regardless.
-        var simpleIntent = earlyGlobalIntent;
-        if (simpleIntent is not null)
-        {
-            _parsedIntent = IntentShapeDescriber.Describe(simpleIntent);
-
-            var resultMessage = simpleIntent switch
-            {
-                GlobalCommandIntent intent => await ProcessGlobalCommandIntent(intent),
-                MoveIntent moveInteraction => (await new MoveEngine().Process(moveInteraction, Context,
-                    GenerationClient)).ResultMessage,
-                _ => null
-            };
-
-            return await ProcessActorsAndContextEndOfTurn(contextPrepend, resultMessage, isFreeCommand);
-        }
-
-        // Is the player talking to someone?
-        _logger?.LogDebug($"[GAME ENGINE DEBUG] About to check for conversation with input: '{_currentInput}'");
-        var conversation = await _conversationHandler.CheckForConversation(_currentInput, Context);
-        if (conversation is not null)
-        {
-            _logger?.LogDebug($"[GAME ENGINE DEBUG] Conversation detected, returning response: '{conversation}'");
-            return await ProcessActorsAndContextEndOfTurn(contextPrepend, conversation);
-        }
-        _logger?.LogDebug("[GAME ENGINE DEBUG] No conversation detected, continuing with normal processing");
-
-        // 6. ------- Complex parsed commands. These require a parser to break them down into their noun(s) and verb.
-
-        if (saysThem)
-            return PostProcessing(PronounOutcome.Specify("them"));
-
-        // if the user referenced an object using "it", let's see if we can handle that. When Jev decided the
-        // pronouns, its decision replaces ItProcessor's last-noun substitution: settled means leave the command
-        // alone, and an unclear word is asked about (one pronoun) or reported (two or more).
-        if (_pronounOutcome?.Handling == PronounHandling.DontKnow)
-            return PostProcessing(_pronounOutcome.DontKnowMessage);
-
-        var (requiresClarification, replacedInput) = _pronounOutcome?.Handling switch
-        {
-            PronounHandling.Settled => (false, _currentInput!),
-            PronounHandling.AskWhich => _itProcessor.AskWhich(_currentInput!),
-            _ => _itProcessor.Check(_currentInput, Context)
-        };
-        if (requiresClarification)
-        {
-            _processorInProgress = _itProcessor;
-            // Persist the command awaiting a noun so the "What item are you referring to?" clarification
-            // survives the stateless save/restore boundary (issue #472). _currentInput is exactly what
-            // ItProcessor.Check just stashed as the command to complete once the noun arrives.
-            Context.PendingClarificationCommand = _currentInput;
-            return PostProcessing(replacedInput);
-        }
-
-        // Replace the "it" with the correct noun, if applicable.
-        _currentInput = replacedInput;
-
-        var parsedResult = await _parser.DetermineComplexIntentType(
-            _currentInput,
-            Context.CurrentLocation.GetDescription(Context),
-            Context.TurnLogSessionId
-        );
-
-        // The command now has nouns where its pronouns were, and a noun can fit two objects. Pass on which ones Jev
-        // meant.
-        parsedResult = parsedResult with { Pronouns = _pronounOutcome?.Meanings };
-
-        var complexIntentResult = await ProcessComplexIntent(parsedResult);
-
-        // A look/inventory phrasing the AI parser recognizes but GlobalCommandFactory's static list
-        // doesn't (e.g. "what is this place?") reaches LookProcessor/InventoryProcessor here instead
-        // of the fast static path above, so isFreeCommand was (necessarily) false when contextPrepend
-        // was computed - Context.ProcessBeginningOfTurn() already ran as a real turn, and that can't
-        // be undone without calling the AI parser before every turn, defeating the "cheap first, AI
-        // fallback second" design this engine otherwise follows. What we CAN still do is skip the
-        // end-of-turn survival-clock tick, which is what actually risks a hunger/sleep death from
-        // checking your status - issue #354's core complaint - even though Context.Moves still
-        // advances for this narrow AI-only-recognized case.
-        var aiRecognizedFreeIntent = parsedResult is LookIntent or InventoryIntent;
-
-        // Put it all together for return.
-        return await ProcessActorsAndContextEndOfTurn(contextPrepend, complexIntentResult.ResultMessage,
-            aiRecognizedFreeIntent);
+        throw new InvalidOperationException("The last turn step always ends the turn.");
     }
 
     /// <summary>
-    ///     Asks Jev what each pronoun in the command stands for, out of what the player can reach here. Null when
-    ///     there is no Jev client, no pronoun, or no answer from Jev; then the GPT resolver runs instead.
+    ///     The steps of a turn, in the order they run. This list is the one place that states the order; each
+    ///     step's own comment says why it sits where it does. A step that returns nothing passes the input on.
     /// </summary>
-    private async Task<PronounOutcome?> ResolvePronounsInScope(string input)
+    private ITurnStep[] BuildTurnSteps()
     {
-        if (_scopedPronouns is null || PronounSlots.Find(input).Count == 0)
-            return null;
+        var againProcessor = new AgainProcessor();
+        var globalCommands = new GlobalCommandRunner(this, _pendingQuestion);
 
-        var query = PronounScope.Build(input, Context);
-        var answers = await _scopedPronouns.ResolveAsync(query);
-        if (answers is null)
-            return null;
+        return
+        [
+            // Not turns: nothing below this block has happened yet, and actors do not act.
+            new PendingQuestionStep(_pendingQuestion),
+            new EmptyInputStep(this),
+            new LookRewriteStep(),
+            new StartingRoomStep(this),
+            new SystemCommandStep(this, globalCommands),
+            new ContextOverrideStep(this),
 
-        var outcome = PronounOutcome.From(query, answers);
-        _logger?.LogDebug("Jev pronouns: '{Input}' -> '{Command}' ({Handling}): {Answers}", input, outcome.Command,
-            outcome.Handling, string.Join("; ", answers.Select(a => $"{a.Value} ({a.Why})")));
-        return outcome;
-    }
-
-    /// <summary>
-    ///     True when the immediately preceding command was a movement and the player's current command
-    ///     uses "it" with a still-carried antecedent that <see cref="MoveEngine" /> preserved
-    ///     across that move (issue #248). When this holds we must NOT run the AI pronoun resolver: right
-    ///     after a move its only context is the movement command (LastInput) and the destination room's
-    ///     description (LastResponse), so it re-binds the pronoun to a noun in the NEW room and the
-    ///     carried-item antecedent is lost (issue #275 — "the invisible gangway"). The deterministic
-    ///     <see cref="ItProcessor" /> downstream resolves the pronoun from LastNoun instead.
-    ///
-    ///     The check is deliberately scoped to the post-move case so the AI resolver keeps its value for
-    ///     every other turn — semantic rewrites like "put it on" -> "wear X", resolving from response
-    ///     narration, the other pronouns (him/her/that/...), and so on.
-    /// </summary>
-    private static bool MoveJustClobberedPronounContext(string input, IContext context)
-    {
-        // "the move is the trigger": only defer to the preserved antecedent when the previous command
-        // (now sitting in LastInput) was itself a movement. Any non-move command refreshes LastInput
-        // with a real noun phrase, which is exactly what the AI resolver needs to work correctly.
-        // Decide from state, not phrasing: a move by name or through something ("go to the kitchen",
-        // "climb through the window") is not a compass direction, but it clobbers the resolver's
-        // context just the same. The direction check stays for a refused compass move, which leaves
-        // the player in place but still hands the resolver nothing but "north".
-        if (!LastCommandChangedRoom(context) && !DirectionParser.IsDirection(context.LastInput, out _))
-            return false;
-
-        // Only "it" is resolved deterministically from LastNoun; for any other
-        // pronoun (him, her, that, ...) the AI resolver is the only thing that can help, so let it run.
-        if (Regex.IsMatch(input, @"\bit\b", RegexOptions.IgnoreCase))
-            return !string.IsNullOrEmpty(context.LastNoun) &&
-                   context.HasMatchingNoun(context.LastNoun).HasItem;
-
-        return false;
-    }
-
-    /// <summary>
-    ///     A room's identity for <see cref="IContext.LastInputLocationKey" />. The type, not the display
-    ///     name: different rooms can share a name (Zork's three "Frigid River" rooms, two "Mirror Room"s).
-    /// </summary>
-    private static string LocationKey(ILocation location) => location.GetType().FullName ?? location.Name;
-
-    /// <summary>True when the player is in a different room from where the last real command started.</summary>
-    private static bool LastCommandChangedRoom(IContext context) =>
-        context.LastInputLocationKey is not null
-        && context.LastInputLocationKey != LocationKey(context.CurrentLocation);
-
-    /// <summary>
-    ///     After a move, "it" may only point at things the player still carries or can reach here.
-    ///     MoveEngine does this for the moves it makes; this covers the rest (room scripts, sub-locations).
-    /// </summary>
-    private static void ForgetAntecedentsLeftBehind(IContext context)
-    {
-        bool StillReachable(string? noun) =>
-            context.HasMatchingNoun(noun).HasItem || Repository.GetItemInScope(noun, context) is not null;
-
-        if (!string.IsNullOrEmpty(context.LastNoun) && !StillReachable(context.LastNoun))
-            context.LastNoun = "";
-    }
-
-    /// <summary>
-    ///     True when the AI pronoun resolver rewrote a SINGULAR "it" into a multi-object noun phrase,
-    ///     e.g. "drop it" -&gt; "drop rope and knife" (issue #341). This happens after a multi-object
-    ///     action like "take all": the resolver's only context is the previous command/response naming
-    ///     every object that was handled, so it conflates "it" with the whole set instead of the one
-    ///     object the player actually meant. When this fires,
-    ///     the rewrite is discarded and the deterministic <see cref="ItProcessor" /> downstream resolves
-    ///     "it" from the single last-handled antecedent instead.
-    /// </summary>
-    private static bool ResolverConflatedSingularItWithASet(string original, string resolved)
-    {
-        if (!Regex.IsMatch(original, @"\bit\b", RegexOptions.IgnoreCase))
-            return false;
-
-        // A correct singular rewrite swaps "it" for exactly one noun phrase. A rewrite that introduces
-        // a conjunction the original didn't already have means the resolver named more than one object.
-        return Regex.IsMatch(resolved, @"\band\b", RegexOptions.IgnoreCase)
-               && !Regex.IsMatch(original, @"\band\b", RegexOptions.IgnoreCase);
+            // The turn begins. From here a step that answers normally counts as a turn.
+            new BeginTurnStep(this, againProcessor),
+            new AgainStep(this, againProcessor),
+            new PronounStep(this, _scopedPronouns),
+            new RoomRawInputStep(this),
+            new GlobalCommandStep(this, globalCommands),
+            new ConversationStep(this, _conversationHandler),
+            new UnclearPronounStep(this, new ItProcessor(), _pendingQuestion),
+            new ParseAndDispatchStep(this, _itemProcessorFactory, _takeAndDropListParser, _takeDropSelector,
+                globalCommands, _pendingQuestion)
+        ];
     }
 
     public IContext RestoreGame(string data)
     {
-        var deserializeObject = JsonConvert.DeserializeObject<SavedGame<TContext>>(
-            data,
-            JsonSettings()
-        );
-        var allItems = deserializeObject?.AllItems ?? throw new ArgumentException();
-        var allLocations = deserializeObject.AllLocations ?? throw new ArgumentException();
-
-        Repository.Restore(allItems, allLocations);
-
-        Context = deserializeObject.Context ?? throw new ArgumentException();
+        Context = SavedGameSerializer.Restore<TContext>(data);
         Context.Engine = this;
         Context.Game = new TInfocomGame();
         GenerationClient.LastFiveInputOutputs = Context.RecentTurns.ToList();
@@ -908,7 +402,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         // turn this state was saved (issue #472). The live processor lives only in an engine field, which
         // the stateless deployment does not serialize, so without this the next input — the player's
         // answer — would be parsed as a fresh command instead of resolving the prompt.
-        RehydrateProcessorInProgress();
+        _pendingQuestion.Rehydrate();
 
         return Context;
     }
@@ -960,9 +454,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
     /// </returns>
     public string SaveGame()
     {
-        var savedGame = Repository.Save<TContext>();
-        savedGame.Context = Context;
-        return JsonConvert.SerializeObject(savedGame, JsonSettings());
+        return SavedGameSerializer.Save(Context);
     }
 
     public async Task<string> GenerateSaveGameNarration()
@@ -1000,7 +492,7 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
 
         try
         {
-            _turnLogger =
+            _turnRecorder.TurnLogger =
                 await CloudWatchLoggerFactory.Get<TurnLog>(_gameInstance.GameName, "Turns", _turnCorrelationId);
 
             GenerationClient.TurnCorrelationId = _turnCorrelationId;
@@ -1017,417 +509,5 @@ public class GameEngine<TInfocomGame, TContext> : IGameEngine
         {
             Console.WriteLine(ex);
         }
-    }
-
-    private string FormatResult(string? contextPrepend, string? mainBody, string? actorResult, string? contextAppend)
-    {
-        var sb = new StringBuilder();
-
-        if (!string.IsNullOrEmpty(contextPrepend))
-            sb.AppendLine(contextPrepend.TrimEnd());
-
-        if (!string.IsNullOrEmpty(mainBody))
-            sb.AppendLine(mainBody.TrimEnd());
-
-        if (!string.IsNullOrEmpty(actorResult))
-            sb.AppendLine("\n" + actorResult.TrimEnd());
-
-        if (!string.IsNullOrEmpty(contextAppend))
-            sb.AppendLine("\n" + contextAppend.TrimEnd());
-
-        return sb.ToString();
-    }
-
-    private async Task<(InteractionResult? resultObject, string? ResultMessage)> ProcessComplexIntent(
-        IntentBase parsedResult)
-    {
-        _logger?.LogDebug($"Input was parsed as {parsedResult.GetType().Name}");
-
-        // The Debug line above is not retained in production, which is exactly what made issue #540's
-        // parser-shape defects so expensive to find. Record the shape on the turn log instead (#578).
-        _parsedIntent = IntentShapeDescriber.Describe(parsedResult);
-
-        // TODO: why does this return an interaction result and a result message? This feels vestigial.
-        var complexIntentResult = parsedResult switch
-        {
-            GlobalCommandIntent intent => (null, await ProcessGlobalCommandIntent(intent)),
-
-            NullIntent => (null, await ProcessNullIntent()),
-
-            InventoryIntent => (null, await new InventoryProcessor().Process("", Context, GenerationClient, Runtime.Unknown)),
-            
-            LookIntent => (null, await new LookProcessor().Process("", Context, GenerationClient, Runtime.Unknown)),
-            
-            PromptIntent => (null, parsedResult.Message),
-
-            // #256: the player ran multiple commands together on one line with no periods.
-            // We don't execute them; the narrator asks them to separate commands with periods.
-            MultipleCommandsIntent => (
-                null,
-                await GetGeneratedMultipleCommandsResponse(_currentInput!, GenerationClient, Context)
-            ),
-
-            EnterSubLocationIntent subLocationIntent => await new EnterSubLocationEngine().Process(
-                subLocationIntent,
-                Context,
-                GenerationClient
-            ),
-
-            MoveIntent moveInteraction => await new MoveEngine().Process(moveInteraction, Context,
-                GenerationClient),
-
-            // Issue #268: "go to / walk to / enter <named room>" — resolve the name against the
-            // current room's exits and walk there (one hop), or ask which one / refuse.
-            GoToDestinationIntent goToIntent => await new DestinationNavigationEngine().Process(goToIntent,
-                Context, GenerationClient),
-
-            ExitSubLocationIntent exitSubLocationIntent =>
-                await new ExitSubLocationEngine().Process(
-                    exitSubLocationIntent,
-                    Context,
-                    GenerationClient
-                ),
-
-            TakeIntent takeIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser, _takeDropSelector).Process(
-                takeIntent, Context, GenerationClient),
-            
-            DropIntent dropIntent => await new TakeOrDropInteractionProcessor(_openAITakeAndDropListParser, _takeDropSelector).Process(
-                dropIntent, Context, GenerationClient),
-            
-            SimpleIntent simpleInteraction => await ProcessSimpleIntent(simpleInteraction),
-
-            MultiNounIntent multiInteraction => await ProcessMultiNounIntent(multiInteraction),
-
-            _ => (null, await ProcessUnmatchedIntent())
-        };
-
-        if (complexIntentResult.resultObject is DisambiguationInteractionResult complexResult)
-            ArmDisambiguation(complexResult);
-
-        return complexIntentResult;
-    }
-
-    // The four wrappers below exist so the dispatch switch above can record which branch ended the
-    // turn (issue #578). A switch *expression* arm cannot assign a field, and classifying the intent
-    // in a second switch beside the first would be a trap: adding an intent type to one and not the
-    // other would silently mislabel every turn of that type.
-
-    private async Task<(InteractionResult? resultObject, string ResultMessage)> ProcessSimpleIntent(
-        SimpleIntent simpleInteraction)
-    {
-        var engine = new SimpleInteractionEngine(_itemProcessorFactory);
-        var result = await engine.Process(simpleInteraction, Context, GenerationClient);
-        _terminalPath = engine.TerminalPath;
-        return result;
-    }
-
-    private async Task<(InteractionResult? resultObject, string ResultMessage)> ProcessMultiNounIntent(
-        MultiNounIntent multiInteraction)
-    {
-        var engine = new MultiNounEngine();
-        var result = await engine.Process(multiInteraction, Context, GenerationClient);
-        _terminalPath = engine.TerminalPath;
-        return result;
-    }
-
-    /// <summary>The parser could not produce any usable shape from the input.</summary>
-    private async Task<string> ProcessNullIntent()
-    {
-        _terminalPath = TurnTerminalPath.NullIntent;
-        return await GetGeneratedNoOpResponse(_currentInput!, GenerationClient, Context);
-    }
-
-    /// <summary>
-    ///     The parser produced an intent type the dispatch switch has no arm for. Nothing routes here
-    ///     today; if it ever does, the turn log is what will say so.
-    /// </summary>
-    private async Task<string> ProcessUnmatchedIntent()
-    {
-        _terminalPath = TurnTerminalPath.UnmatchedIntentType;
-        return await GetGeneratedNoOpResponse(_currentInput!, GenerationClient, Context);
-    }
-
-    private async Task<string> ProcessActorsAndContextEndOfTurn(string? contextPrepend, string? turnResult,
-        bool isFreeCommand = false)
-    {
-        // Check if player died during the turn (e.g., from location hazards, items, etc.)
-        if (Context.PendingDeath is not null)
-        {
-            var deathResult = Context.PendingDeath;
-            // Include any context and turn result before the death message (e.g., "The door opens.")
-            // The death message is already in turnResult since it was returned from the interaction
-            var preDeathOutput = FormatResult(contextPrepend, turnResult, null, null);
-            RestartAfterDeath(deathResult.DeathCount);
-            return PostProcessing(preDeathOutput + "\n" + Context.CurrentLocation.GetDescription(Context));
-        }
-
-        // Skip actor processing when disambiguation question is being asked
-        // The player hasn't completed a real action yet - just asking for clarification
-        // Note: When disambiguation is resolved (player answers), the clarified command IS a real action
-        var actors = _processorInProgress is DisambiguationProcessor
-            ? string.Empty
-            : await ProcessActors();
-
-        // Check if player died during actor processing (e.g., Bio Lock mutations)
-        if (Context.PendingDeath is not null)
-        {
-            var deathResult = Context.PendingDeath;
-            // The death message is already included in actors output (from BioLockStateMachineManager etc.)
-            // We just need to format everything before death, restart, and append the new location
-            var preDeathOutput = FormatResult(contextPrepend, turnResult, actors, null);
-            RestartAfterDeath(deathResult.DeathCount);
-            return PostProcessing(preDeathOutput + "\n" + Context.CurrentLocation.GetDescription(Context));
-        }
-
-        // Free commands (issue #354) skip end-of-turn survival-clock processing (e.g. Planetfall's
-        // Chronometer tick) - actors above still ran, so the world keeps moving, but the player's own
-        // status check doesn't itself consume survival-clock time.
-        var contextAppend = isFreeCommand ? null : Context.ProcessEndOfTurn();
-        return PostProcessing(FormatResult(contextPrepend, turnResult, actors, contextAppend));
-    }
-
-    private string PostProcessing(string finalResult)
-    {
-        _logger?.LogDebug($"Items in inventory: {Context.LogItems()}");
-        _logger?.LogDebug($"Items in location: {Context.CurrentLocation.LogItems()}");
-        _logger?.LogDebug($"Moves: {Context.Moves}");
-
-        if (!string.IsNullOrEmpty(_currentInput))
-            _turnLogger?.WriteLogEvents(new TurnLog
-            {
-                SessionId = Context.TurnLogSessionId,
-                Location = Context.CurrentLocation.Name,
-                Score = Context.Score,
-                Moves = Context.Moves,
-                Input = _currentInput,
-                Response = finalResult.Trim(),
-                ParsedIntent = _parsedIntent,
-                TerminalPath = _terminalPath
-            });
-
-        if (!string.IsNullOrEmpty(finalResult))
-        {
-            Context.RecentTurns.Add((_currentInput!, finalResult, _lastResponseWasGenerated));
-            // Five turns, like the narrator prompt says; this list is saved with every web session.
-            if (Context.RecentTurns.Count > MaxRecentTurns)
-                Context.RecentTurns.RemoveRange(0, Context.RecentTurns.Count - MaxRecentTurns);
-            GenerationClient.LastFiveInputOutputs = Context.RecentTurns.ToList();
-        }
-
-        _lastResponseWasGenerated = false;
-
-        // Store response for pronoun resolution
-        var trimmedResult = finalResult.TrimEnd();
-        if (!string.IsNullOrWhiteSpace(trimmedResult))
-            Context.LastResponse = trimmedResult;
-
-        return trimmedResult + Environment.NewLine;
-    }
-
-    private async Task<string> ProcessGlobalCommandIntent(GlobalCommandIntent intent)
-    {
-        var intentResponse = await intent.Command.Process(
-            _currentInput,
-            Context,
-            GenerationClient,
-            Runtime
-        );
-        if (intent.Command is IStatefulProcessor { Completed: false } statefulProcessor)
-            _processorInProgress = statefulProcessor;
-
-        intentResponse += Environment.NewLine;
-        return intentResponse;
-    }
-
-    private async Task<string> ProcessActors()
-    {
-        var actorResults = string.Empty;
-        foreach (var actor in Context.Actors.ToList())
-        {
-            _logger?.LogDebug($"Processing actor: {actor.GetType()}");
-            var task = await actor.Act(Context, GenerationClient);
-            actorResults += $"{task} ";
-
-            // Stop processing actors if death occurred - subsequent actors should not run
-            if (Context.PendingDeath is not null)
-            {
-                _logger?.LogDebug("Death occurred during actor processing, stopping remaining actors");
-                break;
-            }
-        }
-
-        return actorResults.Trim();
-    }
-
-    private async Task<(bool, string?)> RunProcessorInProgress(string? playerInput)
-    {
-        string? processorInProgressOutput = null;
-        var immediatelyReturn = false;
-
-        // When this is not null, it means we have another processor in progress.
-        // Defer all execution to that processor until it's complete.
-        if (_processorInProgress == null)
-            return (immediatelyReturn, processorInProgressOutput);
-
-        processorInProgressOutput = await _processorInProgress.Process(
-            playerInput,
-            Context,
-            GenerationClient,
-            Runtime
-        );
-
-        // The processor is done. Clear it, and see what we want to do with the output.
-        if (_processorInProgress.Completed)
-        {
-            var continueProcessingThisInput = _processorInProgress.ContinueProcessing;
-            ClearProcessorInProgress();
-
-            // Does the processor want us to return what it outputted?....
-            if (!continueProcessingThisInput)
-                immediatelyReturn = true;
-
-            // ....or does it want to push that output through for further processing?
-            _currentInput = processorInProgressOutput;
-        }
-        // Return the output and keep processing? Or are we done here yet.
-        else
-        {
-            immediatelyReturn = true;
-        }
-
-        return (immediatelyReturn, processorInProgressOutput);
-    }
-
-    /// <summary>
-    ///     Arms a pending "which one do you mean?" disambiguation and, crucially, mirrors the two fields
-    ///     the answer needs into a serializable descriptor on the <see cref="Context" /> so the prompt
-    ///     survives the stateless per-request save/restore boundary (issue #472). The live
-    ///     <see cref="DisambiguationProcessor" /> is an in-memory field that is never serialized; the
-    ///     descriptor is what actually round-trips and lets <see cref="RehydrateProcessorInProgress" />
-    ///     rebuild the processor on the next request.
-    /// </summary>
-    private void ArmDisambiguation(DisambiguationInteractionResult disambiguation)
-    {
-        _processorInProgress = new DisambiguationProcessor(disambiguation, _whichOneReply);
-        Context.PendingDisambiguation = new PendingDisambiguation
-        {
-            Question = disambiguation.InteractionMessage,
-            PossibleResponses = disambiguation.PossibleResponses,
-            ReplacementString = disambiguation.ReplacementString
-        };
-    }
-
-    /// <summary>
-    ///     Clears the in-progress stateful processor together with the persisted descriptors that back the
-    ///     two prompts which must survive the request boundary (issue #472). Called whenever a processor
-    ///     finishes or is abandoned; clearing both descriptors unconditionally is safe because at most one
-    ///     can be set at a time, and the save/quit/restore processors never set either.
-    /// </summary>
-    private void ClearProcessorInProgress()
-    {
-        _processorInProgress = null;
-        Context.PendingDisambiguation = null;
-        Context.PendingClarificationCommand = null;
-    }
-
-    /// <summary>
-    ///     Reconstructs <see cref="_processorInProgress" /> from whichever pending-prompt descriptor
-    ///     round-tripped on the restored <see cref="Context" /> (issue #472). The two descriptors are
-    ///     mutually exclusive by construction — a turn arms exactly one prompt — so disambiguation is
-    ///     simply checked first. Does nothing when no prompt was pending, leaving normal parsing in charge.
-    /// </summary>
-    private void RehydrateProcessorInProgress()
-    {
-        if (Context.PendingDisambiguation is { } pending)
-        {
-            _processorInProgress = new DisambiguationProcessor(
-                new DisambiguationInteractionResult(
-                    pending.Question, pending.PossibleResponses, pending.ReplacementString), _whichOneReply);
-            return;
-        }
-
-        if (!string.IsNullOrEmpty(Context.PendingClarificationCommand))
-            _processorInProgress = new ItProcessor(Context.PendingClarificationCommand);
-    }
-
-    private static async Task<string> GetGeneratedNoOpResponse(
-        string input,
-        IGenerationClient generationClient,
-        IContext context
-        )
-    {
-        // The previous reply goes in beside the input (issue #609): a bare "no" lands here, and it is
-        // usually an answer to a question that reply asked.
-        var request = new CommandHasNoEffectOperationRequest(
-            context.CurrentLocation.GetDescriptionForGeneration(context),
-            input,
-            context.LastResponse
-        );
-        var result = await generationClient.GenerateNarration(request, context.SystemPromptAddendum);
-        return result + Environment.NewLine;
-    }
-
-
-    private static async Task<string> GetGeneratedMultipleCommandsResponse(
-        string input,
-        IGenerationClient generationClient,
-        IContext context
-        )
-    {
-        var request = new MultipleCommandsRequest(
-            context.CurrentLocation.GetDescriptionForGeneration(context),
-            input
-        );
-        var result = await generationClient.GenerateNarration(request, context.SystemPromptAddendum);
-        return result + Environment.NewLine;
-    }
-
-    private async Task<string> GetGeneratedNoCommandResponse()
-    {
-        var request = new EmptyRequest();
-        var result = await GenerationClient.GenerateNarration(request, String.Empty);
-        return result;
-    }
-
-    private static JsonSerializerSettings JsonSettings()
-    {
-        return new JsonSerializerSettings
-        {
-            ReferenceLoopHandling = ReferenceLoopHandling.Ignore,
-            TypeNameHandling = TypeNameHandling.All,
-            PreserveReferencesHandling = PreserveReferencesHandling.Objects,
-            ContractResolver = new DoNotSerializeReadOnlyPropertiesResolver(),
-            ConstructorHandling = ConstructorHandling.AllowNonPublicDefaultConstructor,
-            // Replace collections during deserialization instead of adding to them.
-            // This prevents items from accumulating in Items lists across session restores.
-            ObjectCreationHandling = ObjectCreationHandling.Replace
-        };
-    }
-}
-
-/// <summary>
-/// A custom resolver used to modify the serialization behavior of JSON objects
-/// to exclude read-only properties. Extends <see cref="DefaultContractResolver" />
-/// and provides a mechanism to exclude non-writable properties from being serialized.
-/// </summary>
-/// <remarks>
-/// This class is useful for scenarios where serialization of read-only properties
-/// is not desired, such as when saving the state of objects or generating JSON
-/// responses to ensure only editable or writable properties are included.
-/// This is achieved by overriding the <see cref="CreateProperty" /> method and adjusting
-/// the serialization behavior based on property writability.
-/// </remarks>
-public class DoNotSerializeReadOnlyPropertiesResolver : DefaultContractResolver
-{
-    protected override JsonProperty CreateProperty(
-        MemberInfo member,
-        MemberSerialization memberSerialization
-        )
-    {
-        var property = base.CreateProperty(member, memberSerialization);
-
-        if (!property.Writable) property.ShouldSerialize = _ => false;
-
-        return property;
     }
 }

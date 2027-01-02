@@ -32,6 +32,29 @@ public class MultiNounEngineTests
     }
 
     [Test]
+    public async Task Should_AskAboutTheSecondNoun_When_ItIsTheOneThatFitsTwoObjects()
+    {
+        // The answer to "which knife?" goes where the knife was. It used to go where the first noun was: "cut
+        // rope with knife", "rusty" became "cut rusty knife with knife".
+        Repository.Reset();
+        var engine = new MultiNounEngine();
+        var context = new ZorkOne.ZorkIContext { CurrentLocation = Repository.GetLocation<ZorkOne.Location.NorthOfHouse>() };
+        context.ItemPlacedHere(Repository.GetItem<ZorkOne.Item.Rope>());
+        context.ItemPlacedHere(Repository.GetItem<ZorkOne.Item.NastyKnife>());
+        context.ItemPlacedHere(Repository.GetItem<ZorkOne.Item.RustyKnife>());
+
+        var (result, _) = await engine.Process(new MultiNounIntent
+        {
+            Verb = "cut", NounOne = "rope", NounTwo = "knife", Preposition = "with",
+            OriginalInput = "cut rope with knife"
+        }, context, Mock.Of<IGenerationClient>());
+
+        result.Should().BeOfType<DisambiguationInteractionResult>()
+            .Which.ReplacementString.Should().Be("cut rope with {0}");
+        Repository.Reset();
+    }
+
+    [Test]
     public async Task NounOneAndNounTwoDoNotExistAnywhereInTheStory()
     {
         var engine = new MultiNounEngine();

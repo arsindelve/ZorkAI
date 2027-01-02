@@ -23,10 +23,16 @@ public abstract class WalkthroughTestBase : EngineTestsBase
     private Mock<IRandomChooser> _caveSouthChooser;
     private GameEngine<ZorkI, ZorkIContext> _target;
 
+    /// <summary>The engine the walkthrough plays on. The live walkthroughs in IntegrationTests swap in one with real AI parsing.</summary>
+    protected virtual GameEngine<ZorkI, ZorkIContext> StartGame()
+    {
+        return GetTarget();
+    }
+
     [OneTimeSetUp]
     public void Init()
     {
-        _target = GetTarget();
+        _target = StartGame();
 
         _adventurerChooser = new Mock<IRandomChooser>();
         _attackerChooser = new Mock<IRandomChooser>();
@@ -82,9 +88,13 @@ public abstract class WalkthroughTestBase : EngineTestsBase
         _target.Context.CurrentLocation = Repository.GetLocation<RoundRoom>();
     }
 
+    /// <summary>The engine's actual response text, for tools that need it (not just the assertions).</summary>
+    protected string LastResponse { get; private set; } = string.Empty;
+
     protected async Task Do(string input, params string[] outputs)
     {
         var result = await _target.GetResponse(input);
+        LastResponse = result ?? string.Empty;
         if (Debugger.IsAttached)
         {
             Console.WriteLine(result);

@@ -23,24 +23,26 @@ public class IntentParser : IIntentParser
     private readonly IAIParser _parser;
     private readonly IPronounResolver _pronounResolver; 
 
-    /// <summary>
-    ///     Constructor for unit testing
-    /// </summary>
-    /// <param name="parser"></param>
-    /// <param name="gameSpecificCommandFactory"></param>
-    public IntentParser(IAIParser parser, IGlobalCommandFactory gameSpecificCommandFactory)
+    /// <summary>Everything given: the AI parser, the pronoun resolver and the game's own commands.</summary>
+    public IntentParser(IAIParser parser, IPronounResolver pronounResolver,
+        IGlobalCommandFactory gameSpecificCommandFactory, ILogger? logger = null)
     {
         _parser = parser;
-        _gameSpecificCommandFactory = gameSpecificCommandFactory;
-        _pronounResolver = new PronounResolver(); // No logger per user preference
-    }
-
-    public IntentParser(IGlobalCommandFactory gameSpecificCommandFactory, ILogger? logger = null)
-    {
+        _pronounResolver = pronounResolver;
         _gameSpecificCommandFactory = gameSpecificCommandFactory;
         _logger = logger;
-        _parser = new OpenAIParser(logger);
-        _pronounResolver = new PronounResolver(logger);
+    }
+
+    /// <summary>For tests: the given AI parser, and the OpenAI pronoun resolver without a logger.</summary>
+    public IntentParser(IAIParser parser, IGlobalCommandFactory gameSpecificCommandFactory)
+        : this(parser, new PronounResolver(), gameSpecificCommandFactory)
+    {
+    }
+
+    /// <summary>The OpenAI parser and pronoun resolver.</summary>
+    public IntentParser(IGlobalCommandFactory gameSpecificCommandFactory, ILogger? logger = null)
+        : this(new OpenAIParser(logger), new PronounResolver(logger), gameSpecificCommandFactory, logger)
+    {
     }
 
     public IntentBase? DetermineSystemIntentType(string? input)

@@ -13,8 +13,6 @@ namespace IntegrationTests;
 [Parallelizable(ParallelScope.Children)]
 public class OpenAITakeAndDropParserTests
 {
-    private readonly object _lockObject = new();
-
     [SetUp]
     public void Setup()
     {
@@ -42,89 +40,89 @@ public class OpenAITakeAndDropParserTests
         }
     }
 
+    // The parser is shown the objects in reach, one to a line, as TakeDropListFallback shows them (the objects'
+    // own names, then their other names), and answers with the names the lines start with.
+    private const string MaintenanceRoomObjects = """
+                                                  wrench
+                                                  screwdriver
+                                                  tool chest (also called tool chests, chests, chest, group of chests)
+                                                  tube (also called tube of toothpaste, toothpaste tube, toothpaste)
+                                                  """;
+
+    private const string Inventory = """
+                                     rope
+                                     nasty knife (also called knife, nasty)
+                                     brass lantern (also called lantern, lamp, light)
+                                     sword (also called glamdring, orcrist, elvish)
+                                     bottle (also called glass bottle)
+                                     brown sack (also called sack, bag, elongated brown sack)
+                                     leaflet (also called mail, booklet, pamphlet, advertisement)
+                                     """;
+
     [Test]
     [TestCase("take the screwdriver", "screwdriver")]
-    [TestCase("take all the tools but don't take the tube", "screwdriver", "wrench", "tool chests")]
+    [TestCase("take all the tools but don't take the tube", "screwdriver", "wrench", "tool chest")]
     [TestCase("take the screwdriver and the wrench", "screwdriver", "wrench")]
     [TestCase("take screwdriver, wrench", "screwdriver", "wrench")]
-    [TestCase("pick up everything except the tube", "screwdriver", "tool chests", "wrench")]
+    [TestCase("pick up everything except the tube", "screwdriver", "tool chest", "wrench")]
     [TestCase("pick up everything except the tube and the tool chests, I don't want those", "screwdriver", "wrench")]
     public async Task TakeListOfItems(string command, params string[] nouns)
     {
-        string locationObjectDescription;
+        var response = await new OpenAITakeAndDropListParser(null).GetListOfItemsToTake(command, MaintenanceRoomObjects);
 
-        lock (_lockObject)
-        {
-            Repository.Reset();
-            var locationObject = (ILocation)Activator.CreateInstance(typeof(MaintenanceRoom))!;
-            locationObject.Init();
-            locationObjectDescription = locationObject.GetDescription(Mock.Of<IContext>());
-        }
-
-        var target = new OpenAITakeAndDropListParser(null);
-        var response = await target.GetListOfItemsToTake(command, locationObjectDescription);
-        response.Length.Should().Be(nouns.Length);
-        foreach (var noun in nouns)
-        {
-            response.Should().Contain(noun);
-        }
-        
+        response.Should().BeEquivalentTo(nouns);
     }
-    
+
     [Test]
-    [TestCase("take the ID card", "ID card")]
-    [TestCase("take ID card", "ID card")]
-    [TestCase("take the ID card and the key", "ID card", "key")]
+    [TestCase("take the ID card", "id card")]
+    [TestCase("take ID card", "id card")]
+    [TestCase("take the ID card and the key", "id card", "key")]
     public async Task TakeCompoundNounItems(string command, params string[] nouns)
     {
-        string locationDescription = """
-                                     Storage Room
-                                     A small storage room with metal shelves.
-                                     On a shelf you see an ID card and a key.
-                                     """;
+        const string objects = """
+                               id card (also called card, id)
+                               key
+                               """;
 
-        var target = new OpenAITakeAndDropListParser(null);
-        var response = await target.GetListOfItemsToTake(command, locationDescription);
-        response.Length.Should().Be(nouns.Length);
-        foreach (var noun in nouns)
-        {
-            response.Any(r => r.Equals(noun, StringComparison.OrdinalIgnoreCase)).Should().BeTrue($"Expected to find '{noun}'");
-        }
+        var response = await new OpenAITakeAndDropListParser(null).GetListOfItemsToTake(command, objects);
+
+        response.Should().BeEquivalentTo(nouns);
     }
 
     [Test]
-    [TestCase("take sword", typeof(ZorkOne.Item.Sword))]
-    [TestCase("take the sword", typeof(ZorkOne.Item.Sword))]
-    [TestCase("take lantern", typeof(ZorkOne.Item.Lantern))]
-    [TestCase("take the lantern", typeof(ZorkOne.Item.Lantern))]
-    [TestCase("take lamp", typeof(ZorkOne.Item.Lantern))]
-    public async Task TakeFromLivingRoom_ParserOutput_ResolvesToCorrectItem(string command, Type expectedItemType)
+    [TestCase("take sword", "sword")]
+    [TestCase("take the sword", "sword")]
+    [TestCase("take lantern", "brass lantern")]
+    [TestCase("take the lantern", "brass lantern")]
+    [TestCase("take lamp", "brass lantern")]
+    public async Task TakeFromLivingRoom_AnswersWithTheNameTheLineStartsWith(string command, string expected)
     {
-        // End-to-end: the parser is allowed to return compound phrases like "brass lantern" /
-        // "elvish sword" (and does — see Console output). HasMatchingNoun must still resolve
-        // those phrases to the right item. This test catches both a parser regression AND a
-        // matcher regression.
-        ILocation locationObject;
-        string locationDescription;
-        lock (_lockObject)
-        {
-            Repository.Reset();
-            locationObject = (ILocation)Activator.CreateInstance(typeof(LivingRoom))!;
-            locationObject.Init();
-            locationDescription = locationObject.GetDescription(Mock.Of<IContext>());
-        }
+        const string objects = """
+                               brass lantern (also called lantern, lamp, light)
+                               sword (also called glamdring, orcrist, elvish)
+                               """;
 
-        var target = new OpenAITakeAndDropListParser(null);
-        var response = await target.GetListOfItemsToTake(command, locationDescription);
+        var response = await new OpenAITakeAndDropListParser(null).GetListOfItemsToTake(command, objects);
 
-        Console.WriteLine($"Input: '{command}'");
-        Console.WriteLine($"Parser returned: [{string.Join(", ", response.Select(s => $"'{s}'"))}]");
+        response.Should().Equal(expected);
+    }
 
-        response.Length.Should().Be(1, "we asked for one item");
+    [Test]
+    [TestCase("take the rug", "rug")]
+    [TestCase("take the spaceship", "spaceship")]
+    [TestCase("take the sword and the rug", "sword", "rug")]
+    public async Task GivesBackThePlayersWord_When_ItIsNotInTheList(string command, params string[] nouns)
+    {
+        const string objects = """
+                               brass lantern (also called lantern, lamp, light)
+                               sword (also called glamdring, orcrist, elvish)
+                               """;
 
-        var (found, item) = locationObject.HasMatchingNoun(response[0]);
-        found.Should().BeTrue($"parser returned '{response[0]}', which must resolve to an item in the Living Room");
-        item.Should().BeOfType(expectedItemType);
+        var response = await new OpenAITakeAndDropListParser(null).GetListOfItemsToTake(command, objects);
+
+        // "the rug" is the player's word too: the game takes the article off (issue #626).
+        response.Select(name => System.Text.RegularExpressions.Regex.Replace(name, "^(a|an|the) ", ""))
+            .Should().BeEquivalentTo(nouns);
     }
 
     [Test]
@@ -132,29 +130,12 @@ public class OpenAITakeAndDropParserTests
     [TestCase("drop the weapons", "sword", "nasty knife")]
     [TestCase("drop the leaflet and the rope", "leaflet", "rope")]
     [TestCase("drop the sack, the knife and the rope", "brown sack", "nasty knife", "rope")]
-    [TestCase("drop everything", "brown sack", "nasty knife", "rope", "brass lantern", "sword", "glass bottle", "leaflet")]
-    [TestCase("drop all except the leaflet", "brown sack", "nasty knife", "rope", "brass lantern", "sword", "glass bottle")]
+    [TestCase("drop everything", "brown sack", "nasty knife", "rope", "brass lantern", "sword", "bottle", "leaflet")]
+    [TestCase("drop all except the leaflet", "brown sack", "nasty knife", "rope", "brass lantern", "sword", "bottle")]
     public async Task DropListOfItems(string command, params string[] nouns)
     {
-        string inventory = """
-                           You are carrying:
-                               A rope
-                               A nasty knife
-                               A brass lantern (providing light)
-                               A sword
-                               A glass bottle
-                               The glass bottle contains:
-                                 A quantity of water
-                               A brown sack
-                               A leaflet
-                           """;
+        var response = await new OpenAITakeAndDropListParser(null).GetListOfItemsToDrop(command, Inventory);
 
-        var target = new OpenAITakeAndDropListParser(null);
-        var response = await target.GetListOfItemsToDrop(command, inventory);
-        response.Length.Should().Be(nouns.Length);
-        foreach (var noun in nouns)
-        {
-            response.Should().Contain(noun);
-        }
+        response.Should().BeEquivalentTo(nouns);
     }
 }

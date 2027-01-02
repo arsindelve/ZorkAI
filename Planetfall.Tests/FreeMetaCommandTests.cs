@@ -105,7 +105,7 @@ public class FreeMetaCommandTests : EngineTestsBase
     {
         // Follow-up to issue #354: a look/inventory phrasing the AI parser recognizes but
         // GlobalCommandFactory's static switch doesn't (e.g. "what is this place?") reaches
-        // LookProcessor via the AI-fallback path (ProcessComplexIntent), not the fast static path.
+        // LookProcessor via the AI-fallback path (ParseAndDispatchStep), not the fast static path.
         // Context.Moves has already advanced by the time that classification is known (it can't be
         // un-done), but the survival-clock tick - the actual death risk issue #354 is about - can
         // and must still be skipped for it.

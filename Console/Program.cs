@@ -170,14 +170,12 @@ async Task<GameEngine<TGame, TContext>> CreateEngine<TGame, TContext>()
         : new ParseConversation(null, parseLogger);
     IParseConversation parseConversation = new JevGatedParseConversation(classifier, jevClient);
 
-    var gameEngine = new GameEngine<TGame, TContext>(logger, secretsManager, parseConversation, jevClient)
-    {
-        Runtime = Runtime.Console,
-        NoGeneratedResponses = false,
-        // This is the only place that knows self-hosted play means "no AWS at all"; the engine never
-        // infers it from the environment. Everything else keeps CloudWatch telemetry on by default.
-        CloudLoggingEnabled = !settings.IsSelfHosted
-    };
+    var gameEngine = GameEngineBuilder.WithOpenAI<TGame, TContext>(logger, secretsManager, parseConversation, jevClient);
+    gameEngine.Runtime = Runtime.Console;
+    gameEngine.NoGeneratedResponses = false;
+    // This is the only place that knows self-hosted play means "no AWS at all"; the engine never
+    // infers it from the environment. Everything else keeps CloudWatch telemetry on by default.
+    gameEngine.CloudLoggingEnabled = !settings.IsSelfHosted;
     await gameEngine.InitializeEngine();
     return gameEngine;
 }

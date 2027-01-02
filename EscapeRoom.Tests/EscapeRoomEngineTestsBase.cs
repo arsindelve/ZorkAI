@@ -43,12 +43,14 @@ public class EscapeRoomEngineTestsBase : EngineTestsBaseCommon<EscapeRoomContext
             .ReturnsAsync((false, ""));
 
         var engine = new GameEngine<EscapeRoomGame, EscapeRoomContext>(
-            new ItemProcessorFactory(TakeAndDropParser.Object),
             Parser,
             Client.Object,
+            TakeAndDropParser.Object,
+            mockParseConversation.Object,
             Mock.Of<ISecretsManager>(),
-            Mock.Of<ICloudWatchLogger<TurnLog>>(),
-            mockParseConversation.Object);
+            turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
+            itemProcessorFactory: new ItemProcessorFactory(TakeAndDropParser.Object),
+            startingWorld: StartingWorld.Bare);
 
         engine.Context.Verbosity = Verbosity.Verbose;
         Repository.GetLocation<Reception>().Init();

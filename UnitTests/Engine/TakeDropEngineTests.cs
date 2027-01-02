@@ -46,9 +46,11 @@ public class TakeDropEngineTests
         where TRoom : class, ILocation, new()
     {
         Repository.Reset();
-        var engine = new GameEngine<TGame, TContext>(new ItemProcessorFactory(Mock.Of<IAITakeAndAndDropParser>()),
-            new TakeDropParser(), _narrator.Object, Mock.Of<ISecretsManager>(), Mock.Of<ICloudWatchLogger<TurnLog>>(),
-            Mock.Of<IParseConversation>(), jev);
+        var engine = new GameEngine<TGame, TContext>(new TakeDropParser(), _narrator.Object,
+            Mock.Of<IAITakeAndAndDropParser>(), Mock.Of<IParseConversation>(), Mock.Of<ISecretsManager>(), jev,
+            turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
+            itemProcessorFactory: new ItemProcessorFactory(Mock.Of<IAITakeAndAndDropParser>()),
+            startingWorld: StartingWorld.Bare);
         engine.Context.CurrentLocation = Repository.GetLocation<TRoom>();
         return engine;
     }

@@ -31,6 +31,17 @@ the original implementation. Use it strictly to *understand and confirm* correct
 original C# that fits this engine's existing patterns. When in doubt, treat the ZIL as read-only
 documentation of intended behavior, not as source to be transcribed.
 
+## No Bandaids, Hacks or Bespoke Rules (Unbreakable)
+
+**Never fix something with a bandaid, a hack, or a rule made for one case. Fix the underlying cause. No exceptions.**
+
+- No branch keyed to one phrasing, one room, one object or one bug: no scenario-specific `if`/`else`, no special
+  noun or verb added to make one test pass, no override of a model's answer for one input.
+- The fix goes in the shared code where the cause lives, and must hold for every case of that kind.
+- If the only fix you can find is a special case, do not make it. Leave the case failing, say so, and report what
+  the underlying cause would take. One obscure edge case that fails is better than a hundred scenario-specific paths.
+- This applies to tests as well: never weaken, skip or special-case a test to get it green.
+
 ## Bug Fixes Require TDD (Mandatory)
 
 **Every bug fix MUST follow test-driven development. No exceptions.** A "fix" without a test that
@@ -83,6 +94,19 @@ Rules:
 - **IntegrationTests**: Cross-service integration tests (marked [Explicit], require AWS credentials). One exception:
   `IntegrationTests/Pronouns/` holds the pronoun corpus (issue #612, see its README); its integrity tests need
   nothing and run in CI, and its Jev run (`--filter "TestCategory=PronounCorpus"`) is [Explicit].
+  `LiveWalkthroughTests` (`--filter "TestCategory=LiveWalkthrough"`, about 2 minutes a game) wins Zork I and Planetfall
+  with live parsing, replaying the unit tests' `WalkthroughTestOne` scripts, each twice: once as played, and once with
+  Jev silent on take and drop so that every one goes through the GPT list parser. Run it after changing the parser, its model
+  or its prompt; nothing in it is a stand-in (the narrator, Secrets Manager, the conversation
+  Lambda and Floyd are the deployed ones), so it needs `TYPESAFE_API_KEY`, `OPEN_AI_KEY` and credentials for the Delve AWS account.
+
+  `IntegrationTests/Outcomes/` (`--filter "TestCategory=LiveOutcomes"`, about 30 minutes, 1,200 cases) plays single
+  commands through the live parser and asserts what happened in the world, not what was said: every door and vehicle
+  on both maps (generated from the maps; the oracle is the same world walked by `MoveEngine`), getting in and out of
+  the boat, bunk and webbing, two-object commands, replies to "which one?", and things that are not commands ("no",
+  "up to you"). Three of the five run twice, the second time with Jev silent. It needs only `OPEN_AI_KEY` and
+  `TYPESAFE_API_KEY`. When a case finds a parser shape the engine mishandles, pin the shape in a mocked unit test
+  (`Planetfall.Tests/LiveParserShapeTests.cs`) and fix the cause.
 
 The Lambda APIs have **no test projects of their own** — the controllers, entry points and Startup
 wiring for both are tested from `UnitTests/Lambda/` and `UnitTests/PlanetfallLambda/`. (The old
@@ -134,9 +158,24 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   (so the game can ask which), and one for "something the game has never heard of?" (so the narrator can answer for
   the spaceship in "the bottle and the spaceship"), pinned to `jev-1.16.0`. Pronouns reach it as the objects the pronoun resolver
   chose (`IntentBase.Pronouns`), never as nouns. When Jev picks wrong, give it the missing fact; don't override its
-  answer. No answer falls back to the GPT `OpenAITakeAndDropListParser`. Rerun `IntegrationTests/TakeDropSelectorTests`
-  (both models on the same game state) and `TakeDropPlayThroughTests` (the whole engine, live command parser included)
-  before changing it or its model.
+  answer. No answer falls back to the GPT `OpenAITakeAndDropListParser` (`TakeDropListFallback`), which is shown the
+  same objects, one to a line, never the room's prose, and answers with their names. Its answer becomes the same
+  `TakeDropChoice` and is acted on by the same code: a name from the list is that object, and any other name is the
+  player's word for something missing unless every word of it is an object's own (`NounMatch.IsInItsOwnWords`). A lone name that is a
+  noun of several of them ("lantern", holding two) asks which one.
+  It is also asked whether the player wants exactly one object (`TakeDropNames.OneObject`, the JSON's `"one"`), as Jev
+  is: "take the knife" answered with the nasty knife and the rusty one asks which, and "take the knives" takes both.
+  Rerun `IntegrationTests/TakeDropSelectorTests` (both models on the same game state) and `TakeDropPlayThroughTests`
+  (the whole engine, live command parser included) before changing either or its model.
+- **Verbs are not names**: the pronoun resolver drops objects the pronoun's own clause names ("put the coin in it" is
+  not the coin), but not for the clause's verbs: "light it" must still offer the lantern, which answers to "light".
+- **Not a command**: the GPT parser answers `<intent>none</intent>` for a bare reply to the game ("no", "yes", "ok"),
+  which becomes a `NullIntent` and goes to the narrator with the game's last words. Without that rule "no" was read as
+  a move north in some rooms (`OpenAIParserTests.Should_NotReadAReplyAsACommand`, live).
+- **Several things shown**: after "open sack" shows a lunch and a clove of garlic, Jev is told that "it" is the sack
+  unless the command only fits what was shown (`PronounQuery.ShownInside`): "take it" is the sack, "eat it" still
+  leans to the lunch. One thing shown is left alone: "open mailbox", "take it" is the leaflet. The corpus cannot see
+  this (its cases carry no containment); `play-other-verbs-022/023` do.
 - **"them"**: not understood, on purpose: the game answers "You'll have to specify what you mean by "them"." So
   are "these" and "those", when Jev says they stand for things. The sessions that use them wait, skipped, in the unit tests and in `IntegrationTests/Pronouns`.
 - **Replies to "which one do you mean?"**: `GameEngine/IntentEngine/WhichOneReply` asks which one the reply names and
@@ -255,6 +294,7 @@ adding/reviewing room and item handlers:
    the worked example (issue #532, `Planetfall/Item/Kalamontee/Admin/ElevatorLandingDoor.cs`): three
    rooms, three door objects, one `IsOpen`. Doing this also retires the "answer for the door by hand"
    workaround such rooms accumulate, because each object's raw state is now its own room's truth.
+   The dormitory bunks are the second (`DormBunk`, one per dorm, all getting the player into the one `Bed`).
 
 **God-mode setup trap (white-box):** `god mode take <item>` / `go <place>`
 (`GameEngine/StaticCommand/Implementation/GodModeProcessor.cs`) route through `Repository.LoadAllLocations`
@@ -317,7 +357,7 @@ This is an account/credentials problem, **not** a wrong function name — the ha
 
 Note: the **deployed** lambdas run *inside* the Delve account, so production is unaffected — the bare function name resolves to the correct (in-account) Floyd. The mismatch only bites when running locally (e.g. the `[Explicit]` integration tests in `IntegrationTests/ChatWithFloydTests.cs`), where the SDK falls back to the machine's default credential chain.
 
-A named `delve` AWS profile is configured in `~/.aws/credentials` / `~/.aws/config` (alongside, and without disturbing, `[default]`). The `IntegrationTests` project selects it automatically via `IntegrationTests/AwsProfileSetup.cs` (an assembly-wide NUnit `[SetUpFixture]` that sets `AWS_PROFILE=delve`), so the AWS-touching tests just run — in Rider or `dotnet test` — with no extra configuration. Verify the account with `aws sts get-caller-identity --profile delve` (expect `576431164672`).
+A named `delve` AWS profile is configured in `~/.aws/credentials` / `~/.aws/config` (alongside, and without disturbing, `[default]`). Nothing in the repository selects it: run the AWS-touching tests with `AWS_PROFILE=delve` set (in Rider, in the run configuration's environment), or with `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION=us-east-1` for the Delve account. (This section used to describe an `IntegrationTests/AwsProfileSetup.cs` that set the profile for the whole assembly; no such file has ever been in the repository.) Verify the account with `aws sts get-caller-identity --profile delve` (expect `576431164672`).
 
 ### Lambda Project Structure (`Lambda/src/Lambda/`)
 - **ZorkOneController.cs**: RESTful API endpoints for game interaction
@@ -380,6 +420,11 @@ This Lambda integration demonstrates how the core game engine's excellent archit
 - Use `Repository.GetItem<T>()` and `Repository.GetLocation<T>()` to access game objects
 - **Critical**: Always call `Repository.Reset()` in test `[SetUp]` to ensure clean state between tests
 - **Item lookups**: `Repository.GetItem(string noun)` searches all loaded items by their `NounsForMatching` property
+- **An item's `Name` says which item it is** (`GameEngine/Item/OwnName`): the first noun, unless another kind of item
+  in the game answers to it too; then the first noun of its own that still says what it is ("old battery", "id card",
+  "brass lantern"). Lists ("old battery: Dropped"), the inventory, Jev's object descriptions, and the last thing taken
+  or dropped (`LastNoun`) all use it. Where a noun has to pick out one item, use `OwnName.NounFor(item)`, not
+  `NounsForMatching.First()`, which two items can share.
 - **Shared-instance pitfall — re-seeding overwrites `CurrentLocation`**: a single item instance placed
   into two locations has its `CurrentLocation` overwritten by whichever location's `Init()` runs **last**
   (e.g. `BulkheadDoor` lives in both `DeckNine` and `EscapePod`; the pod loads after Deck Nine, so the
@@ -398,6 +443,17 @@ This Lambda integration demonstrates how the core game engine's excellent archit
   `GameEngineInitializer`) must run inside `GameWorldLock.RunExclusiveAsync`. Without it, concurrent
   sessions crash building the world ("An item with the same key has already been added") or save and
   report each other's world. Proof: `UnitTests/SelfHosted/ConcurrentGameRequestsTests`.
+
+### Words the games treat as one (`Model/Vocabulary.cs`)
+- Every verb and preposition match (`SimpleIntent.MatchVerb`, `MultiNounIntent.MatchVerb`/`MatchPreposition`/`Match`)
+  goes through `Vocabulary`: a handler names one word of a group ("tie", "in") and answers to all of it ("fasten",
+  "into"). The groups restate the originals' `SYNONYM` declarations. To teach the game a synonym, add it to its
+  group; never to a handler. A handler that switches on the verb reads it with `Vocabulary.VerbAsRead`. Never compare
+  `action.Verb` or `action.Preposition` to a string directly.
+- **Going somewhere, whatever the parser called it**: `GameEngine/IntentEngine/WayThrough` reads an act ("climb
+  through the window", "use the door") as going to the one exit it names, after the room and the objects have had
+  their say. `SubLocations` answers what the player is sitting in and what here can be boarded, for commands that
+  name nothing ("get out", "hop in"). Do not add phrase lists to rooms for these.
 
 ### Randomness Pattern (IRandomChooser)
 - **Never use `Random` directly** in game code - always use `IRandomChooser` interface

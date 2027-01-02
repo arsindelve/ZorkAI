@@ -276,7 +276,7 @@ This is an account/credentials problem, **not** a wrong function name — the ha
 
 Note: the **deployed** lambdas run *inside* the Delve account, so production is unaffected — the bare function name resolves to the correct (in-account) Floyd. The mismatch only bites when running locally (e.g. the `[Explicit]` integration tests in `IntegrationTests/ChatWithFloydTests.cs`), where the SDK falls back to the machine's default credential chain.
 
-A named `delve` AWS profile is configured in `~/.aws/credentials` / `~/.aws/config` (alongside, and without disturbing, `[default]`). The `IntegrationTests` project selects it automatically via `IntegrationTests/AwsProfileSetup.cs` (an assembly-wide NUnit `[SetUpFixture]` that sets `AWS_PROFILE=delve`), so the AWS-touching tests just run — in Rider or `dotnet test` — with no extra configuration. Verify the account with `aws sts get-caller-identity --profile delve` (expect `576431164672`).
+A named `delve` AWS profile is configured in `~/.aws/credentials` / `~/.aws/config` (alongside, and without disturbing, `[default]`). Nothing in the repository selects it: run the AWS-touching tests with `AWS_PROFILE=delve` set (in Rider, in the run configuration's environment), or with `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_REGION=us-east-1` for the Delve account. (This section used to describe an `IntegrationTests/AwsProfileSetup.cs` that set the profile for the whole assembly; no such file has ever been in the repository.) Verify the account with `aws sts get-caller-identity --profile delve` (expect `576431164672`).
 
 ### Lambda Project Structure (`Lambda/src/Lambda/`)
 - **ZorkOneController.cs**: RESTful API endpoints for game interaction

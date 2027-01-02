@@ -3,6 +3,7 @@ using Model.AIGeneration.Requests;
 using Model.Intent;
 using Model.Interface;
 using Model.Location;
+using Model.Movement;
 
 namespace GameEngine.IntentEngine;
 
@@ -13,8 +14,13 @@ internal class ExitSubLocationEngine : IIntentEngine
         if (intent is not ExitSubLocationIntent exit)
             throw new ArgumentException("Cast error");
 
-        if (string.IsNullOrEmpty(exit.NounOne))
-            throw new ArgumentException("Null or empty noun. What's up with that?");
+        // Nothing named: "get out", "stand up". The player leaves whatever they are in, and walks out if they are
+        // in nothing (V-DISEMBARK and V-EXIT, zork1/gverbs.zil:418-422, 632-641).
+        if (string.IsNullOrWhiteSpace(exit.NounOne))
+            return SubLocations.ThePlayerIsIn(context) is { } seat
+                ? (null, seat.GetOut(context))
+                : await new MoveEngine().Process(new MoveIntent { Direction = Direction.Out, Message = exit.Message },
+                    context, generationClient);
 
         // Model 2: CurrentLocation IS the sub-location (e.g., Planetfall BedLocation)
         // Check this first because the item might not be in scope from the sub-location
@@ -27,20 +33,16 @@ internal class ExitSubLocationEngine : IIntentEngine
             return (ambiguous, ambiguous.InteractionMessage);
 
         var subLocation = Repository.GetItemInScope(exit.NounOne, context);
+        // Sometimes the name of the sub-location gets stuffed into the second noun. Stupid parser
+        if (subLocation == null && !string.IsNullOrEmpty(exit.NounTwo))
+            subLocation = Repository.GetItemInScope(exit.NounTwo, context);
+
         if (subLocation == null)
         {
-            // Sometimes the name of the sub-location gets stuffed into the second noun. Stupid parser
-
-            if (!string.IsNullOrEmpty(exit.NounTwo))
-            {
-                subLocation = Repository.GetItemInScope(exit.NounTwo, context);
-                if (subLocation == null)
-                    return (null, await GetGeneratedCantGoThatWayResponse(generationClient, context, exit.NounOne));
-            }
-            else
-            {
-                return (null, await GetGeneratedCantGoThatWayResponse(generationClient, context, exit.NounOne));
-            }
+            // As on the way in (EnterSubLocationEngine): a name that is nothing here may be a way out of the room,
+            // the place an exit leads to or the door it goes through.
+            return await DestinationNavigation.TryNavigate(exit.NounOne, context, generationClient)
+                   ?? (null, await GetGeneratedCantGoThatWayResponse(generationClient, context, exit.NounOne));
         }
 
         if (subLocation is not ISubLocation subLocationInstance)

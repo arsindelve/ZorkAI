@@ -37,11 +37,11 @@ public class MultiNounEngine : IIntentEngine
         // After a multi-noun interaction, we lose the ability to understand "it".
         context.LastNoun = "";
 
-        var requireDisambiguation = CheckDisambiguation(interaction, context, interaction.MatchNounOne);
+        var requireDisambiguation = CheckDisambiguation(interaction, context, interaction.MatchNounOne, interaction.NounOne, false);
         if (requireDisambiguation is not null)
             return (requireDisambiguation, requireDisambiguation.InteractionMessage);
         
-        requireDisambiguation = CheckDisambiguation(interaction, context, interaction.MatchNounTwo);
+        requireDisambiguation = CheckDisambiguation(interaction, context, interaction.MatchNounTwo, interaction.NounTwo, true);
         if (requireDisambiguation is not null)
             return (requireDisambiguation, requireDisambiguation.InteractionMessage);
 
@@ -67,7 +67,39 @@ public class MultiNounEngine : IIntentEngine
                 return (result, result.InteractionMessage);
         }
 
+        if (PutOnTheFloor(interaction, context) is { } dropped)
+            return (dropped, dropped.InteractionMessage);
+
+        // "enter the house through the window" is a walk, and the parser sometimes reads it as an action on two
+        // things. Nothing answers for a house and a window together; the map says they are one way in.
+        if (WayThrough.GoingThere(interaction, context) is { } goingThere)
+            return await new DestinationNavigationEngine().Process(goingThere, context, generationClient);
+
         return await ProcessNonLocationTwoItemInteraction(context, generationClient, interaction);
+    }
+
+    private static readonly string[] PutDownVerbs = ["put", "place", "set", "lay", "leave", "drop"];
+    private static readonly string[] TheFloor = ["floor", "ground"];
+    private static readonly string[] OnPrepositions = ["on", "onto", "upon", "to", "down"];
+
+    /// <summary>
+    ///     "put the egg on the floor" is a drop. The parser usually says so itself; when it reads the floor as a second
+    ///     object instead, no object here goes by that name, and the turn went to the narrator with the egg still in
+    ///     hand. A room or an object that has a floor of its own (the crack in the Admin corridor) has answered before
+    ///     this, and a real object called "floor" is left to the ordinary two-object handling. Only an object counts:
+    ///     the room's text saying "ground" ("A small leaflet is on the ground.") is not one.
+    /// </summary>
+    private static InteractionResult? PutOnTheFloor(MultiNounIntent interaction, IContext context)
+    {
+        if (!interaction.MatchVerb(PutDownVerbs) ||
+            !TheFloor.Contains(interaction.NounTwo.ToLowerInvariant().Trim()) ||
+            !interaction.MatchPreposition(OnPrepositions) ||
+            IsItemHere(context, interaction.NounTwo).item is not null)
+            return null;
+
+        var item = Repository.GetItemInInventory(interaction.NounOne, context) ??
+                   Repository.GetItemInScope(interaction.NounOne, context);
+        return item is null ? null : TakeOrDropInteractionProcessor.DropIt(context, item);
     }
 
     private async Task<(InteractionResult? resultObject, string ResultMessage)> ProcessNonLocationTwoItemInteraction(
@@ -81,7 +113,7 @@ public class MultiNounEngine : IIntentEngine
             !Repository.ItemExistsInTheStory(interaction.NounTwo))
         {
             TerminalPath = TurnTerminalPath.MultiNounNeitherNounInTheStory;
-            return (null, await GetGeneratedNoOpResponse(interaction.OriginalInput, generationClient, context));
+            return (null, await NarratorDeflections.NothingHappened(interaction.OriginalInput, generationClient, context));
         }
 
         var (nounOneExistsHere, itemOne) = IsItemHere(context, interaction.NounOne);
@@ -234,18 +266,19 @@ public class MultiNounEngine : IIntentEngine
         return result;
     }
 
-    private static async Task<string> GetGeneratedNoOpResponse(string input, IGenerationClient generationClient,
-        IContext context)
-    {
-        var request = new CommandHasNoEffectOperationRequest(
-            context.CurrentLocation.GetDescriptionForGeneration(context), input, context.LastResponse);
-        var result = await generationClient.GenerateNarration(request, context.SystemPromptAddendum) + Environment.NewLine;
-        return result;
-    }
-
+    /// <param name="noun">The noun being asked about, which the answer replaces in the command.</param>
+    /// <param name="isSecondNoun">
+    ///     The second noun is replaced where it appears last, the first where it appears first: either can be part
+    ///     of the other ("put the key in the key box").
+    /// </param>
     private static DisambiguationInteractionResult? CheckDisambiguation(MultiNounIntent intent,
-        IContext context, Func<string[], bool> matchFunction)
+        IContext context, Func<string[], bool> matchFunction, string noun, bool isSecondNoun)
     {
-        return NounDisambiguator.Check(matchFunction, context, intent.OriginalInput.Replace(intent.NounOne, "{0}"));
+        var input = intent.OriginalInput;
+        var at = isSecondNoun
+            ? input.LastIndexOf(noun, StringComparison.OrdinalIgnoreCase)
+            : input.IndexOf(noun, StringComparison.OrdinalIgnoreCase);
+        var template = at < 0 || noun.Length == 0 ? input : $"{input[..at]}{{0}}{input[(at + noun.Length)..]}";
+        return NounDisambiguator.Check(matchFunction, context, template);
     }
 }

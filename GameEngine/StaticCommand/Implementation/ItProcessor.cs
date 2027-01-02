@@ -1,10 +1,9 @@
-using System.Text.RegularExpressions;
 using Model.AIGeneration;
 using Model.Interface;
 
 namespace GameEngine.StaticCommand.Implementation;
 
-internal partial class ItProcessor : IStatefulProcessor
+internal class ItProcessor : IStatefulProcessor
 {
     private string? _lastInput;
 
@@ -52,7 +51,7 @@ internal partial class ItProcessor : IStatefulProcessor
         Completed = true;
         ContinueProcessing = true;
 
-        return Task.FromResult(It().Replace(_lastInput, input));
+        return Task.FromResult(PronounWords.It().Replace(_lastInput, input));
     }
 
     // This runs if they have used "it" and we can be certain what object they're
@@ -61,7 +60,7 @@ internal partial class ItProcessor : IStatefulProcessor
     {
         var lastNoun = context.LastNoun;
 
-        if (!It().IsMatch(input))
+        if (!PronounWords.It().IsMatch(input))
         {
             Completed = true;
             return (false, input);
@@ -71,7 +70,7 @@ internal partial class ItProcessor : IStatefulProcessor
             return AskForClarification(input);
 
         Completed = true;
-        return (false, It().Replace(input, lastNoun));
+        return (false, PronounWords.It().Replace(input, lastNoun));
     }
 
     /// <summary>
@@ -79,7 +78,7 @@ internal partial class ItProcessor : IStatefulProcessor
     ///     (issue #612), rather than because there is no last noun: the same question, answered the same way.
     /// </summary>
     public (bool, string) AskWhich(string input) =>
-        It().IsMatch(input) ? AskForClarification(input) : (false, input);
+        PronounWords.It().IsMatch(input) ? AskForClarification(input) : (false, input);
 
     private (bool, string) AskForClarification(string input)
     {
@@ -89,7 +88,4 @@ internal partial class ItProcessor : IStatefulProcessor
         // This will trigger the "Process" method above to be called on their next input.
         return (true, "What item are you referring to?\n");
     }
-
-    [GeneratedRegex(@"\bit\b", RegexOptions.IgnoreCase)]
-    private static partial Regex It();
 }

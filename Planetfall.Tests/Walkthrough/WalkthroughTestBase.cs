@@ -49,10 +49,16 @@ public abstract class WalkthroughTestBase : EngineTestsBase
     /// </summary>
     protected int DeckNineEncounterRoll { get; set; } = 3;
 
+    /// <summary>The engine the walkthrough plays on. The live walkthroughs in IntegrationTests swap in one with real AI parsing.</summary>
+    protected virtual GameEngine<PlanetfallGame, PlanetfallContext> StartGame()
+    {
+        return GetTarget();
+    }
+
     [OneTimeSetUp]
     public void Init()
     {
-        _target = GetTarget();
+        _target = StartGame();
 
         // Set up ParseConversation to recognize "floyd, go north" as conversation
         ParseConversationMock.Setup(x => x.ParseAsync("floyd, go north"))
@@ -139,17 +145,24 @@ public abstract class WalkthroughTestBase : EngineTestsBase
     /// </summary>
     protected void StartOver()
     {
-        _target = GetTarget();
+        _target = StartGame();
     }
 
     /// <summary>The engine's actual response text, for tools that need it (not just the assertions).</summary>
     protected string LastResponse { get; private set; } = string.Empty;
 
+    /// <summary>
+    ///     Whether Floyd's answers to what he is told come from this class. The live walkthrough says no, and talks to
+    ///     the real Floyd.
+    /// </summary>
+    protected virtual bool FloydIsCanned => true;
+
     protected async Task Do(string input, params string[] outputs)
     {
         var floyd = Repository.GetItem<Floyd>();
         floyd.Chooser = _floydChooser.Object;
-        floyd.ChatWithFloyd = _chatWithFloyd.Object;
+        if (FloydIsCanned)
+            floyd.ChatWithFloyd = _chatWithFloyd.Object;
 
         var laser = Repository.GetItem<Laser>();
         laser.Chooser = _laserChooser.Object;

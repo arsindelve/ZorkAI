@@ -532,17 +532,19 @@ public class ConcurrentGameRequestsTests
     private static GameEngine<ZorkI, ZorkIContext> DeterministicZorkEngine(IIntentParser parser)
     {
         var engine = new GameEngine<ZorkI, ZorkIContext>(
-            new ItemProcessorFactory(Mock.Of<IAITakeAndAndDropParser>()),
             parser,
             Mock.Of<IGenerationClient>(),
+            Mock.Of<IAITakeAndAndDropParser>(),
+            Mock.Of<IParseConversation>(),
             Mock.Of<ISecretsManager>(),
-            Mock.Of<ICloudWatchLogger<TurnLog>>(),
-            Mock.Of<IParseConversation>())
+            turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
+            itemProcessorFactory: new ItemProcessorFactory(Mock.Of<IAITakeAndAndDropParser>()),
+            startingWorld: StartingWorld.Bare)
         {
             CloudLoggingEnabled = false
         };
 
-        // The test constructor leaves the starting room un-Init()ed; its Init() is what puts the mailbox there.
+        // StartingWorld.Bare leaves the starting room un-Init()ed; its Init() is what puts the mailbox there.
         engine.Context.CurrentLocation.Init();
         return engine;
     }
@@ -552,11 +554,10 @@ public class ConcurrentGameRequestsTests
         where TGame : IInfocomGame, new()
         where TContext : class, IContext, new()
     {
-        return new GameEngine<TGame, TContext>(NullLogger<GameEngine<TGame, TContext>>.Instance,
-            new LocalSecretsManager(), Mock.Of<IParseConversation>())
-        {
-            CloudLoggingEnabled = false
-        };
+        var engine = GameEngineBuilder.WithOpenAI<TGame, TContext>(NullLogger<GameEngine<TGame, TContext>>.Instance,
+            new LocalSecretsManager(), Mock.Of<IParseConversation>());
+        engine.CloudLoggingEnabled = false;
+        return engine;
     }
 
     private static string Decode(string saved)

@@ -1,5 +1,9 @@
 using FluentAssertions;
 using GameEngine;
+using Model;
+using Model.AIParsing;
+using Moq;
+using ZorkOne.GlobalCommand;
 using ZorkOne.Item;
 using ZorkOne.Location;
 using ZorkOne.Location.RiverLocation;
@@ -628,5 +632,66 @@ public class BoatTests : EngineTestsBase
 
         response.Should().Contain("The path is too narrow");
         target.Context.CurrentLocation.Should().BeOfType<WhiteCliffsBeachNorth>();
+    }
+
+    private GameEngine<ZorkI, ZorkIContext> ByTheBoat(string aiResponse, bool seated)
+    {
+        var ai = new Mock<IAIParser>();
+        ai.Setup(p => p.AskTheAIParser(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync((string input, string _, string _) => ParsingHelper.GetIntent(input, aiResponse, null));
+
+        var target = GetTarget(new IntentParser(ai.Object, new ZorkOneGlobalCommandFactory()));
+        target.Context.CurrentLocation = Repository.GetLocation<DamBase>();
+        var boat = Repository.GetItem<PileOfPlastic>();
+        boat.IsInflated = true;
+        if (seated)
+            target.Context.CurrentLocation.SubLocation = boat;
+        return target;
+    }
+
+    // Getting out with nothing named leaves whatever the player is in: the original finds the vehicle itself for
+    // GET OUT, EXIT and STAND (V-DISEMBARK, V-EXIT and V-STAND, zork1/gverbs.zil:418-422, 632-636, 1305-1308).
+    // The live parser gives these with no noun, or as a move out, and both went nowhere.
+    [TestCase("get out", "<intent>disembark</intent><verb>get out</verb>")]
+    [TestCase("disembark", "<intent>disembark</intent><verb>disembark</verb>")]
+    [TestCase("stand up", "<intent>disembark</intent><verb>stand</verb>")]
+    [TestCase("exit", "<intent>move</intent><verb>exit</verb><direction>out</direction>")]
+    [TestCase("leave", "<intent>move</intent><verb>leave</verb><direction>out</direction>")]
+    public async Task GettingOut_WithNothingNamed_LeavesTheBoat(string input, string aiResponse)
+    {
+        var target = ByTheBoat(aiResponse, seated: true);
+
+        var response = await target.GetResponse(input);
+
+        response.Should().Contain("You are on your own feet again.");
+        target.Context.CurrentLocation.SubLocation.Should().BeNull();
+        target.Context.CurrentLocation.Should().BeOfType<DamBase>();
+    }
+
+    // Getting in with nothing named boards the one thing here that can be boarded (the original's syntaxes find
+    // it: BOARD OBJECT (FIND VEHBIT), zork1/gsyntax.zil).
+    [TestCase("get in", "<intent>board</intent><verb>get in</verb>")]
+    [TestCase("hop in", "<intent>board</intent><verb>hop in</verb>")]
+    public async Task GettingIn_WithNothingNamed_BoardsTheBoat(string input, string aiResponse)
+    {
+        var target = ByTheBoat(aiResponse, seated: false);
+
+        var response = await target.GetResponse(input);
+
+        response.Should().Contain("You are now in the magic boat.");
+        target.Context.CurrentLocation.SubLocation.Should().Be(Repository.GetItem<PileOfPlastic>());
+    }
+
+    // A vehicle in the player's hands cannot be boarded (PRE-BOARD, zork1/gverbs.zil:208-211).
+    [Test]
+    public async Task BoardingTheBoat_WhileCarryingIt_IsRefused()
+    {
+        var target = ByTheBoat("<intent>board</intent><verb>get in</verb><noun>boat</noun>", seated: false);
+        target.Context.Take(Repository.GetItem<PileOfPlastic>());
+
+        var response = await target.GetResponse("get in the boat");
+
+        response.Should().Contain("must be on the ground to be boarded");
+        target.Context.CurrentLocation.SubLocation.Should().BeNull();
     }
 }

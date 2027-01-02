@@ -1,5 +1,9 @@
 using FluentAssertions;
 using GameEngine;
+using Model;
+using Model.AIParsing;
+using Moq;
+using ZorkOne.GlobalCommand;
 using ZorkOne.Item;
 using ZorkOne.Location;
 
@@ -63,5 +67,26 @@ public class EnterTrapDoorTests : EngineTestsBase
         await target.GetResponse("enter trap door");
 
         target.Context.CurrentLocation.Should().BeOfType<Cellar>();
+    }
+
+    [Test]
+    public async Task StepThroughTheTrapDoor_FromTheCellar_GoesUp_WhenOpen()
+    {
+        // The live parser gives "step through the trap door" as an action on the trap door, which nothing
+        // answered. The Cellar's map says the trap door gates the way up.
+        var ai = new Mock<IAIParser>();
+        ai.Setup(p => p.AskTheAIParser(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync((string input, string _, string _) => ParsingHelper.GetIntent(input,
+                "<intent>act</intent><verb>step</verb><noun>trap door</noun>", null));
+        var target = GetTarget(new IntentParser(ai.Object, new ZorkOneGlobalCommandFactory()));
+        Repository.GetItem<TrapDoor>().IsOpen = true;
+        var lamp = Repository.GetItem<Lantern>();
+        lamp.IsOn = true;
+        target.Context.Take(lamp);
+        target.Context.CurrentLocation = Repository.GetLocation<Cellar>();
+
+        var response = await target.GetResponse("step through the trap door");
+
+        target.Context.CurrentLocation.Should().BeOfType<LivingRoom>(response);
     }
 }

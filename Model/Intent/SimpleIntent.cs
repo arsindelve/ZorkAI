@@ -12,6 +12,13 @@ public record SimpleIntent : IntentBase
 
     public required string? Noun { get; init; }
 
+    /// <summary>
+    ///     The noun as the parser gave it, when words of its own were taken off to leave <see cref="Noun" /> (the
+    ///     player's "seat" came back as "pilot seat"). The engine, which knows what is here, puts them back when the
+    ///     player's word alone names nothing. Null when nothing was taken off.
+    /// </summary>
+    public string? NounAsParsed { get; init; }
+
     public string? Adverb { get; init; }
 
     public string? Adjective { get; set; }
@@ -31,7 +38,7 @@ public record SimpleIntent : IntentBase
 
     public bool MatchVerb(string[] verbs)
     {
-        return verbs.Any(s => s.Equals(Verb, StringComparison.InvariantCultureIgnoreCase));
+        return verbs.Any(verb => Vocabulary.SameVerb(verb, Verb));
     }
 
     public override string ToString()

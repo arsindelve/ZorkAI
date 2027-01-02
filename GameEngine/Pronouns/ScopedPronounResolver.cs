@@ -99,7 +99,7 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
                 $"The player typed: \"{marked}\". Does the bracketed word '{s.Word}' stand in for a thing, person or " +
                 "group that was mentioned just before or is present here? If so, choose which one. If it does not " +
                 "stand in for anything (for example 'that' in 'that joke' or in 'tell him that I am lost', or 'it' " +
-                "in 'what time is it'), choose not_a_reference.", options);
+                "in 'what time is it'), choose not_a_reference." + SeveralThingsShown(query, s), options);
             gate[$"s{k}"] = JevQuestion.Choice(
                 $"The player typed: \"{marked}\". What kind of thing does the bracketed word '{s.Word}' stand for?",
                 GateOptions);
@@ -119,6 +119,28 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             gates.GetValueOrDefault($"s{k}"))).ToList();
     }
 
+    /// <summary>
+    ///     "open sack", "take it": the reply showed two things in the sack, and Jev, left to guess between the sack
+    ///     and what was in it, named neither, so the game asked. What it was missing is how the game's players use
+    ///     the word: for the thing their command acted on, not for one of several things a reply shows, unless the
+    ///     new command only fits one of those ("eat it" is still the lunch). Said only when several were shown: one
+    ///     thing shown is what "it" most often means ("open mailbox", "take it" is the leaflet), and saying this of
+    ///     every "it" made four corpus answers wrong.
+    /// </summary>
+    private static string SeveralThingsShown(PronounQuery query, FoundPronoun s)
+    {
+        if (s.Word != "it" || query.ShownInside is not { Count: > 1 } shown ||
+            query.Candidates.FirstOrDefault(c => c.Id == query.LastActedOn) is not { } container)
+            return "";
+
+        var names = shown.Select(id => query.Candidates.First(c => c.Id == id).Name);
+        return $" The game has just shown {shown.Count} things in the {container.Name}: the " +
+               $"{string.Join(" and the ", names)}. 'it' is one thing. Where the command fits the {container.Name} " +
+               $"as well as the things shown in it, 'it' is the {container.Name}, the thing the player's last " +
+               $"command acted on, and not one of the {shown.Count} things shown. Where the command does not fit " +
+               $"the {container.Name}, this says nothing.";
+    }
+
     /// <summary>The candidates Jev is offered for one word, or the rule that settles it without Jev.</summary>
     private static (SlotResolution? Rule, IReadOnlyList<PronounCandidate> Offered) Plan(PronounQuery query,
         FoundPronoun s)
@@ -135,10 +157,10 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
             }
         }
 
-        var clause = PronounSlots.ClauseOf(query.Command, s);
+        var named = PronounSlots.ThingsNamedInClauseOf(query.Command, s);
         var offered = query.Candidates
             .Where(o => !PronounSlots.Personal.Contains(s.Word) || o.Animate)
-            .Where(o => !PronounSlots.Names(clause, o))
+            .Where(o => !PronounSlots.Names(named, o))
             .ToList();
         return offered.Count == 0
             ? (SlotResolution.Leave("rule: nothing in scope to refer to"), offered)
@@ -168,7 +190,7 @@ public sealed class ScopedPronounResolver(IJevClient jev, string feature = Scope
         if (answer.Kind == ResolutionKind.Ask)
         {
             var clauseNamesObject =
-                query.Candidates.Any(o => PronounSlots.Names(PronounSlots.ClauseOf(query.Command, s), o));
+                query.Candidates.Any(o => PronounSlots.Names(PronounSlots.ThingsNamedInClauseOf(query.Command, s), o));
             if (s.Word != "it" || clauseNamesObject || !leaned)
                 return SlotResolution.Leave($"{answer.Why}; not worth asking");
         }

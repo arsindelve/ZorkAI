@@ -56,7 +56,42 @@ internal class DisambiguationProcessor(DisambiguationInteractionResult disambigu
             .Select(candidate => candidate.key)
             .FirstOrDefault();
 
-        return match is null ? null : disambiguator.PossibleResponses[match];
+        return match is null ? ByPlaceOrAll(reply) : disambiguator.PossibleResponses[match];
+    }
+
+    private static readonly string[][] Places = [["first", "former"], ["second"], ["third"], ["fourth"]];
+    private static readonly string[] LastPlace = ["last", "latter"];
+    private static readonly string[] AllOfThem = ["both", "all"];
+
+    /// <summary>
+    ///     A reply that names none of them by its words may name one by its place in the question ("the first one",
+    ///     "the latter"), or ask for every one of them ("both"). The order is the order the question named them in,
+    ///     which is what the player read.
+    /// </summary>
+    private string? ByPlaceOrAll(string reply)
+    {
+        var words = reply.Split([' ', ',', '.', '!'], StringSplitOptions.RemoveEmptyEntries);
+        var inOrder = disambiguator.PossibleResponses.Values.Distinct()
+            .Select(name => (name, at: disambiguator.InteractionMessage.IndexOf(name, StringComparison.OrdinalIgnoreCase)))
+            .Where(one => one.at >= 0)
+            .OrderBy(one => one.at)
+            .Select(one => one.name)
+            .ToList();
+        if (inOrder.Count == 0)
+            return null;
+
+        if (words.Any(LastPlace.Contains))
+            return inOrder[^1];
+
+        var place = Array.FindIndex(Places, names => words.Any(names.Contains));
+        if (place >= 0)
+            return place < inOrder.Count ? inOrder[place] : null;
+
+        if (!words.Any(AllOfThem.Contains))
+            return null;
+
+        var between = disambiguator.ReplacementString.Contains("the {0}") ? " and the " : " and ";
+        return string.Join(between, inOrder);
     }
 
     public bool Completed => true;

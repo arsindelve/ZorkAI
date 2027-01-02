@@ -20,7 +20,7 @@ public class EngineTests : EngineTestsBase
     public void DefaultConstructor()
     {
         Environment.SetEnvironmentVariable("OPEN_AI_KEY", "XYZ");
-        var target = new GameEngine<ZorkI, ZorkIContext>(null!, Mock.Of<ISecretsManager>(), Mock.Of<IParseConversation>());
+        var target = GameEngineBuilder.WithOpenAI<ZorkI, ZorkIContext>(null, Mock.Of<ISecretsManager>(), Mock.Of<IParseConversation>());
 
         target.Should().NotBeNull();
     }
@@ -516,6 +516,78 @@ public class EngineTests : EngineTestsBase
         result.Should().Contain("bob");
     }
 
+    [TestCase("put leaflet on the floor", "floor", "on")]
+    [TestCase("place leaflet on the ground", "ground", "on")]
+    [TestCase("put leaflet down on the floor", "floor", "onto")]
+    public async Task Should_DropIt_When_TheParserReadsTheFloorAsASecondObject(string command, string floor,
+        string preposition)
+    {
+        // The parser usually calls this a drop. When it calls it putting one thing on another, the floor is no
+        // object here, and the turn used to go to the narrator with the leaflet still in hand.
+        var target = GetTarget(Mock.Of<IIntentParser>());
+        target.Context.CurrentLocation = Repository.GetLocation<WestOfHouse>();
+        var leaflet = Repository.GetItem<Leaflet>();
+        target.Context.ItemPlacedHere(leaflet);
+        Mock.Get(Parser)
+            .Setup(s => s.DetermineComplexIntentType(command, It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(new MultiNounIntent
+            {
+                NounOne = "leaflet", NounTwo = floor, Preposition = preposition, Verb = command.Split(' ')[0],
+                OriginalInput = command
+            });
+
+        var result = await target.GetResponse(command);
+
+        result.Should().Contain("Dropped");
+        target.Context.Items.Should().NotContain(leaflet);
+        ((ICanContainItems)target.Context.CurrentLocation).Items.Should().Contain(leaflet);
+    }
+
+    [Test]
+    public async Task Should_DropIt_When_TheRoomsTextHappensToSayGround()
+    {
+        // "A small leaflet is on the ground." is prose about the leaflet, not an object called "ground".
+        var target = GetTarget(Mock.Of<IIntentParser>());
+        var room = Repository.GetLocation<WestOfHouse>();
+        target.Context.CurrentLocation = room;
+        var leaflet = Repository.GetItem<Leaflet>();
+        leaflet.HasEverBeenPickedUp = true;
+        room.ItemPlacedHere(leaflet);
+        var sword = Repository.GetItem<Sword>();
+        target.Context.ItemPlacedHere(sword);
+        room.GetDescription(target.Context).Should().Contain("on the ground");
+        Mock.Get(Parser)
+            .Setup(s => s.DetermineComplexIntentType("put sword on the ground", It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(new MultiNounIntent
+            {
+                NounOne = "sword", NounTwo = "ground", Preposition = "on", Verb = "put",
+                OriginalInput = "put sword on the ground"
+            });
+
+        var result = await target.GetResponse("put sword on the ground");
+
+        result.Should().Contain("Dropped");
+        room.Items.Should().Contain(sword);
+    }
+
+    [Test]
+    public async Task Should_SayThePlayerDoesNotHaveIt_When_PuttingSomethingNotHeldOnTheFloor()
+    {
+        var target = GetTarget(Mock.Of<IIntentParser>());
+        target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
+        Mock.Get(Parser)
+            .Setup(s => s.DetermineComplexIntentType("put sword on the floor", It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(new MultiNounIntent
+            {
+                NounOne = "sword", NounTwo = "floor", Preposition = "on", Verb = "put",
+                OriginalInput = "put sword on the floor"
+            });
+
+        var result = await target.GetResponse("put sword on the floor");
+
+        result.Should().Contain("You don't have that!");
+    }
+
     [Test]
     public async Task SendInputToAIParser()
     {
@@ -627,5 +699,20 @@ public class EngineTests : EngineTestsBase
         restoredTarget.RestoreGame(saved);
 
         restoredTarget.TurnSequence.Should().Be(5);
+    }
+
+    [Test]
+    public async Task Again_RepeatsACommandTheRoomItselfAnswers()
+    {
+        // "swim" at the Shore is answered by the room from the raw text, before any parsing. "g" must
+        // hand the room the command it stands for, not the letter "g".
+        var target = GetTarget();
+        target.Context.CurrentLocation = Repository.GetLocation<Shore>();
+
+        var first = await target.GetResponse("swim");
+        var again = await target.GetResponse("g");
+
+        first.Should().Contain(RiverBankGlobalObjects.SwimmingMessage.Trim());
+        again.Should().Contain(RiverBankGlobalObjects.SwimmingMessage.Trim());
     }
 }

@@ -38,12 +38,14 @@ public class GenerationFallbackTests
         var secrets = Mock.Of<ISecretsManager>();
 
         var engine = new GameEngine<ZorkI, ZorkIContext>(
-            itemProcessorFactory,
             parser,
             client.Object,
+            takeAndDropParser.Object,
+            Mock.Of<IParseConversation>(),
             secrets,
-            turnLogger ?? Mock.Of<CloudWatch.ICloudWatchLogger<CloudWatch.Model.TurnLog>>(),
-            Mock.Of<IParseConversation>()
+            turnLogger: turnLogger ?? Mock.Of<CloudWatch.ICloudWatchLogger<CloudWatch.Model.TurnLog>>(),
+            itemProcessorFactory: itemProcessorFactory,
+            startingWorld: StartingWorld.Bare
         );
 
         // Ensure consistent starting location
@@ -109,7 +111,7 @@ public class GenerationFallbackTests
         client.Object.LastFiveInputOutputs.Should().NotBeNull();
         client.Object.LastFiveInputOutputs.Should().NotBeEmpty();
         var last = client.Object.LastFiveInputOutputs.Last();
-        // In DI constructor path, OnGenerate hook is not wired; flag may be false. Assert presence only.
+        // Assert presence only; this test does not pin the generated flag.
         last.Item2.Should().NotBeNullOrEmpty();
     }
 
@@ -252,7 +254,7 @@ public class GenerationFallbackTests
     [Test]
     public async Task UnhandledException_AfterStatefulProcessorAssigned_ClearsIt_SoNextTurnIsNotSoftLocked()
     {
-        // A stateful global command that assigns _processorInProgress (Completed == false).
+        // A stateful global command that leaves a question pending (Completed == false).
         var statefulCommand = new Mock<IStatefulProcessor>();
         statefulCommand
             .Setup(c => c.Process(It.IsAny<string?>(), It.IsAny<IContext>(),
@@ -291,7 +293,7 @@ public class GenerationFallbackTests
         turn1.Should().NotBeNullOrEmpty();
 
         // Turn 2: a normal command. If the orphaned processor were still in progress,
-        // RunProcessorInProgress would feed this input into it (a 2nd Process call).
+        // PendingQuestionStep would feed this input into it (a 2nd Process call).
         var act2 = async () => await engine.GetResponse("look");
         await act2.Should().NotThrowAsync();
 

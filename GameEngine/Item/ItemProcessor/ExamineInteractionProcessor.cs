@@ -1,3 +1,4 @@
+using Model;
 using GameEngine.Location;
 using Model.AIGeneration;
 using Model.Interface;
@@ -13,7 +14,7 @@ public class ExamineInteractionProcessor : IVerbProcessor
     Task<InteractionResult?> IVerbProcessor.Process(SimpleIntent action, IContext context, IInteractionTarget item,
         IGenerationClient client)
     {
-        switch (action.Verb.ToLowerInvariant().Trim())
+        switch (Vocabulary.VerbAsRead(action.Verb))
         {
             case "examine":
             case "x":

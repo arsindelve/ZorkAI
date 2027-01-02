@@ -9,8 +9,13 @@ namespace Planetfall.Location.Kalamontee;
 /// Represents the player being in a bed.
 /// This is a sub-location that shares the same physical space as the dormitory room.
 /// </summary>
-internal class BedLocation : LocationWithNoStartingItems, ISubLocation
+internal class BedLocation : LocationBase, ISubLocation
 {
+    public override void Init()
+    {
+        StartWithItem<Bed>();
+    }
+
     public override string Name => "In Bed";
 
     public ILocation ParentLocation { get; set; } = null!;

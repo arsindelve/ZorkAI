@@ -141,7 +141,10 @@ public class SceneryInvariantTests : EngineTestsBase
         engine.Context.Take(Repository.GetItem<Lamp>());
         Repository.GetItem<Lamp>().IsOn = true;
 
-        var processor = new TakeOrDropInteractionProcessor(Mock.Of<IAITakeAndAndDropParser>());
+        // The list parser names nothing, so each take is answered for the noun alone.
+        var namesNothing = new Mock<IAITakeAndAndDropParser>();
+        namesNothing.Setup(p => p.GetListOfItemsToTake(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync([]);
+        var processor = new TakeOrDropInteractionProcessor(namesNothing.Object);
 
         foreach (var (type, scenery) in LocationsWithScenery())
         {

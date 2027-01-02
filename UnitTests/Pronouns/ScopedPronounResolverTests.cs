@@ -30,6 +30,59 @@ public class ScopedPronounResolverTests
         got!.Single().Value.Should().Be("leaflet");
     }
 
+    private static readonly PronounCandidate Sack = new("sack", "brown sack", ["brown sack", "sack"], "brown sack", false);
+    private static readonly PronounCandidate Lunch = new("lunch", "lunch", ["lunch"], "lunch, in the brown sack", false);
+    private static readonly PronounCandidate Garlic = new("garlic", "clove of garlic", ["garlic"], "garlic, in the brown sack", false);
+
+    /// <summary>What Jev is asked about the word, with its answers made up.</summary>
+    private static async Task<string> ChoiceQuestion(PronounQuery query)
+    {
+        var asked = "";
+        var jev = new FakeJev((_, q) =>
+        {
+            var options = (IReadOnlyDictionary<string, string>)q.Criteria;
+            if (options.ContainsKey("game_thing"))
+                return new JevAnswer("choice", null, "game_thing", 0.99, null, "{}");
+
+            asked = q.Instructions;
+            return new JevAnswer("choice", null, "unclear", 0.5, null, "{}");
+        });
+        await new ScopedPronounResolver(jev).ResolveAsync(query);
+        return asked;
+    }
+
+    private static PronounQuery AfterOpeningTheSack(string command, params string[] shown) =>
+        new(command, "open sack", "Opening the brown sack reveals a lunch, and a clove of garlic.",
+            [Sack, Lunch, Garlic], "sack", shown);
+
+    [Test]
+    public async Task TellsJevThatItIsNotOneOfSeveralThingsShown_When_TheReplyShowedSeveral()
+    {
+        // "open sack", "take it": Jev could not tell the sack from the two things the reply showed in it, and the
+        // game asked. "it" is the thing the command acted on unless the new command only fits what was shown.
+        var asked = await ChoiceQuestion(AfterOpeningTheSack("take it", "lunch", "garlic"));
+
+        asked.Should().Contain("has just shown 2 things in the brown sack: the lunch and the clove of garlic")
+            .And.Contain("'it' is the brown sack");
+    }
+
+    [Test]
+    public async Task SaysNothingOfThingsShown_When_TheReplyShowedOne()
+    {
+        // "open mailbox", "take it" is the leaflet: one thing shown is what "it" most often means.
+        var asked = await ChoiceQuestion(AfterOpeningTheSack("take it", "lunch"));
+
+        asked.Should().NotContain("has just shown");
+    }
+
+    [Test]
+    public async Task SaysNothingOfThingsShown_When_TheWordIsNotIt()
+    {
+        var asked = await ChoiceQuestion(AfterOpeningTheSack("take that", "lunch", "garlic"));
+
+        asked.Should().NotContain("has just shown");
+    }
+
     [Test]
     public async Task LeavesTheWord_When_TheGateSaysItIsNotAThing()
     {
@@ -70,6 +123,39 @@ public class ScopedPronounResolverTests
     {
         var got = await Resolve(Query("open that small mailbox", Leaflet, Mailbox), "mailbox", 0.99, 0.99);
         got!.Single().Why.Should().StartWith("rule: determiner");
+    }
+
+    [TestCase("light it")]
+    [TestCase("please light it")]
+    [TestCase("light the candles with it")]
+    public async Task Should_StillOfferAnObject_When_OneOfItsNamesIsTheVerb(string command)
+    {
+        // "light" is one of the lantern's nouns. As the verb it names nothing, so it must not take the lantern out
+        // of what "it" can mean: that left "take lantern", "light it" with nothing to refer to.
+        var lantern = new PronounCandidate("lantern", "lantern", ["lantern", "lamp", "light"], "the lantern", false);
+
+        var got = await Resolve(Query(command, lantern, Mailbox), "lantern", 0.95, 0.97);
+
+        got!.Single().Value.Should().Be("lantern");
+    }
+
+    [Test]
+    public async Task Should_NotOfferAnObject_When_TheClauseNamesItAsAThing()
+    {
+        var lantern = new PronounCandidate("lantern", "lantern", ["lantern", "lamp", "light"], "the lantern", false);
+
+        var got = await Resolve(Query("shake the light until it rattles", lantern), "lantern", 0.95, 0.97);
+
+        got!.Single().Why.Should().Be("rule: nothing in scope to refer to");
+    }
+
+    [Test]
+    public async Task Should_NotOfferAnObject_When_ThatFollowsItsName()
+    {
+        // "that" opens a clause about the troll; it is not a second mention to work out.
+        var got = await Resolve(Query("kill the troll that is blocking the way", Troll), "troll", 0.95, 0.97);
+
+        got!.Single().Why.Should().Be("rule: nothing in scope to refer to");
     }
 
     [Test]

@@ -100,8 +100,11 @@ public class EngineTestsBase
         ParseConversationMock.Setup(x => x.ParseAsync(It.IsAny<string>()))
             .ReturnsAsync((false, "")); // Always return "not conversational" so tests behave like before
 
-        var engine = new GameEngine<PlanetfallGame, PlanetfallContext>(new ItemProcessorFactory(takeAndDropParser.Object), _parser, _client.Object,
-            Mock.Of<ISecretsManager>(), Mock.Of<ICloudWatchLogger<TurnLog>>(), ParseConversationMock.Object);
+        var engine = new GameEngine<PlanetfallGame, PlanetfallContext>(_parser, _client.Object,
+            takeAndDropParser.Object, ParseConversationMock.Object, Mock.Of<ISecretsManager>(),
+            turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
+            itemProcessorFactory: new ItemProcessorFactory(takeAndDropParser.Object),
+            startingWorld: StartingWorld.Bare);
         engine.Context.Verbosity = Verbosity.Verbose;
         Repository.GetLocation<DeckNine>().Init();
 

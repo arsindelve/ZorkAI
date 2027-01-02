@@ -1,9 +1,11 @@
+using GameEngine.Item;
 using Model.AIGeneration;
 using Model.AIGeneration.Requests;
 using Model.Intent;
 using Model.Interface;
 using Model.Item;
 using Model.Location;
+using Model.Movement;
 
 namespace GameEngine.IntentEngine;
 
@@ -14,8 +16,16 @@ internal class EnterSubLocationEngine : IIntentEngine
         if (intent is not EnterSubLocationIntent enter)
             throw new ArgumentException("Cast error");
 
-        if (string.IsNullOrEmpty(enter.Noun))
-            throw new ArgumentException("Null or empty noun. What's up with that?");
+        // Nothing named: "get in", "hop in". The one thing here that can be boarded is meant, as the
+        // original's syntaxes find it for themselves; with none, or several, the player walks in.
+        if (string.IsNullOrWhiteSpace(enter.Noun))
+        {
+            if (SubLocations.TheOnlyOneHere(context) is not { } onlyOne)
+                return await new MoveEngine().Process(new MoveIntent { Direction = Direction.In, Message = enter.Message },
+                    context, generationClient);
+
+            enter = enter with { Noun = OwnName.NounFor(onlyOne) };
+        }
 
         // Ask before resolving. GetItemInScope returns the FIRST match, so without this a room with two
         // doors silently picked one for "enter door" while answering "Do you mean...?" to "examine door"
@@ -57,6 +67,10 @@ internal class EnterSubLocationEngine : IIntentEngine
 
         if (context.CurrentLocation.SubLocation == subLocationInstance)
             return (null, $"You're already in the {enter.Noun}. ");
+
+        // A vehicle in the player's hands has to be put down first (PRE-BOARD, zork1/gverbs.zil:208-211).
+        if (context.Items.Contains(subLocation))
+            return (null, $"The {enter.Noun} must be on the ground to be boarded. ");
 
         return (null, subLocationInstance.GetIn(context));
     }

@@ -74,7 +74,7 @@ public static class NounMatch
     /// candidate noun can be dragged out by any phrase that merely ends in it - this refuses that:
     /// "lower card" does not name the ID card just because "card" is a trailing word of it (issue #536).
     ///
-    /// <para>This is the check the take/drop <c>StrictlyNamedItem</c> guard needs. Those branches resolve
+    /// <para>This is the check the take/drop <c>StrictlyNamedItem</c> guard needs. It resolves
     /// the player's noun through <see cref="Repository.GetItemInScope"/>, whose loose containment reaches
     /// into worn and held containers; the ID card's bare noun "card" would otherwise let "take lower card"
     /// quietly pull the ID card out of a pocket. Requiring a precise-noun hit keeps the genuine cases - the
@@ -97,6 +97,24 @@ public static class NounMatch
 
         return candidate.NounsForPreciseMatching
             .Any(n => n.Trim().Equals(typed, StringComparison.InvariantCultureIgnoreCase));
+    }
+
+    /// <summary>
+    /// Is the name made only of the item's own words? Each of its words must come from one of the item's nouns:
+    /// "elvish sword" is the sword ("elvish", "sword"), and "lower card" is not the ID card ("card", "id card"),
+    /// which <see cref="CouldName"/> would let through on the strength of "card" alone.
+    /// </summary>
+    public static bool IsInItsOwnWords(IItem candidate, string? name)
+    {
+        var words = Words(name);
+        if (words.Length == 0)
+            return false;
+
+        var own = candidate.NounsForMatching.Concat(candidate.NounsForPreciseMatching).SelectMany(Words).ToHashSet();
+        return words.All(own.Contains);
+
+        static string[] Words(string? text) => (text ?? string.Empty).ToLowerInvariant()
+            .Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     /// <summary>

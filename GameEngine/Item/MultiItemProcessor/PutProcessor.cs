@@ -1,3 +1,4 @@
+using Model;
 using GameEngine.Item.ItemProcessor;
 using Model.Interface;
 using Model.Item;
@@ -17,7 +18,7 @@ public class PutProcessor : IMultiNounVerbProcessor
         if (itemTwo is not ICanContainItems itemReceiver)
             return null;
 
-        switch (action.Verb.ToLowerInvariant().Trim())
+        switch (Vocabulary.VerbAsRead(action.Verb))
         {
             case "put":
             case "jam":
@@ -25,7 +26,7 @@ public class PutProcessor : IMultiNounVerbProcessor
             case "shove":
             case "push":
 
-                switch (action.Preposition.ToLowerInvariant().Trim())
+                switch (Vocabulary.PrepositionAsRead(action.Preposition))
                 {
                     case "onto":
                     case "on":

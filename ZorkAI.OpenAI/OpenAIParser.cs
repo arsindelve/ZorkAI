@@ -20,7 +20,7 @@ public class OpenAIParser : OpenAIClientBase, IAIParser
 
     public async Task<IntentBase> AskTheAIParser(string input, string locationDescription, string sessionId)
     {
-        var systemPrompt = string.Format(ParsingHelper.SystemPrompt, locationDescription, input);
+        var systemPrompt = string.Format(ParserPrompts.SystemPrompt, locationDescription, input);
 
         var messages = new List<ChatMessage>
         {

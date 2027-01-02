@@ -48,10 +48,10 @@ public class MachineRoom : DarkLocation
             !action.NounTwo.ToLowerInvariant().Trim().Contains("screwdriver"))
             return await base.RespondToMultiNounInteraction(action, context);
 
-        if (!verbs.Contains(action.Verb.ToLowerInvariant().Trim()))
+        if (!action.MatchVerb(verbs))
             return await base.RespondToMultiNounInteraction(action, context);
 
-        if (!prepositions.Contains(action.Preposition.ToLowerInvariant().Trim()))
+        if (!action.MatchPreposition(prepositions))
             return await base.RespondToMultiNounInteraction(action, context);
 
         if (!context.HasItem<Screwdriver>() && HasItem<Screwdriver>())

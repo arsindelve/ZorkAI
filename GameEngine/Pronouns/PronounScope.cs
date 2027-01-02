@@ -49,8 +49,10 @@ public static partial class PronounScope
                     Describe(nouns[0], nouns), false));
             }
 
-        // The game remembers each object by its first noun, which another object can also answer to: "card" is the
-        // ID card's first noun and one of the kitchen access card's. The object whose first noun it is comes first.
+        // Take and drop remember the object by a noun only it answers to (OwnName). Other verbs remember the noun the
+        // player typed, and older saved games an object's first noun, either of which another object can answer to
+        // as well: "card" is the ID card's first noun and one of the kitchen access card's. The object whose first
+        // noun it is comes first.
         var lastNoun = context.LastNoun?.ToLowerInvariant().Trim();
         var lastActedOn = string.IsNullOrEmpty(lastNoun)
             ? null
@@ -67,7 +69,25 @@ public static partial class PronounScope
             candidates.Add(new PronounCandidate(lastActedOn, lastNoun, [lastNoun], lastNoun, false));
         }
 
-        return new PronounQuery(command, context.LastInput, context.LastResponse, candidates, lastActedOn);
+        return new PronounQuery(command, context.LastInput, context.LastResponse, candidates, lastActedOn,
+            ShownInside(candidates, lastActedOn, context.LastResponse));
+    }
+
+    /// <summary>
+    ///     What is inside the thing the last command acted on, and named in the game's reply to it: the lunch and
+    ///     the garlic, after "Opening the brown sack reveals a lunch, and a clove of garlic."
+    /// </summary>
+    private static List<string> ShownInside(List<PronounCandidate> candidates, string? lastActedOn, string? response)
+    {
+        var container = candidates.FirstOrDefault(c => c.Id == lastActedOn)?.Item;
+        if (container is null || string.IsNullOrWhiteSpace(response))
+            return [];
+
+        var said = $" {Regex.Replace(response.ToLowerInvariant(), "[^a-z0-9']+", " ")} ";
+        return candidates
+            .Where(c => ReferenceEquals(c.Item?.CurrentLocation, container) && c.Nouns.Any(n => said.Contains($" {n} ")))
+            .Select(c => c.Id)
+            .ToList();
     }
 
     /// <summary>"mailbox", or "brass lantern (also called lamp, lantern)".</summary>

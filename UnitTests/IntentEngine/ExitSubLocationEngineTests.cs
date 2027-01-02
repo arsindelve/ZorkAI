@@ -44,33 +44,31 @@ public class ExitSubLocationEngineTests
         }
 
         [Test]
-        public async Task Should_ThrowArgumentException_When_NounOneIsNull()
+        public async Task Should_WalkOut_When_NounOneIsNull_AndThePlayerIsInNothing()
         {
-            // Arrange
+            // "get out" with nothing named, standing on the ground: it is a walk out, and West of House has no
+            // way out. It used to throw, and the parser used to drop the command before it got here.
             var intent = new ExitSubLocationIntent { NounOne = null! };
             var location = Repository.GetLocation<WestOfHouse>();
             _mockContext.Setup(c => c.CurrentLocation).Returns(location);
 
-            // Act & Assert
-            await FluentActions.Invoking(async () =>
-                    await _engine.Process(intent, _mockContext.Object, _mockGenerationClient.Object))
-                .Should().ThrowAsync<ArgumentException>()
-                .WithMessage("*null or empty noun*");
+            var result = await _engine.Process(intent, _mockContext.Object, _mockGenerationClient.Object);
+
+            result.ResultMessage.Should().Be("You cannot go that way. ");
         }
 
         [Test]
-        public async Task Should_ThrowArgumentException_When_NounOneIsEmpty()
+        public async Task Should_WalkOut_When_NounOneIsEmpty_AndThePlayerIsInNothing()
         {
-            // Arrange
+            // "get out" with nothing named, standing on the ground: it is a walk out, and West of House has no
+            // way out. It used to throw, and the parser used to drop the command before it got here.
             var intent = new ExitSubLocationIntent { NounOne = "" };
             var location = Repository.GetLocation<WestOfHouse>();
             _mockContext.Setup(c => c.CurrentLocation).Returns(location);
 
-            // Act & Assert
-            await FluentActions.Invoking(async () =>
-                    await _engine.Process(intent, _mockContext.Object, _mockGenerationClient.Object))
-                .Should().ThrowAsync<ArgumentException>()
-                .WithMessage("*null or empty noun*");
+            var result = await _engine.Process(intent, _mockContext.Object, _mockGenerationClient.Object);
+
+            result.ResultMessage.Should().Be("You cannot go that way. ");
         }
 
         [Test]

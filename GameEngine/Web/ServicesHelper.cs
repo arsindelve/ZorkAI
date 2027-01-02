@@ -148,10 +148,8 @@ public static class ServicesHelper
     ///     GameEngine&lt;X, Y&gt;&gt;()</c> — which leaves the flag at its default of true, so a
     ///     backend with no AWS would still spin through CloudWatch credential retries on every
     ///     <c>InitializeEngine</c>. Registering through a factory is the only way to set a property the
-    ///     constructor does not take. The engine is built explicitly rather than via
-    ///     <c>ActivatorUtilities</c> because <c>GameEngine</c> has two public constructors and we want
-    ///     the three-argument one chosen deterministically, not by whatever else happens to be
-    ///     registered.
+    ///     constructor does not take. The engine comes from <see cref="GameEngineBuilder" />, which is
+    ///     where its OpenAI narrator and parsers are chosen.
     ///     </para>
     /// </summary>
     public static void ConfigureGameEngine<TGame, TContext>(IServiceCollection services)
@@ -160,13 +158,15 @@ public static class ServicesHelper
     {
         var cloudLoggingEnabled = !SelfHostedMode.IsEnabled;
 
-        services.AddScoped<IGameEngine>(sp => new GameEngine<TGame, TContext>(
-            sp.GetRequiredService<ILogger<GameEngine<TGame, TContext>>>(),
-            sp.GetRequiredService<ISecretsManager>(),
-            sp.GetRequiredService<IParseConversation>(),
-            sp.GetService<IJevClient>())
+        services.AddScoped<IGameEngine>(sp =>
         {
-            CloudLoggingEnabled = cloudLoggingEnabled
+            var engine = GameEngineBuilder.WithOpenAI<TGame, TContext>(
+                sp.GetRequiredService<ILogger<GameEngine<TGame, TContext>>>(),
+                sp.GetRequiredService<ISecretsManager>(),
+                sp.GetRequiredService<IParseConversation>(),
+                sp.GetService<IJevClient>());
+            engine.CloudLoggingEnabled = cloudLoggingEnabled;
+            return engine;
         });
     }
 }

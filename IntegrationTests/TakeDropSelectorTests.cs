@@ -1,8 +1,12 @@
+using Model.AIGeneration;
+using Model.AIGeneration.Requests;
+using Moq;
 using GameEngine;
 using GameEngine.Item.ItemProcessor;
 using GameEngine.Pronouns;
 using Model.AIParsing;
 using Model.Intent;
+using Model.Interaction;
 using Model.Interface;
 using Model.Item;
 using Model.Location;
@@ -145,6 +149,55 @@ public class TakeDropSelectorTests
             : await JevSelector().SelectToTake(command, context), [], missing);
     }
 
+    /// <summary>The same for GPT, shown the list of objects: it must give the name back, not the one object there.</summary>
+    [TestCase("take the medicine", false)]
+    [TestCase("take lower card", false)]
+    [TestCase("take the kitchen card", false)]
+    [TestCase("take the kitchen access card", false)]
+    [TestCase("take the blue widget", false)]
+    [TestCase("take the rusty spoon", false)]
+    [TestCase("take xyzzy", false)]
+    [TestCase("drop the canteen", true)]
+    [TestCase("drop lower card", true)]
+    [TestCase("drop the kitchen card", true)]
+    [TestCase("drop the shuttle access card", true)]
+    [TestCase("drop the ladder", true)]
+    [TestCase("drop xyzzy", true)]
+    public async Task Gpt_NamingSomethingAbsentChoosesNothing(string command, bool drop)
+    {
+        var context = InRoom(typeof(Planetfall.Location.Kalamontee.StorageWest));
+        var idCard = Repository.GetItem<Planetfall.Item.Feinstein.IdCard>();
+        Empty(context.CurrentLocation);
+        ((ICanContainItems)context.CurrentLocation).ItemPlacedHere(Repository.GetItem<Sword>());
+        if (drop)
+        {
+            context.ItemPlacedHere(idCard);
+        }
+        else
+        {
+            var uniform = Repository.GetItem<Planetfall.Item.Feinstein.PatrolUniform>();
+            uniform.ItemPlacedHere(idCard);
+            context.ItemPlacedHere(uniform);
+        }
+
+        await GradeGpt(context, command, take: !drop, pronouns: null, []);
+    }
+
+    /// <summary>A word for a kind of thing is not a name, and still says which: GPT picks them from the list.</summary>
+    [TestCase("drop the weapon", typeof(Sword))]
+    [TestCase("drop the food", typeof(Lunch))]
+    public async Task Gpt_DropsWhatAWordForAKindOfThingMeans(string command, Type expected)
+    {
+        var context = InRoom(typeof(LivingRoom));
+        foreach (var item in new IItem[] { Repository.GetItem<Sword>(), Repository.GetItem<Lunch>(), Repository.GetItem<Leaflet>() })
+        {
+            item.CurrentLocation?.RemoveItem(item);
+            context.ItemPlacedHere(item);
+        }
+
+        await GradeGpt(context, command, take: false, pronouns: null, [expected]);
+    }
+
     /// <summary>
     ///     "paper" is the owner's manual, here and in the original (zork1/1dungeon.zil:1102), not the leaflet in hand.
     /// </summary>
@@ -198,6 +251,45 @@ public class TakeDropSelectorTests
         Assert.That(choice, Is.Not.Null, "no answer: check the key, the model and the logs");
         choice!.Items.Should().HaveCount(2);
         choice.OneObject.Should().Be(oneObject);
+    }
+
+    /// <summary>The same for the GPT list parser, which Jev's silence leaves the command to: it asks, or acts on both.</summary>
+    [TestCase("drop the access card", true)]
+    [TestCase("drop the card", true)]
+    [TestCase("take the access card", false)]
+    [TestCase("take a card", false)]
+    [TestCase("drop the cards", true, false)]
+    [TestCase("drop both cards", true, false)]
+    [TestCase("take the cards", false, false)]
+    public async Task Gpt_OneNameForTwoCards(string command, bool drop, bool asks = true)
+    {
+        var context = InRoom(typeof(Planetfall.Location.Kalamontee.StorageWest));
+        var room = (ICanContainItems)context.CurrentLocation;
+        var cards = new IItem[]
+        {
+            Repository.GetItem<Planetfall.Item.Kalamontee.Admin.KitchenAccessCard>(),
+            Repository.GetItem<Planetfall.Item.Kalamontee.Admin.UpperElevatorAccessCard>()
+        };
+        foreach (var card in cards)
+            (drop ? context : room).ItemPlacedHere(card);
+
+        var processor = new TakeOrDropInteractionProcessor(Gpt());
+        var narrator = new Mock<IGenerationClient>();
+        var (result, reply) = drop
+            ? await processor.Process(new DropIntent { OriginalInput = command, Noun = NounOf(command) }, context, narrator.Object)
+            : await processor.Process(new TakeIntent { OriginalInput = command, Noun = NounOf(command) }, context, narrator.Object);
+        Console.WriteLine($"'{command}' -> {result?.GetType().Name}: {reply}");
+
+        var held = cards.Count(context.Items.Contains);
+        if (asks)
+        {
+            result.Should().BeOfType<DisambiguationInteractionResult>("one card is wanted and two go by the name");
+            held.Should().Be(drop ? 2 : 0, "nothing moves until the player says which");
+        }
+        else
+        {
+            held.Should().Be(drop ? 0 : 2, "both were asked for");
+        }
     }
 
     /// <summary>What is in the sack in the player's hand can be taken by name, on its own or with other things.</summary>
@@ -331,9 +423,7 @@ public class TakeDropSelectorTests
     [TestCaseSource(nameof(TakeCases))]
     public async Task Gpt_Take(Type room, string command, Type[] expected)
     {
-        var context = InRoom(room);
-        var names = await Gpt().GetListOfItemsToTake(command, context.CurrentLocation.GetDescriptionForGeneration(context));
-        Grade(command, names, context, take: true, expected);
+        await GradeGpt(InRoom(room), command, take: true, pronouns: null, expected);
     }
 
     [TestCaseSource(nameof(DropCases))]
@@ -346,10 +436,7 @@ public class TakeDropSelectorTests
     [TestCaseSource(nameof(DropCases))]
     public async Task Gpt_Drop(string command, Type[] expected)
     {
-        var context = Carrying();
-        var names = await Gpt().GetListOfItemsToDrop(command,
-            context.ItemListDescription(string.Empty + Environment.NewLine, null));
-        Grade(command, names, context, take: false, expected);
+        await GradeGpt(Carrying(), command, take: false, pronouns: null, expected);
     }
 
     /// <summary>
@@ -391,10 +478,8 @@ public class TakeDropSelectorTests
     public async Task Gpt_Pronoun(string command, bool dropped, bool alsoSword, Type[] expected)
     {
         var context = AfterARun(dropped, alsoSword);
-        var names = dropped
-            ? await Gpt().GetListOfItemsToTake(command, context.CurrentLocation.GetDescriptionForGeneration(context))
-            : await Gpt().GetListOfItemsToDrop(command, context.ItemListDescription(string.Empty + Environment.NewLine, null));
-        Grade(command, names, context, take: dropped, expected);
+        var (handedOn, meanings) = await AsTheEngineHandsItOn(command, context);
+        await GradeGpt(context, handedOn, take: dropped, meanings, expected);
     }
 
     private static IContext AfterARun(bool dropped, bool alsoSword)
@@ -446,18 +531,62 @@ public class TakeDropSelectorTests
         return PronounOutcome.From(query, answers!).Meanings;
     }
 
-    /// <summary>GPT's answer is names, which the take/drop code looks up.</summary>
-    private static void Grade(string command, string[] names, IContext context, bool take, Type[] expected)
+    /// <summary>The command as the engine hands it on once the pronouns are settled ("drop bottle"), and what they meant.</summary>
+    private static async Task<(string Command, PronounMeanings? Meanings)> AsTheEngineHandsItOn(string command,
+        IContext context)
     {
-        Console.WriteLine($"'{command}' -> [{string.Join(", ", names.Select(n => $"'{n}'"))}]");
-
-        var resolved = names
-            .Select(n => take ? Repository.GetItemInScope(n, context) : Repository.GetItemInInventory(n, context))
-            .Select(item => item?.GetType())
-            .ToList();
-
-        resolved.Should().BeEquivalentTo(expected, "each name must resolve to exactly the intended objects");
+        var query = PronounScope.Build(command, context);
+        var answers = await new ScopedPronounResolver(LiveJev()).ResolveAsync(query);
+        Assert.That(answers, Is.Not.Null, "no answer: check the key, the model and the logs");
+        var outcome = PronounOutcome.From(query, answers!);
+        return (outcome.Command, outcome.Meanings);
     }
+
+    /// <summary>
+    ///     GPT's answer is names, so it is graded the way the game uses it when Jev has no answer: the command goes
+    ///     through the take/drop code with no selector, and what counts is what the game then tries to take or drop.
+    ///     (Tried, not managed: the tool chests crumble when touched, and are still what "everything" asked for.)
+    /// </summary>
+    private static async Task GradeGpt(IContext context, string command, bool take, PronounMeanings? pronouns,
+        Type[] expected)
+    {
+        var listParser = new Mock<IAITakeAndAndDropParser>();
+        listParser.Setup(p => p.GetListOfItemsToTake(It.IsAny<string>(), It.IsAny<string>()))
+            .Returns((string input, string listing) => Answer(Gpt().GetListOfItemsToTake(input, listing), listing));
+        listParser.Setup(p => p.GetListOfItemsToDrop(It.IsAny<string>(), It.IsAny<string>()))
+            .Returns((string input, string listing) => Answer(Gpt().GetListOfItemsToDrop(input, listing), listing));
+        var narrator = new Mock<IGenerationClient>();
+        narrator.Setup(c => c.GenerateNarration(It.IsAny<Request>(), It.IsAny<string>())).ReturnsAsync("NARRATOR");
+
+        var reach = (take ? TakeDropSelector.Listing(true, command, context, pronouns).Objects.Select(line => line.Item)
+            : context.Items).ToList();
+        var before = context.Items.ToList();
+        var processor = new TakeOrDropInteractionProcessor(listParser.Object);
+        var (_, reply) = take
+            ? await processor.Process(new TakeIntent { OriginalInput = command, Noun = NounOf(command), Pronouns = pronouns },
+                context, narrator.Object)
+            : await processor.Process(new DropIntent { OriginalInput = command, Noun = NounOf(command), Pronouns = pronouns },
+                context, narrator.Object);
+        Console.WriteLine(reply);
+
+        // One object has a one-line answer and nothing to tell it by but what moved; several are answered by name.
+        var moved = (take ? context.Items.Except(before) : before.Except(context.Items)).ToList();
+        var answered = reach.Where(item => (reply ?? "").Contains($"{item.Name}: ")).ToList();
+        moved.Union(answered).Select(item => item.GetType()).Should().BeEquivalentTo(expected,
+            "exactly these must be " + (take ? "taken" : "dropped"));
+
+        async Task<TakeDropNames> Answer(Task<TakeDropNames> names, string listing)
+        {
+            var answer = await names;
+            Console.WriteLine($"'{command}' from:\n{listing}\n-> [{string.Join(", ", answer.Select(n => $"'{n}'"))}], one object: {answer.OneObject}");
+            return answer;
+        }
+    }
+
+    /// <summary>The noun the command parser would hand over: the command without its verb.</summary>
+    private static string NounOf(string command) =>
+        System.Text.RegularExpressions.Regex.Replace(command, "^(take|get|grab|pick up|drop|put down|put)\\s+", "")
+            .Replace(" down", "").Replace(" up", "").Trim();
 
     private static TakeDropSelector JevSelector() =>
         new(LiveJev(), Environment.GetEnvironmentVariable("JEV_MODEL") ?? TakeDropSelector.Model);

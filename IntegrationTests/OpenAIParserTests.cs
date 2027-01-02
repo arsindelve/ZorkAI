@@ -39,6 +39,33 @@ public class OpenAIParserTests
 
     private readonly object _lockObject = new();
 
+    // A reply to the game is not a command. Read as one, a bare "no" became "go north-west" at North of House.
+    [TestCase(typeof(NorthOfHouse), "no")]
+    [TestCase(typeof(NorthOfHouse), "No.")]
+    [TestCase(typeof(NorthOfHouse), "nope")]
+    [TestCase(typeof(NorthOfHouse), "yes")]
+    [TestCase(typeof(WestOfHouse), "no")]
+    [TestCase(typeof(LivingRoom), "no")]
+    [TestCase(typeof(Kitchen), "no")]
+    [TestCase(typeof(Kitchen), "ok")]
+    [TestCase(typeof(Cellar), "no thanks")]
+    [TestCase(typeof(EastOfChasm), "no")]
+    [TestCase(typeof(EastOfChasm), "sure")]
+    public async Task Should_NotReadAReplyAsACommand(Type location, string sentence)
+    {
+        string description;
+        lock (_lockObject)
+        {
+            Repository.Reset();
+            description = ((ILocation)Activator.CreateInstance(location)!).GetDescription(Mock.Of<IContext>());
+        }
+
+        var intent = await new OpenAIParser(null).AskTheAIParser(sentence, description, string.Empty);
+        Console.WriteLine(intent.Message);
+
+        intent.Should().BeOfType<NullIntent>();
+    }
+
     [Test]
     public async Task SipTheWater()
     {
@@ -139,14 +166,14 @@ public class OpenAIParserTests
         new[] { "<intent>move</intent>", "<direction>north</direction>" })]
     [TestCase(typeof(EastOfChasm), "continue down the path",
         new[] { "<intent>move</intent>", "<direction>east</direction>" })]
-    [TestCase(typeof(BehindHouse), "enter the house", new[] { "<intent>move</intent>", "<verb>enter</verb>" })]
+    // A named place is a "goto", which finds the way in (the window, when it is open).
+    [TestCase(typeof(BehindHouse), "enter the house", new[] { "<intent>goto</intent>", "<noun>house</noun>" })]
     [TestCase(typeof(BehindHouse), "enter the house through the window",
-        new[] { "<intent>move</intent>", "<verb>enter</verb>" })]
+        new[] { "<intent>goto</intent>", "<noun>house</noun>" })]
     [TestCase(typeof(BehindHouse), "go through the window",
-        new[] { "<intent>move</intent>", "<direction>in</direction>" })]
-    [TestCase(typeof(BehindHouse), "use the window to go into the house",
-        new[] { "<intent>move</intent>", "<direction>in</direction>" })]
-    [TestCase(typeof(BehindHouse), "go into the house", new[] { "<intent>move</intent>", "<direction>in</direction>" })]
+        new[] { "<intent>goto</intent>", "<noun>window</noun>" })]
+    [TestCase(typeof(BehindHouse), "use the window to go into the house", new[] { "<intent>goto</intent>" })]
+    [TestCase(typeof(BehindHouse), "go into the house", new[] { "<intent>goto</intent>", "<noun>house</noun>" })]
 
     // Single noun
     [TestCase(typeof(WestOfHouse), "drop the card",

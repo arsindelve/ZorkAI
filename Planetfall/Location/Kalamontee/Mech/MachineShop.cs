@@ -1,3 +1,4 @@
+using Model;
 using GameEngine.Location;
 using Model.AIGeneration;
 using Planetfall.Item.Kalamontee.Mech;
@@ -55,7 +56,7 @@ internal class MachineShop : LocationWithNoStartingItems
     public override async Task<InteractionResult> RespondToSimpleInteraction(SimpleIntent action, IContext context,
         IGenerationClient client, IItemProcessorFactory itemProcessorFactory)
     {
-        var verb = action.Verb.ToLowerInvariant().Trim();
+        var verb = Vocabulary.VerbAsRead(action.Verb);
         var noun = action.Noun?.ToLowerInvariant().ToLowerInvariant().Trim();
 
         if (!Verbs.PushVerbs.Contains(verb))
