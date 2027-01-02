@@ -100,6 +100,14 @@ Rules:
   or its prompt; nothing in it is a stand-in (the narrator, Secrets Manager, the conversation
   Lambda and Floyd are the deployed ones), so it needs `TYPESAFE_API_KEY`, `OPEN_AI_KEY` and credentials for the Delve AWS account.
 
+  `IntegrationTests/Outcomes/` (`--filter "TestCategory=LiveOutcomes"`, about 30 minutes, 1,200 cases) plays single
+  commands through the live parser and asserts what happened in the world, not what was said: every door and vehicle
+  on both maps (generated from the maps; the oracle is the same world walked by `MoveEngine`), getting in and out of
+  the boat, bunk and webbing, two-object commands, replies to "which one?", and things that are not commands ("no",
+  "up to you"). Three of the five run twice, the second time with Jev silent. It needs only `OPEN_AI_KEY` and
+  `TYPESAFE_API_KEY`. When a case finds a parser shape the engine mishandles, pin the shape in a mocked unit test
+  (`Planetfall.Tests/LiveParserShapeTests.cs`) and fix the cause.
+
 The Lambda APIs have **no test projects of their own** — the controllers, entry points and Startup
 wiring for both are tested from `UnitTests/Lambda/` and `UnitTests/PlanetfallLambda/`. (The old
 `Lambda/test/Lambda.Tests` and `Planetfall-Lambda/test/Planetfall-Lambda.Tests` were deleted: they
@@ -286,6 +294,7 @@ adding/reviewing room and item handlers:
    the worked example (issue #532, `Planetfall/Item/Kalamontee/Admin/ElevatorLandingDoor.cs`): three
    rooms, three door objects, one `IsOpen`. Doing this also retires the "answer for the door by hand"
    workaround such rooms accumulate, because each object's raw state is now its own room's truth.
+   The dormitory bunks are the second (`DormBunk`, one per dorm, all getting the player into the one `Bed`).
 
 **God-mode setup trap (white-box):** `god mode take <item>` / `go <place>`
 (`GameEngine/StaticCommand/Implementation/GodModeProcessor.cs`) route through `Repository.LoadAllLocations`
@@ -434,6 +443,17 @@ This Lambda integration demonstrates how the core game engine's excellent archit
   `GameEngineInitializer`) must run inside `GameWorldLock.RunExclusiveAsync`. Without it, concurrent
   sessions crash building the world ("An item with the same key has already been added") or save and
   report each other's world. Proof: `UnitTests/SelfHosted/ConcurrentGameRequestsTests`.
+
+### Words the games treat as one (`Model/Vocabulary.cs`)
+- Every verb and preposition match (`SimpleIntent.MatchVerb`, `MultiNounIntent.MatchVerb`/`MatchPreposition`/`Match`)
+  goes through `Vocabulary`: a handler names one word of a group ("tie", "in") and answers to all of it ("fasten",
+  "into"). The groups restate the originals' `SYNONYM` declarations. To teach the game a synonym, add it to its
+  group; never to a handler. A handler that switches on the verb reads it with `Vocabulary.VerbAsRead`. Never compare
+  `action.Verb` or `action.Preposition` to a string directly.
+- **Going somewhere, whatever the parser called it**: `GameEngine/IntentEngine/WayThrough` reads an act ("climb
+  through the window", "use the door") as going to the one exit it names, after the room and the objects have had
+  their say. `SubLocations` answers what the player is sitting in and what here can be boarded, for commands that
+  name nothing ("get out", "hop in"). Do not add phrase lists to rooms for these.
 
 ### Randomness Pattern (IRandomChooser)
 - **Never use `Random` directly** in game code - always use `IRandomChooser` interface
