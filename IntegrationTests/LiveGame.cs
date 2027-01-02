@@ -57,11 +57,32 @@ internal static class LiveGame
         // Strict: a call to the GPT list parser means Jev did not answer, and the case proved nothing.
         Repository.Reset();
         listParser ??= Mock.Of<IAITakeAndAndDropParser>(MockBehavior.Strict);
-        return new GameEngine<TGame, TContext>(
+        var secrets = asInProduction ? new SecretsManager.AmazonSecretsManager() : Mock.Of<ISecretsManager>();
+        var engine = new GameEngine<TGame, TContext>(
             new IntentParser(new OpenAIParser(null), new TGame().GetGlobalCommandFactory()),
             asInProduction ? new ChatGPTClient(null) : narrator.Object, listParser, conversation.Object,
-            asInProduction ? new SecretsManager.AmazonSecretsManager() : Mock.Of<ISecretsManager>(), jev, turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
+            secrets, jev, turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
             startingWorld: StartingWorld.Bare);
+
+        if (asInProduction)
+            GiveTheNarratorItsPrompt(engine, secrets, new TGame().SystemPromptSecretKey);
+        return engine;
+    }
+
+    /// <summary>
+    ///     The narrator gets its system prompt when the engine is initialized, which the backends do on every request
+    ///     and nothing here did: it narrated with no prompt at all. Initializing swallows a failure to read the
+    ///     secret, so it is read here first, where a failure fails the test. The turn log stays the mock.
+    /// </summary>
+    private static void GiveTheNarratorItsPrompt<TGame, TContext>(GameEngine<TGame, TContext> engine,
+        ISecretsManager secrets, string promptSecret)
+        where TGame : class, IInfocomGame, new()
+        where TContext : Context<TGame>, new()
+    {
+        secrets.GetSecret(promptSecret).GetAwaiter().GetResult().Should()
+            .NotBeNullOrWhiteSpace($"the narrator's prompt is the {promptSecret} secret");
+        engine.CloudLoggingEnabled = false;
+        engine.InitializeEngine().GetAwaiter().GetResult();
     }
 
     /// <summary>
