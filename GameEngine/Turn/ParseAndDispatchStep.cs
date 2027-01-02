@@ -32,6 +32,8 @@ internal sealed class ParseAndDispatchStep(
         // meant.
         parsedResult = parsedResult with { Pronouns = turn.Pronouns?.Meanings };
 
+        parsedResult = PlayersNoun.Restore(parsedResult, turn.Command, host.Context);
+
         var (_, resultMessage) = await Dispatch(parsedResult, turn);
 
         // A look/inventory phrasing the AI parser recognizes but GlobalCommandFactory's static list

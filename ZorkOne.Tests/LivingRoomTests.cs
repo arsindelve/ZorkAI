@@ -1,3 +1,7 @@
+using ZorkOne.Item;
+using ZorkOne.GlobalCommand;
+using Moq;
+using Model.AIParsing;
 using FluentAssertions;
 using GameEngine;
 using Model.Intent;
@@ -49,5 +53,31 @@ public class LivingRoomTests : EngineTestsBase
         var message = await ReadLettering(verb, noun);
 
         message.Should().Contain(Expected);
+    }
+
+    /// <summary>
+    ///     The live parser reads the room description, and with the gold coffin in the case it turns "gold" into "gold
+    ///     coffin". The player is holding something called exactly "gold", so that is what they meant.
+    /// </summary>
+    [TestCase("put gold in case", "gold coffin", true)]
+    [TestCase("put gold coffin in case", "gold coffin", false)] // their own words
+    public async Task PutGoldInCase_WithTheGoldCoffinAlreadyThere(string input, string parsedNoun, bool placed)
+    {
+        var aiParser = new Mock<IAIParser>();
+        aiParser.Setup(s => s.AskTheAIParser(input, It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(
+            new MultiNounIntent
+            {
+                Verb = "put", NounOne = parsedNoun, Preposition = "in", NounTwo = "case", OriginalInput = input
+            });
+        var target = GetTarget(new IntentParser(aiParser.Object, new ZorkOneGlobalCommandFactory()));
+        target.Context.CurrentLocation = Repository.GetLocation<LivingRoom>();
+        var trophyCase = Repository.GetItem<TrophyCase>();
+        trophyCase.IsOpen = true;
+        trophyCase.ItemPlacedHere(Repository.GetItem<Coffin>());
+        target.Context.Take(Repository.GetItem<PotOfGold>());
+
+        await target.GetResponse(input);
+
+        trophyCase.HasItem<PotOfGold>().Should().Be(placed);
     }
 }

@@ -22,7 +22,8 @@ namespace IntegrationTests;
 internal static class LiveGame
 {
     /// <summary>Starts a new game, rebuilding the static Repository. Skips the test when there is no Jev key.</summary>
-    public static GameEngine<TGame, TContext> Start<TGame, TContext>()
+    /// <param name="parseConversation">Decides what is said to a character; without one, nothing is.</param>
+    public static GameEngine<TGame, TContext> Start<TGame, TContext>(Func<IJevClient, IParseConversation>? parseConversation = null)
         where TGame : class, IInfocomGame, new()
         where TContext : Context<TGame>, new()
     {
@@ -37,6 +38,8 @@ internal static class LiveGame
 
         var conversation = new Mock<IParseConversation>();
         conversation.Setup(c => c.ParseAsync(It.IsAny<string>())).ReturnsAsync((false, string.Empty));
+        if (parseConversation?.Invoke(jev) is { } live)
+            conversation.Setup(c => c.ParseAsync(It.IsAny<string>())).Returns((string input) => live.ParseAsync(input));
 
         // Strict: a call to the GPT list parser means Jev did not answer, and the case proved nothing.
         Repository.Reset();
@@ -45,7 +48,7 @@ internal static class LiveGame
             new IntentParser(new OpenAIParser(null), new TGame().GetGlobalCommandFactory()),
             narrator.Object, listParser, conversation.Object,
             Mock.Of<ISecretsManager>(), jev, turnLogger: Mock.Of<ICloudWatchLogger<TurnLog>>(),
-            itemProcessorFactory: new ItemProcessorFactory(listParser), startingWorld: StartingWorld.Bare);
+            startingWorld: StartingWorld.Bare);
     }
 
     /// <summary>

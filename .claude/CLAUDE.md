@@ -83,6 +83,9 @@ Rules:
 - **IntegrationTests**: Cross-service integration tests (marked [Explicit], require AWS credentials). One exception:
   `IntegrationTests/Pronouns/` holds the pronoun corpus (issue #612, see its README); its integrity tests need
   nothing and run in CI, and its Jev run (`--filter "TestCategory=PronounCorpus"`) is [Explicit].
+  `LiveWalkthroughTests` (`--filter "TestCategory=LiveWalkthrough"`, about 2 minutes a game) wins Zork I and Planetfall
+  with live parsing, replaying the unit tests' `WalkthroughTestOne` scripts. Run it after changing the parser, its model
+  or its prompt; it needs `TYPESAFE_API_KEY` and `OPEN_AI_KEY`, no AWS.
 
 The Lambda APIs have **no test projects of their own** — the controllers, entry points and Startup
 wiring for both are tested from `UnitTests/Lambda/` and `UnitTests/PlanetfallLambda/`. (The old

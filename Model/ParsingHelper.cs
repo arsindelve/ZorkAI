@@ -46,7 +46,7 @@ public static class ParsingHelper
         if (intentTag != "take")
             return null;
 
-        var nouns = ExtractElementsByTag(response, "noun");
+        var nouns = ExtractNouns(response, input);
 
         // Issue #538: the system prompt's own rule 1e carves out "take <thing> with <tool>" as an
         // "act", not a "take" — precisely because the model tends to bucket it as a take anyway. When
@@ -79,7 +79,7 @@ public static class ParsingHelper
         if (intentTag != "drop")
             return null;
 
-        var nouns = ExtractElementsByTag(response, "noun");
+        var nouns = ExtractNouns(response, input);
 
         return new DropIntent
         {
@@ -139,7 +139,7 @@ public static class ParsingHelper
 
         var prepositionTag = ExtractElementsByTag(response, "preposition").SingleOrDefault();
 
-        var nouns = ExtractElementsByTag(response, "noun");
+        var nouns = ExtractNouns(response, originalInput);
         if (!nouns.Any())
         {
             // Issue #538: the model tagged the intent and the verb but no object at all, and the whole
@@ -309,6 +309,12 @@ public static class ParsingHelper
             .Split(PlayerWordRecovery.WordSeparators, StringSplitOptions.RemoveEmptyEntries)
             .Skip(1)
             .Any(word => toolPrepositions.Contains(word, StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static List<string> ExtractNouns(string? response, string originalInput)
+    {
+        return ExtractElementsByTag(response, "noun")
+            .Select(noun => PlayerWordRecovery.KeepPlayersWords(noun, originalInput)).ToList();
     }
 
     private static List<string> ExtractElementsByTag(string? response, string tag)

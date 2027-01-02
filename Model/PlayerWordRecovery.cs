@@ -3,8 +3,8 @@ using Model.Movement;
 namespace Model;
 
 /// <summary>
-///     Repairs for a parser answer that dropped something the player typed: a noun, a preposition, what they
-///     meant to board. Each one reads the player's own words to put it back.
+///     Repairs for a parser answer that dropped something the player typed (a noun, a preposition, what they
+///     meant to board) or added something they didn't. Each one reads the player's own words to put it right.
 /// </summary>
 internal static class PlayerWordRecovery
 {
@@ -167,5 +167,31 @@ internal static class PlayerWordRecovery
     internal static List<string> DropLeadingDeterminers(List<string> words)
     {
         return words.SkipWhile(Determiners.Contains).ToList();
+    }
+
+    /// <summary>
+    ///     Takes off the front of a noun what the player didn't put there. The model is shown the room description and
+    ///     borrows its adjectives ("slot" comes back as "small slot", "the rainbow" as "solid rainbow"), and it sometimes
+    ///     keeps the article ("a match"). No handler knows the object by that name, so the command does nothing.
+    /// </summary>
+    /// <remarks>
+    ///     Only when the noun still ends in the player's own word. Otherwise the model has named the thing for them, as
+    ///     in "press blue" for the blue button, and its adjectives say which one it means.
+    /// </remarks>
+    internal static string KeepPlayersWords(string noun, string? originalInput)
+    {
+        var words = noun.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries).ToList();
+        var bare = DropLeadingDeterminers(words);
+        if (bare.Count == 0)
+            return noun;
+
+        var typed = (originalInput ?? "")
+            .Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (typed.Contains(bare[^1]))
+            bare = bare.SkipWhile(word => !typed.Contains(word)).ToList();
+
+        // Nothing came off: leave the noun's own punctuation alone.
+        return bare.Count == words.Count ? noun : string.Join(' ', bare);
     }
 }

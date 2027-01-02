@@ -49,10 +49,16 @@ public abstract class WalkthroughTestBase : EngineTestsBase
     /// </summary>
     protected int DeckNineEncounterRoll { get; set; } = 3;
 
+    /// <summary>The engine the walkthrough plays on. The live walkthroughs in IntegrationTests swap in one with real AI parsing.</summary>
+    protected virtual GameEngine<PlanetfallGame, PlanetfallContext> StartGame()
+    {
+        return GetTarget();
+    }
+
     [OneTimeSetUp]
     public void Init()
     {
-        _target = GetTarget();
+        _target = StartGame();
 
         // Set up ParseConversation to recognize "floyd, go north" as conversation
         ParseConversationMock.Setup(x => x.ParseAsync("floyd, go north"))
@@ -139,7 +145,7 @@ public abstract class WalkthroughTestBase : EngineTestsBase
     /// </summary>
     protected void StartOver()
     {
-        _target = GetTarget();
+        _target = StartGame();
     }
 
     /// <summary>The engine's actual response text, for tools that need it (not just the assertions).</summary>
