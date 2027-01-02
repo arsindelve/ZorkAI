@@ -37,7 +37,7 @@ public static class ParserPrompts
             d) If the player wants to exit a vehicle or sub-location, put "disembark"
             e) If the player wants to take or pick up one or more items, put "take" (EXCEPTION: if "take" is used WITH a tool or another object using prepositions like "with" or "using", put "act" instead)
             f) If the player wants to drop one or more items, put "drop"
-            g) If the players want to "look" or "look around" or asks "where am I?", put "look"
+            g) If the player wants to see the place they are in as a whole ("look", "look around", "look at my surroundings", "where am I?"), put "look". Looking at, in, under or behind one particular thing is "act"
             h) If the player wants to know what they are carrying, what is in their inventory or what items they have, put "inventory"
             i) Something else, put "Act"
              
