@@ -99,7 +99,9 @@ public class KillSomeoneDecisionEngine<TFoe>(ICombatEngine combatEngine) where T
             case 1:
             {
                 // Assume they want to kill the foe with the only weapon they have
-                var weaponName = context.GetItems<IWeapon>().Cast<IItem>().Single().NounsForMatching.First();
+                // By a noun that is the weapon's own: its first noun can be another's too, and "knife" found the
+                // knife on the floor instead of the one in hand.
+                var weaponName = OwnName.NounFor(context.GetItems<IWeapon>().Cast<IItem>().Single());
                 var multiNounIntent = new MultiNounIntent
                 {
                     Verb = action.Verb,
