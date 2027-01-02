@@ -78,6 +78,10 @@ public class LivingRoomTests : EngineTestsBase
 
         await target.GetResponse(input);
 
+        // Whichever they named, the other is where it was: the coffin in the case, and the gold in hand unless
+        // it was the gold they put there.
         trophyCase.HasItem<PotOfGold>().Should().Be(placed);
+        trophyCase.HasItem<Coffin>().Should().BeTrue();
+        target.Context.HasItem<PotOfGold>().Should().Be(!placed);
     }
 }

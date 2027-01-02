@@ -17,7 +17,6 @@ namespace UnitTests.Engine;
 /// </summary>
 public class NormalizeLookAtTests
 {
-    // The static helper is generic-class-scoped; any closed generic exposes the same implementation.
     private static string? Normalize(string? input) =>
         GameEngine.Turn.LookRewriteStep.Normalize(input);
 

@@ -488,7 +488,11 @@ public class ItemTests : EngineTestsBase
     [Test]
     public void Should_GiveEveryTakeableObjectItsOwnName()
     {
-        foreach (var game in new[] { typeof(ZorkOne.ZorkI).Assembly, typeof(Planetfall.PlanetfallGame).Assembly })
+        foreach (var game in new[]
+                 {
+                     typeof(ZorkOne.ZorkI).Assembly, typeof(Planetfall.PlanetfallGame).Assembly,
+                     typeof(Stationfall.StationfallGame).Assembly, typeof(EscapeRoom.EscapeRoomGame).Assembly
+                 })
         {
             var takeable = game.GetTypes()
                 .Where(t => t is { IsClass: true, IsAbstract: false, IsGenericType: false } &&
