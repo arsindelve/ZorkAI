@@ -5,6 +5,7 @@ using Model.AIGeneration;
 using Model.AIGeneration.Requests;
 using Model.Interface;
 using Model.Item;
+using Model.Movement;
 using Utilities;
 
 namespace GameEngine.IntentEngine;
@@ -70,7 +71,35 @@ public class MultiNounEngine : IIntentEngine
         if (PutOnTheFloor(interaction, context) is { } dropped)
             return (dropped, dropped.InteractionMessage);
 
+        if (ThroughADoor(interaction, context) is { } direction)
+            return await new MoveEngine().Process(new MoveIntent { Direction = direction }, context, generationClient);
+
         return await ProcessNonLocationTwoItemInteraction(context, generationClient, interaction);
+    }
+
+    private static readonly string[] GoingVerbs =
+        [.. Verbs.MoveVerbs, "enter", "climb", "crawl", "squeeze", "step", "get", "jump", "slip"];
+
+    private static readonly string[] ThroughPrepositions = ["through", "thru", "via", "by", "using"];
+
+    /// <summary>
+    ///     "enter the house through the window" is a walk, and the parser sometimes reads it as an action on two
+    ///     things. Nothing answers for a house and a window together, so the turn went to the narrator and the player
+    ///     stayed outside. The map says what it means: the first noun names where an exit of this room leads, and the
+    ///     second is the door that exit goes through. Going that way lets the exit answer for itself, a shut window
+    ///     included. Only a verb of going counts: "look at the house through the window" goes nowhere.
+    /// </summary>
+    private static Direction? ThroughADoor(MultiNounIntent interaction, IContext context)
+    {
+        if (!interaction.MatchVerb(GoingVerbs) ||
+            !ThroughPrepositions.Contains(interaction.Preposition.ToLowerInvariant().Trim()))
+            return null;
+
+        var ways = DestinationNavigation.ResolveAllAdjacent(interaction.NounOne, context)
+            .Where(way => context.CurrentLocation.Navigate(way.Direction, context)?.GatingItem is { } door &&
+                          NounMatch.CouldName(door, interaction.NounTwo))
+            .ToList();
+        return ways.Count == 1 ? ways[0].Direction : null;
     }
 
     private static readonly string[] PutDownVerbs = ["put", "place", "set", "lay", "leave", "drop"];
