@@ -544,6 +544,33 @@ public class EngineTests : EngineTestsBase
     }
 
     [Test]
+    public async Task Should_DropIt_When_TheRoomsTextHappensToSayGround()
+    {
+        // "A small leaflet is on the ground." is prose about the leaflet, not an object called "ground".
+        var target = GetTarget(Mock.Of<IIntentParser>());
+        var room = Repository.GetLocation<WestOfHouse>();
+        target.Context.CurrentLocation = room;
+        var leaflet = Repository.GetItem<Leaflet>();
+        leaflet.HasEverBeenPickedUp = true;
+        room.ItemPlacedHere(leaflet);
+        var sword = Repository.GetItem<Sword>();
+        target.Context.ItemPlacedHere(sword);
+        room.GetDescription(target.Context).Should().Contain("on the ground");
+        Mock.Get(Parser)
+            .Setup(s => s.DetermineComplexIntentType("put sword on the ground", It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(new MultiNounIntent
+            {
+                NounOne = "sword", NounTwo = "ground", Preposition = "on", Verb = "put",
+                OriginalInput = "put sword on the ground"
+            });
+
+        var result = await target.GetResponse("put sword on the ground");
+
+        result.Should().Contain("Dropped");
+        room.Items.Should().Contain(sword);
+    }
+
+    [Test]
     public async Task Should_SayThePlayerDoesNotHaveIt_When_PuttingSomethingNotHeldOnTheFloor()
     {
         var target = GetTarget(Mock.Of<IIntentParser>());

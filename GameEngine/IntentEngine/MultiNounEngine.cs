@@ -37,11 +37,11 @@ public class MultiNounEngine : IIntentEngine
         // After a multi-noun interaction, we lose the ability to understand "it".
         context.LastNoun = "";
 
-        var requireDisambiguation = CheckDisambiguation(interaction, context, interaction.MatchNounOne);
+        var requireDisambiguation = CheckDisambiguation(interaction, context, interaction.MatchNounOne, interaction.NounOne, false);
         if (requireDisambiguation is not null)
             return (requireDisambiguation, requireDisambiguation.InteractionMessage);
         
-        requireDisambiguation = CheckDisambiguation(interaction, context, interaction.MatchNounTwo);
+        requireDisambiguation = CheckDisambiguation(interaction, context, interaction.MatchNounTwo, interaction.NounTwo, true);
         if (requireDisambiguation is not null)
             return (requireDisambiguation, requireDisambiguation.InteractionMessage);
 
@@ -81,14 +81,15 @@ public class MultiNounEngine : IIntentEngine
     ///     "put the egg on the floor" is a drop. The parser usually says so itself; when it reads the floor as a second
     ///     object instead, no object here goes by that name, and the turn went to the narrator with the egg still in
     ///     hand. A room or an object that has a floor of its own (the crack in the Admin corridor) has answered before
-    ///     this, and a real object called "floor" is left to the ordinary two-object handling.
+    ///     this, and a real object called "floor" is left to the ordinary two-object handling. Only an object counts:
+    ///     the room's text saying "ground" ("A small leaflet is on the ground.") is not one.
     /// </summary>
     private static InteractionResult? PutOnTheFloor(MultiNounIntent interaction, IContext context)
     {
         if (!interaction.MatchVerb(PutDownVerbs) ||
             !TheFloor.Contains(interaction.NounTwo.ToLowerInvariant().Trim()) ||
             !OnPrepositions.Contains(interaction.Preposition.ToLowerInvariant().Trim()) ||
-            IsItemHere(context, interaction.NounTwo).IsHere)
+            IsItemHere(context, interaction.NounTwo).item is not null)
             return null;
 
         var item = Repository.GetItemInInventory(interaction.NounOne, context) ??
@@ -260,9 +261,19 @@ public class MultiNounEngine : IIntentEngine
         return result;
     }
 
+    /// <param name="noun">The noun being asked about, which the answer replaces in the command.</param>
+    /// <param name="isSecondNoun">
+    ///     The second noun is replaced where it appears last, the first where it appears first: either can be part
+    ///     of the other ("put the key in the key box").
+    /// </param>
     private static DisambiguationInteractionResult? CheckDisambiguation(MultiNounIntent intent,
-        IContext context, Func<string[], bool> matchFunction)
+        IContext context, Func<string[], bool> matchFunction, string noun, bool isSecondNoun)
     {
-        return NounDisambiguator.Check(matchFunction, context, intent.OriginalInput.Replace(intent.NounOne, "{0}"));
+        var input = intent.OriginalInput;
+        var at = isSecondNoun
+            ? input.LastIndexOf(noun, StringComparison.OrdinalIgnoreCase)
+            : input.IndexOf(noun, StringComparison.OrdinalIgnoreCase);
+        var template = at < 0 || noun.Length == 0 ? input : $"{input[..at]}{{0}}{input[(at + noun.Length)..]}";
+        return NounDisambiguator.Check(matchFunction, context, template);
     }
 }
