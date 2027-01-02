@@ -109,11 +109,11 @@ public abstract class WalkthroughTestBase : EngineTestsBase
         _adminCorridorSouthChooser.Setup(s => s.RollDiceSuccess(3)).Returns(false);
 
         _chatWithFloyd = new Mock<IChatWithFloyd>();
-        _chatWithFloyd.Setup(s => s.AskFloydAsync("go north")).ReturnsAsync(new CompanionResponse(
+        _chatWithFloyd.Setup(s => s.AskFloydAsync(Saying("go north"))).ReturnsAsync(new CompanionResponse(
             "Floyd's response",
             new CompanionMetadata("GoSomewhere", new Dictionary<string, object> { { "direction", "north" } })
         ));
-        _chatWithFloyd.Setup(s => s.AskFloydAsync("take board")).ReturnsAsync(new CompanionResponse(
+        _chatWithFloyd.Setup(s => s.AskFloydAsync(Saying("take board"))).ReturnsAsync(new CompanionResponse(
             "Floyd's response",
             new CompanionMetadata("PickUp", new Dictionary<string, object> { { "object", "board" } })
         ));
@@ -121,6 +121,17 @@ public abstract class WalkthroughTestBase : EngineTestsBase
         ParseConversationMock.Setup(x => x.ParseAsync("floyd, take board")).Returns(Task.FromResult((true, "take board")));
         ParseConversationMock.Setup(x => x.ParseAsync("floyd, go north")).Returns(Task.FromResult((true, "go north")));
     }
+
+    /// <summary>
+    ///     What the stand-in Floyd is told, give or take an article, capitals and a full stop. In the live walkthrough
+    ///     the words come from the live conversation rewriter, which hands on "floyd, take board" as "take board" most
+    ///     times and as "take the board" now and then (2 runs in 12); the real Floyd understands both.
+    /// </summary>
+    private static string Saying(string words) => It.Is<string>(said => Plainly(said) == Plainly(words));
+
+    private static string Plainly(string said) => string.Join(' ', said.ToLowerInvariant()
+        .Split([' ', '.', '!', ','], StringSplitOptions.RemoveEmptyEntries)
+        .Where(word => word is not ("the" or "a" or "an")));
 
     protected void InvokeGodMode(string setup)
     {
