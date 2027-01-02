@@ -144,6 +144,8 @@ targeted a controller that no longer exists. Do not recreate them; add Lambda te
   `TakeDropChoice` and is acted on by the same code: a name from the list is that object, and any other name is the
   player's word for something missing unless every word of it is an object's own (`NounMatch.IsInItsOwnWords`). A lone name that is a
   noun of several of them ("lantern", holding two) asks which one.
+  It is also asked whether the player wants exactly one object (`TakeDropNames.OneObject`, the JSON's `"one"`), as Jev
+  is: "take the knife" answered with the nasty knife and the rusty one asks which, and "take the knives" takes both.
   Rerun `IntegrationTests/TakeDropSelectorTests` (both models on the same game state) and `TakeDropPlayThroughTests`
   (the whole engine, live command parser included) before changing either or its model.
 - **Verbs are not names**: the pronoun resolver drops objects the pronoun's own clause names ("put the coin in it" is

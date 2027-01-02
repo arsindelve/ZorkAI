@@ -755,6 +755,74 @@ public class TakeProcessorTests : EngineTestsBase
     }
 
     [Test]
+    public async Task Drop_TheParserNamesTwoObjectsForOneWanted_AsksWhichOne()
+    {
+        // "drop the knife", holding the nasty knife and the rusty one: the list parser names both, and says the
+        // player wants one object. Both used to be dropped without a question.
+        var target = GetTarget();
+        target.Context.CurrentLocation = Repository.GetLocation<NorthOfHouse>();
+        target.Context.Take(Repository.GetItem<NastyKnife>());
+        target.Context.Take(Repository.GetItem<RustyKnife>());
+
+        TakeAndDropParser.Setup(s => s.GetListOfItemsToDrop(It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(new TakeDropNames(["nasty knife", "rusty knife"], oneObject: true));
+
+        IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
+        var result = await processor.Process(
+            new SimpleIntent { Verb = "drop", Noun = "knife", OriginalInput = "drop the knife" },
+            target.Context, Repository.GetItem<NastyKnife>(), Client.Object);
+
+        result.Should().BeOfType<DisambiguationInteractionResult>();
+        target.Context.HasItem<NastyKnife>().Should().BeTrue();
+        target.Context.HasItem<RustyKnife>().Should().BeTrue();
+    }
+
+    [Test]
+    public async Task Take_TheParserNamesTwoObjectsForOneWanted_AsksWhichOne()
+    {
+        var target = GetTarget();
+        var room = Repository.GetLocation<NorthOfHouse>();
+        target.Context.CurrentLocation = room;
+        foreach (var knife in new IItem[] { Repository.GetItem<NastyKnife>(), Repository.GetItem<RustyKnife>() })
+        {
+            (knife.CurrentLocation as ICanContainItems)?.RemoveItem(knife);
+            room.ItemPlacedHere(knife);
+        }
+
+        TakeAndDropParser.Setup(s => s.GetListOfItemsToTake(It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(new TakeDropNames(["nasty knife", "rusty knife"], oneObject: true));
+
+        IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
+        var result = await processor.Process(
+            new SimpleIntent { Verb = "take", Noun = "knife", OriginalInput = "take the knife" },
+            target.Context, Repository.GetItem<NastyKnife>(), Client.Object);
+
+        result.Should().BeOfType<DisambiguationInteractionResult>();
+        target.Context.HasItem<NastyKnife>().Should().BeFalse();
+        target.Context.HasItem<RustyKnife>().Should().BeFalse();
+    }
+
+    [Test]
+    public async Task Drop_TheParserNamesTwoObjectsAndBothAreWanted_DropsBoth()
+    {
+        var target = GetTarget();
+        target.Context.CurrentLocation = Repository.GetLocation<NorthOfHouse>();
+        target.Context.Take(Repository.GetItem<NastyKnife>());
+        target.Context.Take(Repository.GetItem<RustyKnife>());
+
+        TakeAndDropParser.Setup(s => s.GetListOfItemsToDrop(It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync(new TakeDropNames(["nasty knife", "rusty knife"]));
+
+        IVerbProcessor processor = new TakeOrDropInteractionProcessor(TakeAndDropParser.Object);
+        await processor.Process(
+            new SimpleIntent { Verb = "drop", Noun = "knives", OriginalInput = "drop the knives" },
+            target.Context, Repository.GetItem<NastyKnife>(), Client.Object);
+
+        target.Context.HasItem<NastyKnife>().Should().BeFalse();
+        target.Context.HasItem<RustyKnife>().Should().BeFalse();
+    }
+
+    [Test]
     public async Task Drop_MultiCandidate_QuantifiedRequest_StillDropsEverythingNamed()
     {
         // Issue #537 guard rail (drop side): "drop X and Y" must keep dropping both.

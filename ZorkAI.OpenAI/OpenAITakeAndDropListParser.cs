@@ -19,17 +19,17 @@ public class OpenAITakeAndDropListParser : OpenAIClientBase, IAITakeAndAndDropPa
 
     protected override string ModelName => AiModels.TakeAndDropParser;
 
-    public async Task<string[]> GetListOfItemsToTake(string input, string objectsInReach)
+    public async Task<TakeDropNames> GetListOfItemsToTake(string input, string objectsInReach)
     {
         return await Go(objectsInReach, input, ParserPrompts.TakeUserPrompt);
     }
 
-    public async Task<string[]> GetListOfItemsToDrop(string input, string objectsHeld)
+    public async Task<TakeDropNames> GetListOfItemsToDrop(string input, string objectsHeld)
     {
         return await Go(objectsHeld, input, ParserPrompts.DropUserPrompt);
     }
 
-    private async Task<string[]> Go(string formatStringOne, string formatStringTwo, string promptName)
+    private async Task<TakeDropNames> Go(string formatStringOne, string formatStringTwo, string promptName)
     {
         var prompt = string.Format(promptName, formatStringOne, formatStringTwo);
 
@@ -57,7 +57,7 @@ public class OpenAITakeAndDropListParser : OpenAIClientBase, IAITakeAndAndDropPa
             response = await Client!.CompleteChatAsync(messages, new ChatCompletionOptions { Temperature = 0f });
         }
 
-        return ParseItems(response);
+        return ParseAnswer(response);
     }
 
     /// <summary>
@@ -65,7 +65,13 @@ public class OpenAITakeAndDropListParser : OpenAIClientBase, IAITakeAndAndDropPa
     ///     prose that local models emit without a JSON response format. Public and static so it is
     ///     unit-testable without a model.
     /// </summary>
-    public static string[] ParseItems(string? raw)
+    public static string[] ParseItems(string? raw) => ParseAnswer(raw).Names;
+
+    /// <summary>
+    ///     The items, and whether the model says the player wants a single object ("one"). A model that leaves
+    ///     "one" out has not said so.
+    /// </summary>
+    public static TakeDropNames ParseAnswer(string? raw)
     {
         var json = LlmJson.ExtractJsonObject(raw);
         if (json is null)
@@ -75,7 +81,9 @@ public class OpenAITakeAndDropListParser : OpenAIClientBase, IAITakeAndAndDropPa
         {
             var result = JsonConvert.DeserializeObject<ItemsResponse>(json);
             // The model can put a null or an empty string in its list, which names nothing.
-            return (result?.Items ?? []).OfType<string>().Where(name => !string.IsNullOrWhiteSpace(name)).ToArray();
+            return new TakeDropNames(
+                (result?.Items ?? []).OfType<string>().Where(name => !string.IsNullOrWhiteSpace(name)),
+                result?.One == true);
         }
         catch (JsonException)
         {
@@ -87,5 +95,8 @@ public class OpenAITakeAndDropListParser : OpenAIClientBase, IAITakeAndAndDropPa
     {
         [JsonProperty("items")]
         public string?[] Items { get; set; } = [];
+
+        [JsonProperty("one")]
+        public bool? One { get; set; }
     }
 }

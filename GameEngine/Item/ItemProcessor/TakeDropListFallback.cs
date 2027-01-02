@@ -20,7 +20,7 @@ internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemP
         var (items, listed) = await Ask(take: false, context, action);
 
         // The parser named nothing
-        if (!items.Any())
+        if (items.Names.Length == 0)
         {
             // There is still a chance there is something for us to drop. This can happen when the parser is not
             // smart enough to match the noun to the item description. An example of this is the "magnet" which is
@@ -53,7 +53,7 @@ internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemP
         var (items, listed) = await Ask(take: true, context, action);
 
         // The parser named nothing
-        if (!items.Any())
+        if (items.Names.Length == 0)
         {
             // There is still a chance there is something for us to pick up. This can happen when the parser is not
             // smart enough to match the noun to the item description. An example of this is the "magnet" which is
@@ -86,7 +86,7 @@ internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemP
     /// it could not know what a pronoun stood for. A name it gives back from the list is that object; any other name
     /// is looked up as the player's own word for something.
     /// </summary>
-    private async Task<(string[] Names, IReadOnlyDictionary<string, IItem> Listed)> Ask(bool take, IContext context,
+    private async Task<(TakeDropNames Names, IReadOnlyDictionary<string, IItem> Listed)> Ask(bool take, IContext context,
         SimpleIntent action)
     {
         var command = action.Pronouns?.Command ?? action.OriginalInput;
@@ -109,13 +109,15 @@ internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemP
     /// nothing in the list fits it, or another way of naming an object. It stands for an object only when every
     /// word of it is one of that object's own: something in the list, or something here that the list leaves out (a
     /// bedistor fused to its socket can't be taken, and has its own answer for trying). Otherwise the thing is
-    /// missing. A lone name that is a noun of several of the listed objects is a question for the player. It is never
+    /// missing. A lone name that is a noun of several of the listed objects is a question for the player, and so are
+    /// several objects named when the parser says the player wants one. A name is never
     /// matched loosely: "lower card", with only the ID card about, used to find the ID card by
     /// its "card" (issues #502 and #536).
     /// </summary>
-    private static TakeDropChoice Chosen(string[] names, IReadOnlyDictionary<string, IItem> listed,
+    private static TakeDropChoice Chosen(TakeDropNames answer, IReadOnlyDictionary<string, IItem> listed,
         PronounMeanings? pronouns, Func<string, IItem?> resolveNoun)
     {
+        var names = answer.Names;
         var items = new List<IItem>();
         var missing = new List<string>();
         foreach (var name in names)
@@ -150,7 +152,8 @@ internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemP
                 items.Add(item);
         }
 
-        return new TakeDropChoice(items, missing, OneObject: false, SomethingUnknown: false);
+        // One object wanted and several named: the parser gave every object the words fit, and the game asks which.
+        return new TakeDropChoice(items, missing, answer.OneObject, SomethingUnknown: false);
     }
 
     /// <summary>
@@ -158,8 +161,8 @@ internal sealed partial class TakeDropListFallback(IAITakeAndAndDropParser itemP
     /// those lines as written. No noun lookup matches a name with the article on, so every item came back as "you
     /// aren't carrying that" and nothing was dropped. The article is not part of any item's name: take it off.
     /// </summary>
-    private static string[] WithoutArticles(string[] names) =>
-        names.Select(name => ArticleRegex().Replace(name.Trim(), string.Empty)).ToArray();
+    private static TakeDropNames WithoutArticles(TakeDropNames answer) =>
+        new(answer.Names.Select(name => ArticleRegex().Replace(name.Trim(), string.Empty)), answer.OneObject);
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^(a|an|the)\s+",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase)]

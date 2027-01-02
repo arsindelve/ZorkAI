@@ -6,6 +6,7 @@ using GameEngine.Item.ItemProcessor;
 using GameEngine.Pronouns;
 using Model.AIParsing;
 using Model.Intent;
+using Model.Interaction;
 using Model.Interface;
 using Model.Item;
 using Model.Location;
@@ -250,6 +251,45 @@ public class TakeDropSelectorTests
         Assert.That(choice, Is.Not.Null, "no answer: check the key, the model and the logs");
         choice!.Items.Should().HaveCount(2);
         choice.OneObject.Should().Be(oneObject);
+    }
+
+    /// <summary>The same for the GPT list parser, which Jev's silence leaves the command to: it asks, or acts on both.</summary>
+    [TestCase("drop the access card", true)]
+    [TestCase("drop the card", true)]
+    [TestCase("take the access card", false)]
+    [TestCase("take a card", false)]
+    [TestCase("drop the cards", true, false)]
+    [TestCase("drop both cards", true, false)]
+    [TestCase("take the cards", false, false)]
+    public async Task Gpt_OneNameForTwoCards(string command, bool drop, bool asks = true)
+    {
+        var context = InRoom(typeof(Planetfall.Location.Kalamontee.StorageWest));
+        var room = (ICanContainItems)context.CurrentLocation;
+        var cards = new IItem[]
+        {
+            Repository.GetItem<Planetfall.Item.Kalamontee.Admin.KitchenAccessCard>(),
+            Repository.GetItem<Planetfall.Item.Kalamontee.Admin.UpperElevatorAccessCard>()
+        };
+        foreach (var card in cards)
+            (drop ? context : room).ItemPlacedHere(card);
+
+        var processor = new TakeOrDropInteractionProcessor(Gpt());
+        var narrator = new Mock<IGenerationClient>();
+        var (result, reply) = drop
+            ? await processor.Process(new DropIntent { OriginalInput = command, Noun = NounOf(command) }, context, narrator.Object)
+            : await processor.Process(new TakeIntent { OriginalInput = command, Noun = NounOf(command) }, context, narrator.Object);
+        Console.WriteLine($"'{command}' -> {result?.GetType().Name}: {reply}");
+
+        var held = cards.Count(context.Items.Contains);
+        if (asks)
+        {
+            result.Should().BeOfType<DisambiguationInteractionResult>("one card is wanted and two go by the name");
+            held.Should().Be(drop ? 2 : 0, "nothing moves until the player says which");
+        }
+        else
+        {
+            held.Should().Be(drop ? 0 : 2, "both were asked for");
+        }
     }
 
     /// <summary>What is in the sack in the player's hand can be taken by name, on its own or with other things.</summary>
@@ -535,10 +575,10 @@ public class TakeDropSelectorTests
         moved.Union(answered).Select(item => item.GetType()).Should().BeEquivalentTo(expected,
             "exactly these must be " + (take ? "taken" : "dropped"));
 
-        async Task<string[]> Answer(Task<string[]> names, string listing)
+        async Task<TakeDropNames> Answer(Task<TakeDropNames> names, string listing)
         {
             var answer = await names;
-            Console.WriteLine($"'{command}' from:\n{listing}\n-> [{string.Join(", ", answer.Select(n => $"'{n}'"))}]");
+            Console.WriteLine($"'{command}' from:\n{listing}\n-> [{string.Join(", ", answer.Select(n => $"'{n}'"))}], one object: {answer.OneObject}");
             return answer;
         }
     }

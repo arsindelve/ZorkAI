@@ -34,4 +34,21 @@ public class TakeAndDropParseItemsTests
     [Test]
     public void Should_DropNullAndBlankNames_When_TheModelReturnsThem() =>
         OpenAITakeAndDropListParser.ParseItems("{\"items\": [null, \"lamp\", \" \"]}").Should().Equal("lamp");
+
+    [Test]
+    public void Should_SayOneObjectIsWanted_When_TheModelSaysSo()
+    {
+        var answer = OpenAITakeAndDropListParser.ParseAnswer("{\"items\": [\"nasty knife\", \"rusty knife\"], \"one\": true}");
+
+        answer.Names.Should().Equal("nasty knife", "rusty knife");
+        answer.OneObject.Should().BeTrue();
+    }
+
+    [TestCase("{\"items\": [\"lamp\", \"sword\"], \"one\": false}")]
+    [TestCase("{\"items\": [\"lamp\", \"sword\"]}")]
+    [TestCase("{\"items\": [\"lamp\", \"sword\"], \"one\": null}")]
+    public void Should_NotSayOneObjectIsWanted_When_TheModelDoesNot(string raw)
+    {
+        OpenAITakeAndDropListParser.ParseAnswer(raw).OneObject.Should().BeFalse();
+    }
 }

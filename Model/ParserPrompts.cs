@@ -18,6 +18,8 @@ public static class ParserPrompts
           They wrote: "{1}"
 
           Reply with a JSON object containing an "items" array with the object(s) they wish to {{{verb}}}. Name an object from the list by the name its line starts with, exactly as written, without the part in parentheses or anything after it. "all" and "everything" mean every object in the list, except the ones they exclude. If they ask for something that is not in the list, give it the name they used. Only return multiple array elements if the player wants multiple different objects. Example: {{"items": ["id card"]}} or {{"items": ["sword", "shield"]}}
+
+          Also put "one" in the JSON object: true when the command asks for a single object ("the card", "a sword", "it"), false when it asks for more ("all", "everything", "both", a plural, or several things named). If it asks for a single object and two or more objects in the list go by the name the player used, list all of them in "items" so that the game can ask which one.
           """;
 
     public static readonly string SystemPrompt =
